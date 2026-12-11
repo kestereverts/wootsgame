@@ -6,31 +6,29 @@ A 3D driving game for the browser. How fast can you get from a wheat field in th
 
 The first people we want to play it are our friends, especially woot himself.
 
-## Play the bendy bus prototype
+**Project status** — The main game is in development. Its entry point currently renders a straw bale to check that PlayCanvas starts correctly. The playable [Line 10 bus prototype](prototypes/bendy-bus/) is a standalone experiment in articulated steering, braking and parking.
 
-The first playable experiment is **Line 10**, an 18-metre articulated bus on a fictional Luxembourg test route. It covers the bus leg only. The farm and truck are still at the concept stage.
+## Run the main project
 
-With Node.js 24 and pnpm installed, run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The game runs in a WebGL 2 browser. No editor or account is required.
+Use Bun 1.4.5 from the repository root. The main project runs without a separate Node.js installation. The browser check uses an installed copy of Google Chrome.
 
-Drive from Parc Municipal via Place Guillaume to Gare Centrale. The timer starts when you first press the accelerator or reverse. Line both sections up inside each green bay and stay still for one second. Your best time is saved in this browser.
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
 
-| Control | Action |
+Open [localhost:5174](http://localhost:5174/). The bus prototype keeps its own dependencies, pnpm lockfile and port 5173. Its [setup instructions](prototypes/bendy-bus/README.md) are separate.
+
+| Command | Purpose |
 | --- | --- |
-| W / ↑ and S / ↓ | Drive forward and reverse |
-| A / ← and D / → | Steer |
-| Space | Brake to a standstill |
-| C | Cycle between angled, overhead and chase views |
-| M | Toggle sound |
-| Esc | Pause or resume |
-| R | Restart the run |
-
-On a touchscreen, use the arrows to steer and accelerate, **R** to reverse and **■** to brake. The speaker button toggles sound.
-
-Try entering the first right turn at **28–30 km/h**. Brake on the straight, release the brake as you turn in, then ease back onto the accelerator as you unwind the steering. The amber tyre warning and squeal tell you when the tyres are sliding. If the front pushes wide, ease off the throttle and give the tyres a chance to grip again. The overhead camera helps you see where the rear wheels cut across the inside of the bend.
-
-The two sections have separate masses and yaw inertia, joined at a damped hinge. The simulation runs at 120 Hz and shares each axle's grip between braking and cornering. At parking speeds it blends into a simpler rolling model. Grip, weight transfer and body movement are tuned for this course. Personal bests for this version are tracked separately from the original unlimited-grip runs.
-
-Run `pnpm test` for the handling tests and `pnpm build` for the type check and production build. With the dev server running on port 5173 and Chrome installed, `pnpm test:browser` drives the complete route using Playwright. Set `GAME_URL` to test a different local address.
+| `bun run verify` | Run the same checks as CI, including the production build and Chrome smoke test |
+| `bun run lint` | Check formatting, lint rules and import order with Biome |
+| `bun run format` | Apply Biome formatting and safe fixes |
+| `bun run typecheck` | Check browser code and Bun tooling separately with TypeScript 7 |
+| `bun test` | Run the main project's unit tests |
+| `bun run build` | Build the static site into `dist/` with Vite |
+| `bun run preview` | Serve the built site locally |
+| `bun run test:browser` | Start a temporary preview of the last build and check rendering at desktop and mobile sizes |
 
 ## Why a farmer?
 
@@ -105,5 +103,3 @@ This is the opening stretch of a longer game. The bakery shift, route choices an
 - Which field, bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
 - What's the first thing one of us would say if we saw him pull up in that combine?
 - What should be waiting for him outside the station?
-
-The prototype uses PlayCanvas, TypeScript and Vite. The route is flat, with visual suspension movement and synthesised sound. Traffic, individual passenger animations and the transitions between vehicles are still open questions.

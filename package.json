@@ -2,20 +2,25 @@
   "name": "wootsgame",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "bun@1.4.5",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/check.mjs",
-    "preview": "vite preview"
+    "dev": "bun run --bun vite",
+    "preview": "bun run --bun vite preview",
+    "lint": "bun run --bun biome check --error-on-warnings",
+    "format": "bun run --bun biome check --write",
+    "typecheck": "bun run --bun tsc -p tsconfig.json && bun run --bun tsc -p tsconfig.tools.json",
+    "build": "bun run --bun vite build",
+    "test:browser": "bun run tests/browser.ts",
+    "verify": "bun run lint && bun run typecheck && bun test && bun run build && bun run test:browser"
   },
   "dependencies": {
-    "playcanvas": "^2.24.4"
+    "playcanvas": "2.24.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5",
+    "playwright-core": "1.66.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
   }
 }
