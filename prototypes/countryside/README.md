@@ -12,7 +12,7 @@ bun install --frozen-lockfile
 bun dev
 ```
 
-Open [localhost:5175](http://localhost:5175/) in a WebGL 2 browser. The flight starts automatically unless the browser requests reduced motion. All scenery is generated locally.
+Open [localhost:5175](http://localhost:5175/) in a WebGL 2 browser. The flight starts automatically unless the browser requests reduced motion. The Dreamlike look uses the shared [atmosphere assets](../atmosphere/). All assets are served locally. Start with [the original look](http://localhost:5175/?look=original) for comparison.
 
 ## Explore
 
@@ -21,6 +21,7 @@ Open [localhost:5175](http://localhost:5175/) in a WebGL 2 browser. The flight s
 | Space | Pause or resume the tour. Clouds and plants keep moving. |
 | Timeline | Jump to a viewpoint and pause there |
 | F | Switch between the saved tour position and free flight |
+| V or style button | Switch between Dreamlike and Original at the current viewpoint |
 | WASD, Q / E, Shift | Fly, descend / climb, boost |
 | Drag | Look around in free flight |
 | P or FPS button | Show frame times, draw calls, rendering resolution and memory estimates |
@@ -49,6 +50,10 @@ From this directory, run `bun run verify` for Biome, TypeScript, unit tests, the
 After building, run `bun run benchmark high` (or `medium` or `low`). It opens a temporary production preview, warms up for one second and records a full loop at a 1920 × 1080 viewport. Run one preset at a time without other GPU-heavy work.
 
 Frame intervals include display pacing. They aren't isolated GPU timings. Memory figures cover PlayCanvas-tracked textures and buffers, excluding other browser and driver allocations. The on-screen display uses a short rolling sample. Use the full tour results for comparisons.
+
+### Dreamlike benchmark
+
+The full High tour on Apple M5 in headless Chrome 159 at 1920 × 1080 averaged 60.0 fps across 4,801 frames with no intervals over 50 ms. The p95 frame interval was 16.8 ms. Peak counts were 139 draws and 1,450,760 submitted triangles. Engine-tracked memory peaked at 40.9 MiB. The new canopy meshes reduce triangle counts while the panorama and leaf masks add texture memory.
 
 ### First benchmark
 

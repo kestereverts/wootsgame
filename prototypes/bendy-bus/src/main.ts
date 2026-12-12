@@ -1,3 +1,4 @@
+import { atmosphere } from '../../atmosphere/index.ts'
 import {
   Application,
   Color,
@@ -46,8 +47,12 @@ app.root.addChild(light)
 const camera = new Entity('Chase camera')
 camera.addComponent('camera', { clearColor: sky, nearClip: 0.2, farClip: 300, toneMapping: TONEMAP_NEUTRAL })
 app.root.addChild(camera)
-const highlight = city(app)
+const { highlight, setStyle } = city(app)
 const pose = buildBus(app)
+const pivot = new Float32Array(4)
+const tail = new Float32Array(2)
+const contactFront = app.graphicsDevice.scope.resolve('busPivot')
+const contactRear = app.graphicsDevice.scope.resolve('tailDirection')
 let bus = start(),
   paused = false,
   view = 0,
@@ -107,7 +112,7 @@ function restart() {
   dialog.close()
 }
 const changeView = () => {
-  view = (view + 1) % 3
+  view = (view + 1) % 4
 }
 el('restart').onclick = restart
 el('camera').onclick = changeView
@@ -150,12 +155,15 @@ function follow() {
   // Keep the driver's view steady while the rear swings into line.
   const portrait = canvas.clientWidth < canvas.clientHeight
   const high = view === 1
-  const diagonal = view === 0
-  const eye = offset(bus, diagonal ? (portrait ? -3.2 : -7.4) : 0, high ? -4 : -19.6)
+  const scenic = view === 0
+  const diagonal = view === 3 || scenic
+  // Pull back to keep the tail on narrow screens while facing the front.
+  const behind = portrait ? 20 + 10 * Math.abs(Math.sin(bus.h - bus.tail)) : 19.6
+  const eye = offset(bus, diagonal ? (portrait ? -3.2 : -7.4) : 0, high ? -4 : -behind)
   const aim = offset(bus, 0, high ? 2 : 1.5)
   camera.camera!.fov = portrait ? 60 : 49
-  camera.setPosition(eye.x, high ? 32 : (diagonal ? 8.9 : 10) - bus.pitch * 12, -eye.y)
-  camera.lookAt(aim.x, high ? 0 : diagonal ? 2.8 : 2.6, -aim.y)
+  camera.setPosition(eye.x, high ? 32 : (scenic ? 5.85 : diagonal ? 8.9 : 10) - bus.pitch * 12, -eye.y)
+  camera.lookAt(aim.x, high ? 0 : scenic ? 3.04 : diagonal ? 2.8 : 2.6, -aim.y)
 }
 function updateHud() {
   el('time').textContent = clock(bus.elapsed)
@@ -239,9 +247,19 @@ app.on('update', (dt: number) => {
     if (done()) finish()
   }
   pose(bus)
+  pivot[0] = bus.x
+  pivot[1] = -bus.y
+  pivot[2] = Math.sin(bus.h)
+  pivot[3] = -Math.cos(bus.h)
+  tail[0] = -Math.sin(bus.tail)
+  tail[1] = Math.cos(bus.tail)
+  contactFront.setValue(pivot)
+  contactRear.setValue(tail)
   audio.update(bus, bus.running && !paused && !done() && !muted)
   highlight(bus.stop)
   follow()
   updateHud()
 })
+const updateAtmosphere = await atmosphere(app, camera, light, true, setStyle)
+app.on('update', updateAtmosphere)
 app.start()

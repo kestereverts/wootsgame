@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Woot’s game · Luxembourg art studies</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: light dark }
+    body { margin: 0; font: 14px var(--font-sans, system-ui), sans-serif; color: var(--foreground, CanvasText) }
+    main { max-width: 1152px; margin: auto }
+    header, footer, nav, .tools { display: flex; align-items: center; gap: 6px }
+    header, footer { justify-content: space-between }
+    header { margin-bottom: 10px }
+    button, select {
+      font: inherit; font-weight: 580; color: inherit; cursor: pointer; min-height: 36px;
+      border: 1px solid var(--border, #84848460); background: transparent; border-radius: 9px;
+      padding: 6px 12px;
+    }
+    select { max-width: 100%; padding: 4px 8px; min-width: 0 }
+    button:hover, select:hover { background: var(--secondary, #8882) }
+    button[aria-pressed=true] { color: var(--background, Canvas); background: var(--foreground, CanvasText) }
+    .tools { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); margin: 10px 0 }
+    #swap { padding: 0 10px; font-size: 19px }
+    #plate { position: relative; aspect-ratio: 2; border-radius: 10px; overflow: hidden; --cut: 50%; background: var(--secondary,#8882) }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; pointer-events: none }
+    main[data-scene=city] img { object-position: center bottom }
+    #plate img, #plate input { position: absolute; inset: 0 }
+    #a { clip-path: inset(0 calc(100% - var(--cut)) 0 0) }
+    #slider { margin: 0; width: 100%; height: 100%; cursor: ew-resize; opacity: 0; touch-action: pan-y }
+    #line {
+      position: absolute; top: 0; bottom: 0; left: var(--cut); width: 2px; transform: translateX(-50%);
+      background: white; box-shadow: 0 0 4px #0006; pointer-events: none
+    }
+    #line::after {
+      content: '‹  ›'; white-space: pre; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      text-align: center; width: 32px; border-radius: 50%; font: bold 20px/32px system-ui;
+      color: #242424; background: white; box-shadow: 0 1px 5px #0004
+    }
+    #plate:has(:focus-visible) { outline: 2px solid var(--ring,Highlight); outline-offset: 2px }
+    #strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; margin-top: 11px }
+    #strip button { position: relative; width: 100%; min-height: 0; aspect-ratio: 1.55; padding: 0; overflow: hidden; border: 0; border-radius: 6px }
+    #strip img { position: absolute; inset: 0; height: 200% }
+    main[data-scene=city] #strip img { top: -100% }
+    #strip [aria-pressed=true] { outline: 2px solid var(--foreground,CanvasText); outline-offset: 2px }
+    #strip button:hover { filter: brightness(1.12) }
+    footer { margin-top: 11px; gap: 10px; line-height: 1.4 }
+    #caption { font-size: 15px; font-weight: 660 }
+    #counter { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted-foreground,inherit) }
+    [hidden], #strip[hidden] { display: none }
+    @media (max-width: 555px) {
+      body { font-size: 12px }
+      button { padding: 5px 8px }
+      #strip { gap: 6px }
+      #strip button { aspect-ratio: 1; border-radius: 4px }
+      #caption { font-size: 14px }
+      header,nav { gap: 4px }
+      select { padding: 4px }
+    }
+    @media (min-width: 960px) { main { margin: 24px auto } }
+  </style>
+</head>
+<body>
+  <main data-scene="field">
+    <header>
+      <nav aria-label="Scene">
+        <button type="button" id="field" aria-pressed="true">Wheat field</button>
+        <button type="button" id="city" aria-pressed="false">Luxembourg City</button>
+      </nav>
+      <button type="button" id="compare" aria-pressed="false">Compare</button>
+    </header>
+    <div id="plate">
+      <img id="b" src="travel-poster.webp" alt="Vintage travel poster · Wheat field">
+      <img id="a" src="travel-poster.webp" hidden alt="Left comparison">
+      <div id="line" hidden></div>
+      <input id="slider" type="range" min="0" max="100" value="50" hidden aria-label="Comparison divider">
+    </div>
+    <div class="tools" hidden>
+      <select id="left" aria-label="Left style"></select>
+      <button type="button" id="swap" aria-label="Swap styles" title="Swap styles">⇄</button>
+      <select id="right" aria-label="Right style"></select>
+    </div>
+    <footer>
+      <span id="caption" aria-live="polite"></span>
+      <span id="counter"></span>
+    </footer>
+    <nav id="strip" aria-label="Style studies">
+        <button type="button" aria-label="Vintage travel poster" title="Vintage travel poster"><img src="travel-poster.webp" alt=""></button>
+        <button type="button" aria-label="Painterly countryside" title="Painterly countryside"><img src="painterly.webp" alt=""></button>
+        <button type="button" aria-label="Stylised realism" title="Stylised realism"><img src="stylised-realism.webp" alt=""></button>
+        <button type="button" aria-label="Graphic novel" title="Graphic novel"><img src="graphic-novel.webp" alt=""></button>
+        <button type="button" aria-label="Handmade miniature" title="Handmade miniature"><img src="miniature.webp" alt=""></button>
+        <button type="button" aria-label="Dreamlike realism" title="Dreamlike realism"><img src="dreamlike.webp" alt=""></button>
+        <button type="button" aria-label="Retro motorsport" title="Retro motorsport"><img src="retro-motorsport.webp" alt=""></button>
+    </nav>
+  </main>
+  <script>
+    const el = id => document.getElementById(id)
+    const main = document.querySelector('main')
+    const thumbs = [...document.querySelectorAll('#strip button')]
+    const names = thumbs.map(button => button.title)
+    const left = el('left')
+    const right = el('right')
+    let comparing = false
+    function show(image, index) {
+      image.src = thumbs[index].querySelector('img').src
+      image.alt = `${names[index]} · ${el(main.dataset.scene).textContent}`
+    }
+    function refresh() {
+      const index = left.selectedIndex
+      show(el('b'), comparing ? right.selectedIndex : index)
+      if (comparing) show(el('a'),index)
+      el('compare').setAttribute('aria-pressed',String(comparing))
+      for (const id of ['field','city']) el(id).setAttribute('aria-pressed',String(id === main.dataset.scene))
+      for (const id of ['a','slider','line']) el(id).hidden = !comparing
+      document.querySelector('.tools').hidden = !comparing
+      el('strip').hidden = comparing
+      el('caption').textContent = comparing ? 'Drag the divider to compare' : names[index]
+      el('counter').textContent = comparing ? '' : `${index+1} / ${names.length}`
+      thumbs.forEach((button,j) => { button.setAttribute('aria-pressed',String(index === j)) })
+    }
+    thumbs.forEach((button,i) => {
+      for (const select of [left,right]) select.add(new Option(names[i],i))
+      button.onclick = () => { left.selectedIndex = i; refresh() }
+    })
+    left.selectedIndex = 0
+    right.selectedIndex = 1
+    for (const id of ['field','city']) el(id).onclick = () => {main.dataset.scene = id; refresh()}
+    el('compare').onclick = () => {
+      comparing = !comparing
+      if (comparing && left.value === right.value) right.selectedIndex = (left.selectedIndex+1)%names.length
+      refresh()
+    }
+    el('swap').onclick = () => {
+      const index = left.selectedIndex
+      left.selectedIndex = right.selectedIndex
+      right.selectedIndex = index
+      refresh()
+    }
+    left.onchange = right.onchange = refresh
+    el('slider').oninput = () => el('plate').style.setProperty('--cut',`${el('slider').value}%`)
+    document.addEventListener('keydown',event => {
+      if (comparing || event.altKey || event.ctrlKey || event.metaKey) return
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+      if (!step) return
+      event.preventDefault()
+      left.selectedIndex = (left.selectedIndex+step+names.length)%names.length
+      refresh()
+    })
+    refresh()
+  </script>
+</body>
+</html>

@@ -11,7 +11,7 @@ pnpm --dir prototypes/bendy-bus install
 pnpm --dir prototypes/bendy-bus dev
 ```
 
-Open the local address Vite prints. The game runs in a WebGL 2 browser. No editor or account is required.
+Open the local address Vite prints. The game runs in a WebGL 2 browser. No editor or account is required. The Dreamlike look uses the shared [atmosphere assets](../atmosphere/). Add `?look=original` to the URL to start with the earlier treatment.
 
 ## How to play
 
@@ -22,7 +22,8 @@ Drive from Parc Municipal via Place Guillaume to Gare Centrale. The timer starts
 | W / ↑ and S / ↓ | Drive forward and reverse |
 | A / ← and D / → | Steer |
 | Space | Brake to a standstill |
-| C | Cycle between angled, overhead and chase views |
+| C | Cycle through the low scenic, overhead, chase and original angled views |
+| V or style button | Switch between Dreamlike and Original without restarting |
 | M | Toggle sound |
 | Esc | Pause or resume |
 | R | Restart the run |

@@ -15,6 +15,31 @@ await inspect(async (page) => {
   const start = await position()
   await frame()
   assert.equal(await position(), start)
+  const look = page.locator('#look')
+  const sceneState = () =>
+    page.evaluate(() => {
+      const { root } = window.landscape
+      return [
+        root.findByName('Golden hour')?.enabled,
+        root.findByName('Drifting clouds')?.enabled,
+        root.findByName('Poplar leaves')?.enabled,
+        root.findByName('Poplars')?.enabled,
+      ]
+    })
+  assert.deepEqual(await sceneState(), [true, false, true, false])
+  const skyClip = { x: 700, y: 60, width: 500, height: 100 }
+  const dreamSky = await page.screenshot({ clip: skyClip })
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('v')
+    await frame()
+    assert.deepEqual(await sceneState(), [false, true, false, true])
+    assert.equal(await position(), start)
+    assert.ok(!dreamSky.equals(await page.screenshot({ clip: skyClip })))
+    await look.click()
+    await frame()
+    assert.deepEqual(await sceneState(), [true, false, true, false])
+    assert.equal(await position(), start)
+  }
   await page.keyboard.down('w')
   await page.waitForFunction(
     (prev) => window.landscape.root.findByName('Tour camera')?.getPosition().toString() !== prev,

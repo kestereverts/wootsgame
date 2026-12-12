@@ -11,7 +11,9 @@ The first people we want to play it are our friends, especially woot himself.
 - [Gutland countryside](prototypes/countryside/) — Fly over the wheat field and village, change graphics settings and measure frame times.
 - [Line 10 bendy bus](prototypes/bendy-bus/) — Test articulated steering, braking and parking on a timed route.
 
-The [performance targets](docs/PERFORMANCE.md) cover startup, frame pacing, graphics and memory. The guide includes the first countryside measurements and instructions for repeating the benchmark.
+**Dreamlike realism** is the game's [art direction](ART-DIRECTION.md). Both prototypes open in this style. Press **V** to compare the original lighting and scenery from the same viewpoint.
+
+See [Project decisions](docs/DECISIONS.md) for the agreed game design, handling and technical choices, and [Performance targets](docs/PERFORMANCE.md) for budgets, measurements and benchmark instructions.
 
 ## Run the main project
 
@@ -127,7 +129,7 @@ Let the jokes live in the world. One idea for the finish is a regular passenger 
 
 ## Still on the drawing board
 
-The bakery shift, route choices, timing rules and the order of the Thailand levels are proposals.
+The continuous timed run is settled. The bakery shift, route choices, exact split triggers, harvest threshold and order of the Thailand levels are proposals.
 
 - Which field, bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
 - What's the first thing one of us would say if we saw him pull up in that combine?

@@ -1,4 +1,5 @@
 import { Application, Entity, FILLMODE_FILL_WINDOW, RESOLUTION_AUTO, TONEMAP_NEUTRAL } from 'playcanvas'
+import { atmosphere } from '../../atmosphere/index.ts'
 import { crops, terrain, verge } from './fields.ts'
 import { flight } from './flight.ts'
 import { profiles, type Quality, scale } from './land.ts'
@@ -24,7 +25,7 @@ const materials = lighting(app, camera)
 terrain(app, materials)
 const updateFields = crops(app, materials)
 verge(app, materials)
-woodland(app, materials)
+const trees = woodland(app, materials)
 village(app, materials)
 const tour = flight(camera, canvas)
 const qualitySelect = document.querySelector('#quality') as HTMLSelectElement
@@ -87,4 +88,10 @@ app.once('frameend', () => {
   document.querySelector('#loading')?.remove()
   document.querySelector('main')?.removeAttribute('hidden')
 })
+const sky = app.root.findByName('Drifting clouds')
+const updateAtmosphere = await atmosphere(app, camera, materials.sun, false, (on) => {
+  trees(on)
+  if (sky) sky.enabled = !on
+})
+app.on('update', updateAtmosphere)
 app.start()

@@ -1,3 +1,5 @@
+import type { Plant } from '../../atmosphere/trees.ts'
+import { valley } from './valley.ts'
 import { Application } from 'playcanvas'
 import { Shape } from './geometry.ts'
 import { length, width, road, stops, halfPi, offset, type Pose } from './drive.ts'
@@ -70,7 +72,8 @@ function shelter(b: Shape, z: number) {
   for (const d of [-1, 1]) b.box(iron, 9.61 + d * 0.16, 3.19, z + 3.89, 0.1, 0.15, 0.05)
 }
 
-function avenue(app: Application, p: Pose, span: number, index: number) {
+function avenue(app: Application, p: Pose, span: number, index: number, sites: Plant[]) {
+  const park = new Shape()
   const b = new Shape(),
     paint = new Shape()
   for (const s of [-1, 1]) {
@@ -80,18 +83,24 @@ function avenue(app: Application, p: Pose, span: number, index: number) {
     for (let z = 11; z < span - 9; z += 3) b.box(0xb5ab9b, s * 12.32, 0.132, z, 4.04, 0.01, 0.039)
     for (let z = 15; z < span - 10; z += 16) {
       if (s === 1 && Math.abs(z - span / 2) < 20) continue
-      tree(b, s * 10, z, 2.06 + 0.55 * Math.sin(z * 45))
-      b.round(iron, s * 9.51, 3.09, z + 5, 0.085, 6, 8, 0.066)
-      b.box(iron, s * 8.74, 6.08, z + 5, 1.63, 0.09, 0.095)
-      b.box(iron, s * 7.75, 6.03, z + 5, 0.91, 0.16, 0.37)
-      b.box(cream, s * 7.75, 5.92, z + 5, 0.75, 0.08, 0.28)
+      const radius = 2.06 + 0.55 * Math.sin(z * 45)
+      tree(park, s * 10, z, radius)
+      if (index !== 0 || s === -1) {
+        const location = offset(p, s * 10, z)
+        sites.push([location.x, 0, -location.y, radius * 0.41, 0.87 + Math.sin(z) * 0.13, z])
+      }
+      const post = index === 0 && s === 1 ? park : b
+      post.round(iron, s * 9.51, 3.09, z + 5, 0.085, 6, 8, 0.066)
+      post.box(iron, s * 8.74, 6.08, z + 5, 1.63, 0.09, 0.095)
+      post.box(iron, s * 7.75, 6.03, z + 5, 0.91, 0.16, 0.37)
+      post.box(cream, s * 7.75, 5.92, z + 5, 0.75, 0.08, 0.28)
     }
     const colors = [0xf2bc88, 0xeccf9d, 0xc0d4c6, 0xf5dfbd, 0xdf9684, 0xb7c9d6]
     for (let i = 0, z = 21; z < span - 16; z += 11, i++) {
       if (s === 1 && (index === 0 || (index === 2 && i % 4 === 0))) {
-        tree(b, 18, z, 3.26)
-        tree(b, 24, z + 4, 3.68)
-        b.box(0x609848, 15, 0.62, z, 1.25, 1.24, 10.98)
+        tree(park, 18, z, 3.26)
+        tree(park, 24, z + 4, 3.68)
+        park.box(0x609848, 15, 0.62, z, 1.25, 1.24, 10.98)
       } else {
         house(
           b,
@@ -127,10 +136,12 @@ function avenue(app: Application, p: Pose, span: number, index: number) {
         paint.face(cream, [4.38, 0.03, u + 0.7], [5.76, 0.03, u + 1.5], [4.38, 0.03, u + 2.3])
       }
   }
-  for (const e of [b.make(app, 'Street ' + index), paint.make(app, 'Markings ' + index, false)]) {
+  const trees = park.make(app, 'Original trees ' + index)
+  for (const e of [trees, b.make(app, 'Street ' + index), paint.make(app, 'Markings ' + index, false)]) {
     e.setPosition(p.x, 0, -p.y)
     e.setEulerAngles(0, (-p.h * 180) / Math.PI, 0)
   }
+  return trees
 }
 
 export function city(app: Application) {
@@ -149,7 +160,11 @@ export function city(app: Application) {
     [width, length],
     [width, 0],
   ]
-  corners.forEach(([x, y], i) => avenue(app, { x, y, h: i * halfPi }, i % 2 ? width : length, i))
+  const sites: Plant[] = []
+  const simple = corners.map(([x, y], i) =>
+    avenue(app, { x, y, h: i * halfPi }, i % 2 ? width : length, i, sites),
+  )
+  const detail = valley(app, sites)
   const view = new Shape()
   for (let i = 0; i < 34; i++) {
     const a = (2 * Math.PI * i) / 34
@@ -178,7 +193,7 @@ export function city(app: Application) {
     tree(view, z, length + 22 + 3 * Math.sin(i), 2.6 + (i % 3))
     tree(view, z, -22, 2.8 + (i % 4) * 0.7)
   }
-  view.make(app, 'Hills and towers')
+  const backdrop = view.make(app, 'Hills and towers')
   const target = new Shape()
   for (const s of [-1, 1]) {
     target.box(0xbcff42, s * 2.27, 0.055, 1.45, 0.24, 0.02, 24.4)
@@ -200,7 +215,7 @@ export function city(app: Application) {
     e.setEulerAngles(0, -90 * i, 0)
     return e
   })
-  return (i: number) => {
+  const highlight = (i: number) => {
     const t = stops[i]
     zone.enabled = !!t
     if (t) {
@@ -208,5 +223,13 @@ export function city(app: Application) {
       zone.setEulerAngles(0, -90 * i, 0)
     }
     people.forEach((p, j) => (p.enabled = j >= i))
+  }
+  return {
+    highlight,
+    setStyle(on: boolean) {
+      for (const trees of simple) trees.enabled = !on
+      backdrop.enabled = !on
+      detail(on)
+    },
   }
 }

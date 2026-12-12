@@ -1,4 +1,5 @@
 import type { Application } from 'playcanvas'
+import { woodlandKit } from '../../atmosphere/trees.ts'
 import { elevation, lane, random } from './land.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, type Point, type Site, shade } from './mesh.ts'
@@ -148,8 +149,11 @@ export function woodland(app: Application, m: Surfaces) {
   // Only the foreground trees need individual leaf sprays in the shadow pass.
   const closeOaks = oaks.filter(([x, , z]) => Math.abs(x) < 60 && z > -70)
   for (const site of oaks) if (!closeOaks.includes(site)) middle.push(site)
-  draw(app, 'Orchards', tree(app, 0), m.foliage, true, closeOaks)
-  draw(app, 'Poplars', tree(app, 1), m.foliage, true, avenues)
+  const orchard = draw(app, 'Orchards', tree(app, 0), m.foliage, true, closeOaks)
+  const rows = draw(app, 'Poplars', tree(app, 1), m.foliage, true, avenues)
+  const plantDream = woodlandKit(app)
+  const oaksDetail = plantDream('Oak leaves', closeOaks)
+  const poplarDetail = plantDream('Poplar leaves', avenues, true)
   // Give the renderer tight bounds so a hillside behind the viewer costs nothing.
   for (const [kind, sites, size] of [
     [2, distant, 125],
@@ -165,6 +169,10 @@ export function woodland(app: Application, m: Surfaces) {
     const shape = tree(app, kind)
     for (const [key, chunk] of chunks)
       draw(app, `Woodland ${kind} ${key}`, shape, m.foliage, kind === 3, chunk)
+  }
+  return (on: boolean) => {
+    orchard.enabled = rows.enabled = !on
+    oaksDetail.enabled = poplarDetail.enabled = on
   }
 }
 

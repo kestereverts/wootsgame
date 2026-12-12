@@ -1,0 +1,13 @@
+# Dreamlike realism
+
+[Gutland](../countryside/) and [Line 10](../bendy-bus/) share this implementation of the game's [chosen art direction](../../ART-DIRECTION.md). Each prototype builds with its own PlayCanvas installation. There is no separate install or server here.
+
+The sky, sunlight and light shafts share a direction. The [panorama](sunrise.webp) supplies distant cloud detail. The surface shaders use camera direction, distance and height to colour haze before tone mapping. The shafts are angular light bands, and the bus glass approximates reflections from the sky. Neither effect traces nearby obstructions. Pollen is a single depth-tested batch. Foreground trees use instanced clusters with a seeded leaf mask.
+
+**V** switches the scene in place. Both sets of resources stay loaded so the comparison measures a visual change. See the [performance guide](../../docs/PERFORMANCE.md#dreamlike-realism-baseline) for the measured cost of each build.
+
+## Sky asset
+
+The built-in imagegen tool generated the original 2172 × 724 sky. It was encoded as WebP at quality 94 for both prototypes. The input prompt follows.
+
+> Create one original photorealistic panoramic CLOUD SKY TEXTURE for an immersive 3D game. Horizontal extremely wide landscape image, 3:1 or the widest possible. Entire image filled edge-to-edge with a seamless panoramic SKY ONLY, for an equirectangular sky dome. View of the full 360 degree horizon from far away, the upper hemisphere only. Straight flat horizon at the absolute bottom edge. Not a fisheye. No land, no horizon features, no mountains, no landscape, no trees or birds, absolutely ONLY sky. The lower 18 percent just above the bottom edge is the main focal strip: luminous golden sunrise, one dazzling small ivory disk of sun at exactly x=50%, y=86% from top, in a break in immense cinematic clouds, distinct glowing silver-gold edges on the clouds, peach and warm apricot light radiating from sun, dramatic diagonal shafts of light streaming down towards the bottom edge. Majestic towering cumulus clouds many sculpted billowy shapes in the bottom third, rising on either side of the central opening. Shadowed undersides of clouds are dusty lavender and stormy petrol blue-grey. Much smaller clouds recede toward both edges of panorama. The upper half is mostly soft desaturated deep blue clear air with some fine high streaky cirrus. Smooth falloff, continuous cloud cover and matched blue tones at left and right edges. Rich dimensional lighting, natural photographic texture like a cinematic high-end fantasy sunrise skybox, dreamy realism. No text. No ground. No water.

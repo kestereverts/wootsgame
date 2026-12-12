@@ -40,9 +40,18 @@ In a local replay of [Slopwater](https://games.tslop.org/slopwater/) on the M5, 
 
 The [Gutland presets](../prototypes/countryside/src/land.ts) use ceilings of 1.0, 1.8 and 2.7 MP on Low, Medium and High. The [main game's render check](../src/resolution.ts) still uses a different scaling policy that permits native 4K. Revisit that difference when integrating the first playable scene.
 
-## Baseline and next test
+## Dreamlike realism baseline
 
-On 12 December 2026, the [first Gutland benchmark](../prototypes/countryside/README.md#first-benchmark) averaged **60.0 fps** over an 80-second High tour in headless Chrome 159 on Apple M5 at 1920 × 1080. The p95 frame interval was 16.7 ms, with no intervals over 50 ms. Peak counts were 130 draws and 1,497,932 submitted triangles. PlayCanvas tracked 32.4 MiB of textures and buffers.
+Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benchmark) as the current scenery reference. Both runs below used the 80-second High tour in headless Chrome 159 on Apple M5 at 1920 × 1080 on 12 December 2026. Each averaged **60.0 fps** across 4,801 frames, with no intervals over 50 ms.
+
+| Gutland build | p95 frame interval | Peak draws | Peak submitted triangles | Peak tracked memory |
+| --- | ---: | ---: | ---: | ---: |
+| Dreamlike realism | 16.8 ms | 139 | 1,450,760 | 40.9 MiB |
+| [Original build](../prototypes/countryside/README.md#first-benchmark) | 16.7 ms | 130 | 1,497,932 | 32.4 MiB |
+
+The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
+
+## Next test
 
 **The busiest view already uses almost the entire triangle budget.** Repeat the test from cab height with the combine, working mirrors, moving cutter, dust and cut wheat. Measure which passes get more expensive before reducing detail. The current benchmark reports all passes together and cannot establish the main-scene count on its own.
 
