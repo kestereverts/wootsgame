@@ -1,10 +1,13 @@
 import {
+  ADDRESS_CLAMP_TO_EDGE,
   type Application,
   BoundingBox,
+  type CameraComponent,
   Color,
   CULLFACE_FRONT,
   CULLFACE_NONE,
   Entity,
+  FILTER_LINEAR_MIPMAP_LINEAR,
   FILTER_NEAREST,
   PIXELFORMAT_R8,
   type RenderComponent,
@@ -17,14 +20,16 @@ import {
   Vec3,
 } from 'playcanvas'
 import { motes } from '../../../prototypes/atmosphere/motes.ts'
-import { fragmentGLSL, vertexGLSL } from '../../../prototypes/atmosphere/sky.ts'
-import { declarations, type Surface, shadeEnd } from '../../../prototypes/atmosphere/surfaces.ts'
+import { skyFunctions, vertexGLSL } from '../../../prototypes/atmosphere/sky.ts'
 import { columns, length, rows, width } from '../simulation/field.ts'
 import { headerTime, type View } from '../simulation/harvest.ts'
 
 import type { Maps } from './assets.ts'
+import { air, ambient, declarations } from './daylight.ts'
+import { output } from './exposure.ts'
 import { finishes } from './finishes.ts'
 import { grassWind } from './grass.ts'
+import { altitude, azimuth } from './layout.ts'
 import { trackSampler } from './tracks.ts'
 import { cerealVertex, grainLight, grainSurface } from './wheat.ts'
 
@@ -34,8 +39,7 @@ export const profiles = {
   high: { pixels: 2_700_000, shadow: 3072, grass: 29, detail: 17 },
 }
 export type Quality = keyof typeof profiles
-const azimuth = 0.41,
-  altitude = 0.238
+
 const sunVector = new Float32Array([
   Math.sin(azimuth) * Math.cos(altitude),
   Math.sin(altitude),
@@ -45,7 +49,7 @@ const sunVector = new Float32Array([
 const cropMap = `
 uniform sampler2D cropMap;
 float harvested(vec2 p){
-  return texture2D(cropMap,p / vec2(${width}.0,${length}.0)+.5).r;
+  return texelFetch(cropMap,clamp(ivec2((p/vec2(${width}.,${length}.)+.5)*vec2(${columns}.,${rows}.)),ivec2(0),ivec2(${columns - 1},${rows - 1})),0).r;
 }
 `
 
@@ -92,8 +96,16 @@ void getAlbedo(){
     vec3 cut=mix(dirt*.66,dirt+vec3(.29,.146,.039)*chaff,stubble);
     base=mix(cut,base,smoothstep(-.075,.23,lip));
   }
+  vec2 bay=p-vec2(-26.,-54.);
+  float access=smoothstep(-14.,-10.,bay.y)*(1.-smoothstep(10.,15.,bay.y));
+  float rut=abs(abs(bay.x+.22*(patches2-.5))-1.02);
+  float worn=access*(1.-smoothstep(.24,.69,rut+.27*(patches-.5)));
+  vec3 clay=texture2D(earth,p*.19).rgb;
+  base=mix(base,clay*clay*vec3(.94,.661,.39),worn);
   float mark=trackAt(p);
   base*=mix(vec3(1.),vec3(.62,.49,.33),mark);
+  float damp=(1.-smoothstep(.0,.44,abs(edge)))*(.33+.61*patches2);
+  base*=1.-.21*damp;
   dAlbedo=base*(.24+.76*shade)*(.61+.39*underReel)*(.054+.946*tyres)*(.14+.86*trailer);
 }
 `
@@ -108,11 +120,18 @@ void getNormal(){
   dNormalW=normalize(dVertexNormalW+vec3(slope.x,0.,slope.y)*strength*(crop?1.13:.85));
 }
 `
-export function lighting(app: Application, camera: Entity, map: Texture, maps: Maps) {
+export function lighting(
+  app: Application,
+  camera: Entity,
+  map: Texture,
+  maps: Maps,
+  horizon: Texture,
+  clouds: Texture,
+) {
   const sun = new Entity('Sunrise')
   sun.addComponent('light', {
     type: 'directional',
-    intensity: 3.55,
+    intensity: 3.07,
     color: new Color(1, 0.797, 0.565),
     castShadows: true,
     shadowBounds: new BoundingBox(new Vec3(0, 12, 0), new Vec3(68, 16, 96)),
@@ -127,7 +146,20 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
     uniqueName: 'GoldenHour',
     attributes: { aPosition: SEMANTIC_POSITION },
     vertexGLSL,
-    fragmentGLSL,
+    fragmentGLSL: `
+    varying vec3 ray;
+    ${skyFunctions}
+    ${output}
+    void main(){
+      vec3 d=normalize(ray);
+      float r=length(d-sunVector);
+      vec3 cloud=heavens(normalize(vec3(d.x,d.y+max(d.y-sunVector.y,0.)*2.44,d.z)));
+      vec3 light=pow(cloud,vec3(2.2))*(1.02+1.85*pow(cloud.r,6.));
+      light+=vec3(1.,.61,.24)*(.38*exp(-r*6.)+.9*exp(-r*23.));
+      light+=vec3(1.,.52,.23)*.17*exp(-abs(r-.094)*180.);
+      light+=vec3(14.,11.,6.)*(1.-smoothstep(.017,.021,r));
+      gl_FragColor=vec4(displayLight(light),1.);
+    }`,
   })
   skyMat.cull = CULLFACE_FRONT
   skyMat.depthWrite = false
@@ -141,10 +173,12 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
   const simMap = new Texture(app.graphicsDevice, {
     name: 'Harvested area',
     format: PIXELFORMAT_R8,
+    addressU: ADDRESS_CLAMP_TO_EDGE,
+    addressV: ADDRESS_CLAMP_TO_EDGE,
     width: columns,
     height: rows,
-    mipmaps: false,
-    minFilter: FILTER_NEAREST,
+    mipmaps: true,
+    minFilter: FILTER_LINEAR_MIPMAP_LINEAR,
     magFilter: FILTER_NEAREST,
   })
   const base = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_GLSL)
@@ -165,6 +199,7 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
     solid = surface('Wood'),
     stone = surface('Stone'),
     foliage = surface('Foliage'),
+    reflection = surface('Reflected crop'),
     grain = surface('Wheat'),
     cards = surface('Sheaves'),
     verge = surface('Wildflowers'),
@@ -190,6 +225,17 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
   bark.bumpiness = 0.68
   bark.gloss = 0.14
   ground.setParameter('cropMap', simMap)
+  reflection.setParameter('cropMap', simMap)
+  reflection.cull = CULLFACE_NONE
+  reflection.getShaderChunks(SHADERLANGUAGE_GLSL).set(
+    'diffusePS',
+    cropMap +
+      `
+    void getAlbedo(){
+      if(harvested(vPositionW.xz)>.5) discard;
+      dAlbedo=vVertexColor.rgb*(.73+.54*noiseAt(vPositionW.xz*4.2));
+    }`,
+  )
   for (const mat of [grain, cards, verge]) {
     mat.cull = CULLFACE_NONE
     mat.twoSidedLighting = false
@@ -225,7 +271,18 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
   sprigs.cull = CULLFACE_NONE
   sprigs.twoSidedLighting = false
   grassWind(sprigs, transform, pose, true)
-  const finishPart = finishes(app, map)
+  const directional = base.get('lightFunctionLightPS')
+  if (!directional?.includes('dAtten *= shadow;')) throw new Error('Unsupported PlayCanvas sun')
+  const cast = directional.replace(
+    'dAtten *= shadow;',
+    'sunlight=shadow*mix(.68+.32*opening(vPositionW),.22+.78*opening(vPositionW),smoothstep(70.,175.,length(vPositionW.xz))); dAtten *= sunlight;',
+  )
+  const mist = app.graphicsDevice.scope.resolve('mist')
+  let shafts = false
+  const render = app.scene.on('prerender:layer', (view: CameraComponent) =>
+    mist.setValue(shafts && view === camera.camera ? 1 : 0),
+  )
+  const finishPart = finishes(app, map, simMap, horizon)
   foliage.getShaderChunks(SHADERLANGUAGE_GLSL).set(
     'transformVS',
     'uniform float dawnTime;\n' +
@@ -242,26 +299,38 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
     for (const render of app.root.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances) {
         const mat = instance.material
-        if (!(mat instanceof StandardMaterial) || touched.has(mat) || !mat.useLighting) continue
+        if (
+          !(mat instanceof StandardMaterial) ||
+          mat.name === 'Chaff' ||
+          touched.has(mat) ||
+          !mat.useLighting
+        )
+          continue
         touched.add(mat)
-        const kind: Surface = mat === verge ? 'grain' : mat === stone ? 'stone' : 'solid'
         const chunks = mat.getShaderChunks(SHADERLANGUAGE_GLSL)
         mat.shaderChunksVersion = '2.24'
         chunks.set('litUserDeclarationPS', declarations)
-        let end = finishPart(mat, shadeEnd(kind, false))
+        if (ambient) chunks.set('ambientPS', ambient)
+        chunks.set('lightFunctionLightPS', cast)
+        let response = finishPart(mat)
+        if (mat === verge) response = `color+=vec3(.39,.21,.045)*sunlight*pow(sunward,6.)*vVertexColor.r;`
         if (mat === grain || mat === cards) {
           chunks.set('litUserDeclarationPS', `${declarations}\nvarying vec4 vStem; uniform sampler2D ears;`)
-          end = end.replace('color=atmosphere', grainLight.trimEnd())
+          response = grainLight
         }
         if (mat === stone) {
           mat.setParameter('dawnMap', map)
           mat.setParameter('barnWood', maps.timber)
           chunks.set('litUserDeclarationPS', `${declarations}\nuniform sampler2D barnWood;`)
-          end = end.replace(
-            'color=atmosphere',
-            `
+          response = `
             vec2 facade=vec2(world.x+world.z,world.y);
             float nearWall=1.-smoothstep(42.,163.,distanceToEye);
+            vec2 wall=facade*vec2(.92,2.38);
+            wall.x+=mod(floor(wall.y),2.)*.5;
+            vec2 joints=abs(fract(wall)-.5);
+            color*=.84+.24*noiseAt(facade*2.1);
+            color*=1.-.19*smoothstep(.455,.5,max(joints.x,joints.y))*nearWall;
+            color*=.68+.32*smoothstep(0.,1.4,world.y);
             vec3 paint=vVertexColor.rgb;
             if(abs(normal.y)>.36&&abs(normal.y)<.96){
               vec2 roof=vec2(world.z*2.85,world.y*5.4);
@@ -278,42 +347,28 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
               color*=1.-.39*smoothstep(.417,.495,abs(fract(facade.x*3.1)-.5))*nearWall;
             }else {
               color*=.82+.18*noiseAt(facade*1.7)+.09*noiseAt(facade*11.);
-            }
-            color=atmosphere`,
-          )
+            }`
         }
         if (mat === meadow || mat === sprigs)
-          end = end.replace(
-            'color=atmosphere',
-            `
+          response = `
             float cluster=noiseAt(world.xz*.87);
             float light=smoothstep(.08,.98,cluster);
             float leaf=.76+.44*light;
             color*=leaf*vec3(.91,.97,.86);
-            color+=vec3(.041,.045,.009)*cluster;
-            color+=litArgs_albedo*vec3(.47,.34,.11)*pow(sunward,3.);
-            color=atmosphere`,
-          )
+            color+=vec3(.024,.033,.005)*cluster;
+            color+=litArgs_albedo*vec3(.47,.34,.11)*pow(sunward,3.)*sunlight;`
         if (mat === foliage)
-          end = end.replace(
-            'color=atmosphere',
-            `
+          response = `
            vec2 leavesUV=world.xz+world.y*vec2(.8,-.4);
            float shade=noiseAt(leavesUV*3.1)*.52+noiseAt(leavesUV*8.)*.31+noiseAt(leavesUV*16.)*.17;
            float halo=pow(1.-abs(dot(normal,rayToPoint)),2.);
-           color*=vec3(.69,.85,.77)*(.28+shade*1.52);
-           color+=vec3(.33,.282,.076)*(.05+.33*halo)*shade*sunward;
-           color+=vec3(.16,.27,.078)*smoothstep(.59,.91,shade)*.79;
-           color=atmosphere`,
-          )
+           color*=vec3(.57,.74,.62)*(.28+shade*1.52);
+           color+=vec3(.33,.282,.076)*(.036+.64*halo)*shade*sunward*sunlight;
+           color+=vec3(.105,.18,.043)*smoothstep(.59,.91,shade)*(.13+.61*sunlight);`
         if (mat === timber || mat === bark)
-          end = end.replace(
-            'color=atmosphere',
-            `
-          color+=litArgs_albedo*vec3(.67,.61,.49);
-          color*=.85+.22*smoothstep(-.06,.43,world.y);
-          color=atmosphere`,
-          )
+          response = `
+          color+=litArgs_albedo*vec3(.31,.28,.22);
+          color*=.85+.22*smoothstep(-.06,.43,world.y);`
         if (mat === bales) {
           mat.setParameter('driedHay', maps.straw)
           chunks.set('litUserDeclarationVS', 'varying vec3 vBale;')
@@ -322,9 +377,7 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
             'litUserDeclarationPS',
             `${declarations}\nvarying vec3 vBale; uniform sampler2D driedHay;`,
           )
-          end = end.replace(
-            'color=atmosphere',
-            `
+          response = `
             float r=length(vBale.yz);
             vec2 side=vec2(vBale.x*.83,atan(vBale.y,vBale.z)*.31831);
             bool face=abs(vBale.x)>.82;
@@ -332,12 +385,22 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
             float twist=sin(104.*r+2.*atan(vBale.z,vBale.y)+hay.r*3.);
             color*=hay*(1.39+(face?.23*twist:0.));
             color+=vec3(.22,.123,.039)*hay;
-            color*=.53+.47*smoothstep(-.9,-.35,vBale.y);
-            color=atmosphere`,
-          )
+            color*=.53+.47*smoothstep(-.9,-.35,vBale.y);`
         }
-        chunks.set('endPS', end)
-        mat.setParameter('dream', 1)
+        chunks.set(
+          'endPS',
+          `
+          vec3 color=combineColor(litArgs_albedo,litArgs_sheen_specularity,litArgs_clearcoat_specularity)+litArgs_emission;
+          vec3 world=vPositionW;
+          vec3 normal=litArgs_worldNormal;
+          vec3 rayToPoint=normalize(world-view_position);
+          float distanceToEye=length(world-view_position);
+          float sunward=max(0.,dot(rayToPoint,sunVector));
+          ${response}
+          ${air}
+          gl_FragColor.rgb=gammaCorrectOutput(toneMap(color));`,
+        )
+        mat.setParameter('cloudLight', clouds)
         mat.setParameter('sunVector', sunVector)
         mat.update()
       }
@@ -353,6 +416,7 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
       simMap.unlock()
       last = run.cutCells
     }
+    shafts = q === 'high'
     cutting.setValue(run.header / headerTime)
     pose[0] = run.x
     pose[1] = run.z
@@ -363,12 +427,14 @@ export function lighting(app: Application, camera: Entity, map: Texture, maps: M
     sky.setPosition(camera.getPosition())
   }
   app.on('destroy', () => {
+    render.off()
     simMap.destroy()
     skyMat.destroy()
     for (const mat of touched) mat.destroy()
   })
   return {
     ground,
+    reflection,
     meadow,
     sprigs,
     bales,

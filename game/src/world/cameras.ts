@@ -8,7 +8,7 @@ import {
   RenderTarget,
   StandardMaterial,
   Texture,
-  TONEMAP_NEUTRAL,
+  TONEMAP_NONE,
   type Vec3,
 } from 'playcanvas'
 import { trailerX, trailerZ } from '../simulation/field.ts'
@@ -18,7 +18,7 @@ export type CameraMode = 'chase' | 'cab' | 'high'
 export type Shot = CameraMode | 'menu' | 'transfer'
 const degrees = 180 / Math.PI
 
-function mirror(app: Application, camera: Entity, layer: number, side: number) {
+function mirror(app: Application, camera: Entity, layer: number, rearLayer: number, side: number) {
   const name = side < 0 ? 'Left mirror' : 'Right mirror'
   const texture = new Texture(app.graphicsDevice, {
     name,
@@ -39,9 +39,9 @@ function mirror(app: Application, camera: Entity, layer: number, side: number) {
     priority: side < 0 ? -2 : -1,
     nearClip: 0.18,
     farClip: 106,
-    toneMapping: TONEMAP_NEUTRAL,
+    toneMapping: TONEMAP_NONE,
     renderTarget: target,
-    layers: [LAYERID_WORLD],
+    layers: [LAYERID_WORLD, rearLayer],
   })
   app.root.addChild(rear)
   const glass = new StandardMaterial()
@@ -101,11 +101,11 @@ function mirror(app: Application, camera: Entity, layer: number, side: number) {
   }
 }
 
-export function cameras(app: Application, camera: Entity, layer: number) {
+export function cameras(app: Application, camera: Entity, layer: number, rearLayer: number) {
   const component = camera.camera
   if (!component) throw new Error('Missing camera')
-  const left = mirror(app, camera, layer, -1),
-    right = mirror(app, camera, layer, 1)
+  const left = mirror(app, camera, layer, rearLayer, -1),
+    right = mirror(app, camera, layer, rearLayer, 1)
   const device = app.graphicsDevice
   return (run: View, mode: Shot, time: number, look: number, eye: Vec3) => {
     const aspect = device.width / device.height
@@ -145,7 +145,7 @@ export function cameras(app: Application, camera: Entity, layer: number) {
         (high ? 26 : 5.86 - orbit * 0.64) * zoom + run.suspension.lift * 0.6,
         run.z + range * cos,
       )
-      camera.setEulerAngles(high ? -57 : -10.35, -heading * degrees, 0)
+      camera.setEulerAngles(high ? -57 : -7.9, -heading * degrees, 0)
       component.fov = high ? 53 : 52
     }
   }

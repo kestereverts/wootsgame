@@ -8,7 +8,7 @@ import {
 } from 'playcanvas'
 import { fenceX, fenceZ, length, width } from '../simulation/field.ts'
 import { campaignSeed, stream } from '../simulation/random.ts'
-import { elevation, lane } from './land.ts'
+import { elevation, lane } from './layout.ts'
 import { Batch, draw, type Site, shade } from './mesh.ts'
 import { trackSampler } from './tracks.ts'
 

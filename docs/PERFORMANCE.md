@@ -55,6 +55,45 @@ The prototype keeps both looks loaded for quick comparisons. Use **V** to compar
 
 ## Main game harvest
 
+### Sunrise renderer
+
+Production JS SHA-256 `6dc0759f9dfcdbaab853ab29fdb4676c9fb92f02ad9c5b207495e6e3eb92e583`, measured on 12 December 2026 in Chrome 159 on Apple M5, ANGLE Metal, WebGL 2. Both runs use High at 1920 × 1080, the version 1 [recorded inputs](../game/tests/fixtures/harvest-v1.json) and normal speed. The mixed route uses the camera times below. The second keeps the cab and both live mirrors until the unloading shot. Each recorded **10,108 frames at 60.0 fps** with zero intervals over 50 ms.
+
+| Route and measure | Median | p95 | p99 | Peak |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed frame interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Mixed draws | 124 | 172 | 176 | 178 |
+| Mixed submitted triangles | 882,918 | 1,048,188 | 1,072,860 | 1,092,238 |
+| Cab frame interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Cab draws | 162 | 174 | 176 | 180 |
+| Cab submitted triangles | 1,027,706 | 1,090,230 | 1,100,000 | 1,104,180 |
+
+The [new renderer](VISUAL-PLAN.md#what-shipped-in-the-harvest-renderer) spends extra draws on lighting and distant scenery. Lower mirror geometry cut peak submissions on the mixed route by 21.3%. The current counter includes triangle strips and fans, including fullscreen passes. Both runs peaked at **120.11 MiB of tracked textures and 141.84 MiB of tracked resources**. Six retries held at 148,730,460 bytes. These are engine counters. Driver allocations, including multisample renderbuffers, can add memory beyond those counters.
+
+Cold start with an empty cache, 20 Mbit/s and 20 ms latency took **2.010 seconds** to movement. Chrome transferred 3,326,352 bytes, including 608,605 bytes of compressed JS and 45,367 bytes of valley data. The build estimate was 3,267,714 bytes. The local preview omits internet and hosting variability.
+
+The separate instrumented mixed drive recorded 829 non-disjoint GPU intervals. Median, p95, p99 and maximum were **13.41 / 35.92 / 44.23 / 51.06 ms**. There were 15 render passes at peak, no program links after warm-up and at most 226,904 triangles in the two mirrors together. Targets were 3072² for shadows, 256 × 160 for each mirror, 1920 × 1080 for the player, and 960 × 540 through 30 × 16 for the bloom chain. The six camera transitions occurred at 22.008, 58.008, 87.008, 119.008, 145.008 and 156.475 seconds.
+
+Profiling ran at 59.11 fps. Its frame intervals were 16.7 / 16.8 / 33.3 / 33.4 ms, with 149 of the 150 intervals above 25 ms in the last cab and chase sections. GPU query time and displayed frame intervals measure different things. The profile shows limited margin under sustained load, despite the clean pacing runs.
+
+I repeated seconds 134–160 in fresh browser sessions, switching from the cab to chase at 145 s. Without profiling the worst interval was 16.8 ms over 1,561 frames. With profiling one of 1,560 frames exceeded 25 ms. The 129 GPU intervals were 12.32 / 14.37 / 25.25 / 29.49 ms. The short check did not reproduce the longer slowdown. Its cause is still open.
+
+Low at 10× playback peaked at 985,884 submitted triangles, 146 draws, 67.02 MiB of textures and 88.75 MiB tracked at 1333 × 750. This is a resource check on the M5. Touch and portrait/landscape were tested in Chrome emulation. Lower-end hardware and physical phones remain unmeasured.
+
+Use the following commands in `game/`. Keep GPU profiling separate from pacing runs. The [profiler](../game/tests/profile.ts) samples every twelfth frame from prerender through frame end where the browser supports disjoint timer queries. It discards pending intervals on a disjoint event and omits outstanding queries at the finish. Target sizes and shader links cover the drive after menu warm-up.
+
+```sh
+bun run verify
+bun run startup
+bun run benchmark high
+bun run benchmark high cab
+PROFILE=1 bun run benchmark high
+RATE=10 bun run benchmark low
+CAPTURES=/tmp/harvest bun tests/look.ts
+```
+
+### Earlier detailed field
+
 Measured on 12 December 2026 in headless Chrome 159.0.8154.58 with WebGL 2 through ANGLE Metal on Apple M5. This build includes four-wheel suspension, the sprung cab and driver, denser moving wheat, detailed timber and bark, and a compressed combine and truck. Base `06fe6e3`, production JS SHA-256 `4185e59b29bd45a1f67a74f2044160c44b13b898a2a580ec7c1c35e564785fab`. [The reference drive](../game/tests/fixtures/harvest-v1.json) uses rules 1, seed `4755544c414e442d57484541542d3031` and five passes. It hits 95% at 02:27.617, cuts 267,209 of 270,336 cells and finishes at 02:48.458.
 
 The [benchmark](../game/tests/benchmark.ts) warms up in the menu for one second and plays recorded input through the live simulation. The chase camera switches to the cab at 22 s, high at 58 s, chase at 87 s, cab at 119 s and chase at 145 s. Unloading moves the camera to the trailer. The full-speed High run used a 1920 × 1080 viewport and matching internal resolution. It averaged 60.0 fps over 10,108 frames, with no intervals over 50 ms.

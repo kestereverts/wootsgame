@@ -11,6 +11,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import { campaignSeed, stream } from '../simulation/random.ts'
+import { output } from './exposure.ts'
 
 export function discharge(app: Application) {
   const n = 3600
@@ -59,12 +60,13 @@ export function discharge(app: Application) {
         gl_Position=height<=fall?matrix_projection*v:vec4(0.,2.,0.,1.);
       }`,
     fragmentGLSL: `
+      ${output}
       varying vec2 uv;
       varying vec3 tint;
       void main(){
         float r=dot(uv,uv);
         if(r>1.) discard;
-        gl_FragColor=vec4(tint*(1.12-.29*r+.15*uv.y),1.);
+        gl_FragColor=vec4(displayLight(tint*tint*(1.64-.48*r+.22*uv.y)),1.);
       }`,
   })
   material.cull = CULLFACE_NONE

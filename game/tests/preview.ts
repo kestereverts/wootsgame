@@ -8,7 +8,11 @@ declare global {
   }
 }
 
-export async function inspect(run: (page: Page) => Promise<void>, configure?: (page: Page) => Promise<void>) {
+export async function inspect(
+  run: (page: Page) => Promise<void>,
+  configure?: (page: Page) => Promise<void>,
+  freeze = false,
+) {
   const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
   try {
     const url = server.resolvedUrls?.local[0]
@@ -25,19 +29,20 @@ export async function inspect(run: (page: Page) => Promise<void>, configure?: (p
         if (e.type() === 'error') errors.push(e.text())
         if (process.env.VERBOSE) console.log(e.type(), e.text().slice(0, 600))
       })
-      await page.addInitScript(() => {
+      await page.addInitScript((paused) => {
         const apps = new Map<Application, unknown>()
         Reflect.set(globalThis, Symbol.for('playcanvas.inspector'), {
           playcanvasApps: apps,
           register(app: Application, info: unknown) {
             apps.set(app, info)
+            if (paused) app.timeScale = 0
             window.landscape = app
           },
           unregister(app: Application) {
             apps.delete(app)
           },
         })
-      })
+      }, freeze)
       await configure?.(page)
       await page.goto(url)
       await page

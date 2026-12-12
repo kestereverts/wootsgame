@@ -59,6 +59,14 @@ The cutter follows the higher points along its own 10 m span. The cab follows it
 
 The [meadow](src/world/grass.ts) combines close individual blades with moving tufts and a textured surface farther out. After cutting, dry earth, loose straw and the short stems stay visible. A [tyre map](src/world/tracks.ts) records wheel contact at 12 samples per metre. Grass bends under passing tyres and their tread darkens the soil. The map is drawn from live simulation state, clears on restart and has no effect on grip or harvest coverage.
 
+## Sunrise and mirrors
+
+High and Medium use a floating-point camera target with four samples per pixel on compatible WebGL 2 devices. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target use the direct path. All presets retain directional fill, material detail, the cut line, tyre marks and both live mirrors.
+
+High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and three cut-aware crop surfaces. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
+
+On the development server, compare one effect at a time with `?indirect=0`, `?reflections=0`, `?air=0`, `?grade=0` or `?hdr=0`. The grade switch also removes bloom. These switches leave the simulation and exposure fixed and are ignored by production builds.
+
 ## Verification
 
 Run `bun run verify` here and at the repository root. Game checks include the asset manifest, TypeScript, replay, production build size and browser play. The root checks also typecheck the simulation without browser globals. See the [conventions](../docs/CONVENTIONS.md), [design decisions](../docs/DECISIONS.md) and [performance targets](../docs/PERFORMANCE.md).
@@ -71,5 +79,7 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run test:browser` | Production Chrome run, five passes through keyboard events, saved replay, controls, settings, hub contact, body angles, wind, tyre marks, graphics presets, retries and teardown |
 | `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input |
 | `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 with all-pass WebGL triangle counts |
+| `PROFILE=1 bun run benchmark high` | Separate diagnostic run with GPU timer queries when available, render passes, mirror triangles, target sizes, program links and camera cuts |
+| `CAPTURES=/tmp/harvest bun tests/look.ts` | Matching production frames at fixed ticks, clean and with the HUD, from the menu through unloading |
 
-Build before the last three commands. Append `cab` to `bun run benchmark high` to use the mirrors throughout the driving section. Set `CAPTURES` to an output directory for browser-test frames. The tests use the engine inspector hook and a temporary loopback server. They supply frame intervals for the exact keyboard trace and use real frames for interaction checks. The benchmark uses normal frame pacing. `bun tests/route.ts` prints the per-pass telemetry for the [reference drive](tests/route.ts).
+Build before running the browser, startup, benchmark or capture commands. Append `cab` to `bun run benchmark high` to use the mirrors throughout the driving section. Set `CAPTURES` to an output directory for browser-test frames. The tests use the engine inspector hook and a temporary loopback server. They supply frame intervals for the exact keyboard trace and use real frames for interaction checks. The benchmark uses normal frame pacing. `bun tests/route.ts` prints the per-pass telemetry for the [reference drive](tests/route.ts).

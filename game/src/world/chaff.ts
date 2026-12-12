@@ -6,9 +6,9 @@ import {
   Entity,
   Mesh,
   MeshInstance,
-  SEMANTIC_POSITION,
-  SEMANTIC_TEXCOORD0,
-  ShaderMaterial,
+  SHADERLANGUAGE_GLSL,
+  ShaderChunks,
+  StandardMaterial,
   Vec3,
 } from 'playcanvas'
 import type { View } from '../simulation/harvest.ts'
@@ -17,7 +17,7 @@ import { campaignSeed, stream } from '../simulation/random.ts'
 export function chaff(app: Application, layer: number) {
   const mesh = new Mesh(app.graphicsDevice)
   const seeds: number[] = [],
-    uv: number[] = [],
+    corners: number[] = [],
     indices: number[] = []
   const random = stream(campaignSeed, 'straw')
   for (let i = 0; i < 320; i++) {
@@ -25,52 +25,68 @@ export function chaff(app: Application, layer: number) {
       b = random(),
       c = random()
     for (let j = 0; j < 4; j++) seeds.push(a, b, c)
-    uv.push(-1, -1, 1, -1, 1, 1, -1, 1)
+    corners.push(0, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 255, 0, 255, 0, 255)
     const v = i * 4
     indices.push(v, v + 1, v + 2, v, v + 2, v + 3)
   }
   mesh.setPositions(seeds)
-  mesh.setUvs(0, uv)
   mesh.setIndices(indices)
+  mesh.setNormals(seeds.map((_, i) => (i % 3 === 1 ? 1 : 0)))
+  mesh.setColors32(corners)
   mesh.update()
-  const material = new ShaderMaterial({
-    uniqueName: 'HarvestDust',
-    attributes: { aPosition: SEMANTIC_POSITION, aCorner: SEMANTIC_TEXCOORD0 },
-    vertexGLSL: `
-      attribute vec3 aPosition;
-      attribute vec2 aCorner;
-      uniform mat4 matrix_model;
+  const material = new StandardMaterial()
+  material.name = 'Chaff'
+  material.diffuseVertexColor = true
+  material.twoSidedLighting = false
+  material.shaderChunksVersion = '2.24'
+  const chunks = material.getShaderChunks(SHADERLANGUAGE_GLSL)
+  const transform = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_GLSL).get('transformVS')
+  if (!transform?.includes('return posW;')) throw new Error('Unsupported chaff transform')
+  const varyings = 'varying vec2 particleUV; varying float opacity; varying float straw;'
+  chunks.set(
+    'transformVS',
+    varyings +
+      `
       uniform mat4 matrix_view;
-      uniform mat4 matrix_projection;
       uniform float dawnTime;
       uniform float amount;
-      varying vec2 uv;
-      varying float opacity;
-      varying float straw;
-      void main(){
-        float phase=aPosition.z*6.283;
-        straw=step(.24,fract(aPosition.x*23.));
-        float age=fract(aPosition.y+dawnTime*(.43+.17*aPosition.z+straw*.48));
-        vec3 p=vec3((aPosition.x-.5)*(3.1+3.*age),.74,5.48+age*(4.+aPosition.z));
+  ` +
+      transform.replace(
+        'return posW;',
+        `
+        float phase=localPos.z*6.283;
+        straw=step(.24,fract(localPos.x*23.));
+        float age=fract(localPos.y+dawnTime*(.43+.17*localPos.z+straw*.48));
+        vec3 p=vec3((localPos.x-.5)*(3.1+3.*age),.74,5.48+age*(4.+localPos.z));
         p.x+=sin(phase+age*2.7)*age;
-        p.y+=mix(.26+age*(.13+1.6*aPosition.z),age*(1.9*aPosition.z-2.95*age),straw);
-        vec4 v=matrix_view*matrix_model*vec4(p,1.);
-        uv=aCorner;
+        p.y+=mix(.26+age*(.13+1.6*localPos.z),age*(1.9*localPos.z-2.95*age),straw);
+
+        particleUV=vertex_color.xy*2.-1.;
         float angle=phase+dawnTime*3.;
-        vec2 halfSize=mix(vec2(.63+1.74*age),vec2(.036,.008),straw);
-        v.xy+=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(aCorner*halfSize);
-        opacity=amount*smoothstep(0.,.11,age)*(1.-smoothstep(.24,1.,age))*mix(.088,.77,straw);
-        gl_Position=matrix_projection*v;
+        vec2 halfSize=mix(vec2(.51+1.29*age),vec2(.036,.008),straw);
+        vec2 offset=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(particleUV*halfSize);
+        posW=modelMatrix*vec4(p,1.);
+        posW.xyz+=vec3(offset,0.)*mat3(matrix_view);
+        opacity=amount*smoothstep(0.,.11,age)*(1.-smoothstep(.24,1.,age))*mix(.054,.87,straw);
+        return posW;`,
+      ),
+  )
+  chunks.set('litUserDeclarationPS', varyings)
+  chunks.set(
+    'opacityPS',
+    `
+      void getOpacity(){
+        dAlpha=opacity*mix(exp(-dot(particleUV,particleUV)*4.3),1.,straw);
       }`,
-    fragmentGLSL: `
-      varying vec2 uv;
-      varying float opacity;
-      varying float straw;
-      void main(){
-        float alpha=opacity*mix(exp(-dot(uv,uv)*3.3),1.,straw);
-        gl_FragColor=vec4(vec3(1.,.809,.443),alpha);
-      }`,
-  })
+  )
+  chunks.set(
+    'endPS',
+    `
+    float sun=clamp(dAtten*4.24,0.,1.);
+    vec3 dust=mix(vec3(.104,.069,.042),vec3(.86,.43,.115),sun);
+    dust+=straw*vec3(1.,.616,.213)*(.17+sun*1.63);
+    gl_FragColor.rgb=gammaCorrectOutput(toneMap(dust));`,
+  )
   material.cull = CULLFACE_NONE
   material.blendType = BLEND_NORMAL
   material.depthWrite = false
@@ -82,7 +98,7 @@ export function chaff(app: Application, layer: number) {
     meshInstances: [mi],
     layers: [layer],
     castShadows: false,
-    receiveShadows: false,
+    receiveShadows: true,
   })
   app.root.addChild(entity)
   app.on('destroy', () => material.destroy())

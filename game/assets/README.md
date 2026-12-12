@@ -4,10 +4,10 @@ Design against the [Dreamlike concept and Gutland capture](../../ART-DIRECTION.m
 
 ## Rebuilding
 
-Run from `game/` with Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to an executable path if Blender is outside PATH and the standard macOS location.
+Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to an executable path if Blender is outside PATH and the standard macOS location.
 
 - `bun run assets:check` reads the sources and shipped files without starting Blender or cwebp. It checks hashes, GLB structure, triangle and byte counts, named attachment points, required metadata and unregistered exports.
-- `bun run assets` exports the saved editable scenes in background mode, encodes the texture sources and refreshes the manifest. Review the diff before accepting changes.
+- `bun run assets` exports the saved editable scenes in background mode, encodes the texture sources, bakes the valley and refreshes the manifest. Review the diff before accepting changes.
 - `bun run assets -- --generate` rebuilds the scenes from the modelling script before export. **This replaces the generated Blender scenes.** Preserve hand edits first or move the asset to a separate hand-authored source.
 
 ## Ownership and layout
@@ -20,6 +20,7 @@ Run from `game/` with Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to 
 | [`textures/`](textures/README.md) | Photo textures and generation notes |
 | `../public/models/` | Gzip-compressed binary glTF exports |
 | `../public/textures/` | WebP maps |
+| `../public/valley.bin.gz` | Linear RGBA horizon and single-channel cloud transmission |
 | `manifest.json` | Source, attribution, usage terms, SHA-256, mesh triangles, raw and gzip bytes |
 
 Keep proprietary source material and working backups outside the public directory. Register new assets and document rights before use. Include any required credits. Store the source and build recipe alongside the export. For generated assets record the tool, settings and inputs. Pin the toolchain for reproduction. Compare exported GLBs, since Blender can change internal save metadata.
@@ -27,6 +28,14 @@ Keep proprietary source material and working backups outside the public director
 The [loader](../src/world/assets.ts) opens the compressed GLBs in memory. It also accepts a web server that already decoded gzip. The manifest checks the container and the decompressed bytes.
 
 A mesh triangle count describes the stored geometry. Repeated instances, shadow passes, cab mirrors and procedural scenery are counted in the [runtime benchmark](../../docs/PERFORMANCE.md). The build independently enforces the compressed download budget.
+
+## Sunrise bake
+
+The [baker](scripts/bake.ts) follows [the same placement and sun angles](../src/world/layout.ts) as the game. It samples terrain every half metre, approximates tree crowns, rails and farm buildings as heights and traces towards the sun for lighting. It then traces the horizon from 2.5 m above the field centre. The far ridge is an approximation. The reflection stays fixed in world space while the viewer and surface normals move. This is most useful on curved, imperfect surfaces.
+
+The first 131,072 bytes after decompression are a 512 × 64 RGBA8 horizon. Alpha masks the sky. Mip levels soften the reflection on rough materials. The remaining 65,536 bytes are a tileable 256 × 256 R8 map of cloud gaps from the cosmetic `cloud breaks` stream. Sample along the sun direction for consistent illumination in the air and on surfaces. The panorama supplies sky colour. The directional light supplies the specular sun.
+
+The [manifest](manifest.json) records the baker, layout, terrain, field dimensions and random stream source hashes. To check a bake independently, run `bun assets/scripts/bake.ts /tmp/valley.bin.gz` and compare it with the shipped file. Keep the standing crop out of the bake. The [runtime lighting](../src/world/daylight.ts) uses the live harvest mask for ground colour.
 
 ## Model details
 

@@ -1,6 +1,6 @@
 import type { Application } from 'playcanvas'
 import { campaignSeed, stream } from '../simulation/random.ts'
-import { elevation } from './land.ts'
+import { elevation } from './layout.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, type Site } from './mesh.ts'
 
@@ -59,6 +59,11 @@ export function verge(app: Application, m: Surfaces, layer: number) {
         const z = 130 * rng() - 65,
           x = s * (42.8 + rng() * 2.58)
         sites.push([x, elevation(x, z) - 0.009, z, 0.69 + 0.45 * rng(), 0.66 + 0.6 * rng(), rng() * 6.28])
+      }
+      for (let i = 0; i < (meadow ? 80 : 17); i++) {
+        const x = -31.7 + 4 * rng(),
+          z = -66.72 + rng() * 0.58
+        sites.push([x, elevation(x, z), z, 0.65 + rng(), 0.86 + rng() * 0.7, rng() * 6.28])
       }
       const entity = draw(app, meadow ? 'Verge' : 'Wildflowers', shape.mesh(app, true), m.verge, false, sites)
       if (entity.render) entity.render.layers = [layer]

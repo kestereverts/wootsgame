@@ -1,7 +1,7 @@
 import { type Application, CULLFACE_NONE, Texture, Vec3 } from 'playcanvas'
 import { campaignSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
-import { Batch, draw, type Site, shade } from './mesh.ts'
+import { Batch, draw, only, type Site, shade } from './mesh.ts'
 
 function foliageAtlas(app: Application, m: Surfaces) {
   const canvas = document.createElement('canvas')
@@ -202,6 +202,7 @@ export function groves(
   app: Application,
   m: Surfaces,
   layer: number,
+  rear: number,
   poplars: Site[],
   oaks: Site[],
   groups: Map<string, Site[]>,
@@ -212,8 +213,15 @@ export function groves(
     const plant = tree(tall, close)
     const trunk = draw(app, `${name} trunks`, plant.wood.mesh(app, false, plant.bark), m.bark, close, sites)
     const leaves = draw(app, name, plant.crown(app), m.foliage, close, sites)
-    if (!close) {
-      if (trunk.render) trunk.render.layers = [layer]
+    only(trunk, layer)
+    if (close) {
+      const stem = new Branches()
+      stem.limb(new Vec3(), new Vec3(0, tall ? 9 : 5, 0), tall ? 0.29 : 0.46, 0.095, 6)
+      only(
+        draw(app, `${name} reflected stems`, stem.wood.mesh(app, false, stem.bark), m.bark, false, sites),
+        rear,
+      )
+    } else {
       if (leaves.render) leaves.render.layers = [layer]
     }
   }
@@ -246,9 +254,20 @@ export function groves(
       j % 4,
     )
   }
+  const ridge = new Branches()
+  for (let i = 0; i < 3; i++)
+    ridge.spray(0.72 * i, 3.8 + i * 1.94, 0.04, 5.5 - i * 0.68, 4.6, i * 0.44, 0.2, 0x405336, i)
+  const skyline = ridge.crown(app)
   const mesh = valley.crown(app)
   for (const [key, sites] of groups) {
-    const trees = draw(app, `Distant woodland ${key}`, mesh, m.foliage, false, sites)
+    const trees = draw(
+      app,
+      `Distant woodland ${key}`,
+      key === 'Ridge' ? skyline : mesh,
+      m.foliage,
+      false,
+      sites,
+    )
     if (trees.render) trees.render.layers = [layer]
   }
 }

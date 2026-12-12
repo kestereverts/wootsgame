@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
+import { dischargeTime, hz } from '../src/simulation/harvest.ts'
 import { inspect } from './preview.ts'
+import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
 
 declare global {
@@ -32,26 +34,35 @@ await inspect(async (page) => {
     const instances = gl.drawElementsInstanced.bind(gl)
     gl.drawElements = (mode, count, type, offset) => {
       if (mode === gl.TRIANGLES) window.submitted += count / 3
+      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
+        window.submitted += Math.max(0, count - 2)
       elements(mode, count, type, offset)
     }
     gl.drawElementsInstanced = (mode, count, type, offset, n) => {
       if (mode === gl.TRIANGLES) window.submitted += (n * count) / 3
+      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
+        window.submitted += n * Math.max(0, count - 2)
       instances(mode, count, type, offset, n)
     }
     const arrays = gl.drawArrays.bind(gl)
     const repeated = gl.drawArraysInstanced.bind(gl)
     gl.drawArrays = (mode, first, count) => {
       if (mode === gl.TRIANGLES) window.submitted += count / 3
+      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
+        window.submitted += Math.max(0, count - 2)
       arrays(mode, first, count)
     }
     gl.drawArraysInstanced = (mode, first, count, n) => {
       if (mode === gl.TRIANGLES) window.submitted += (n * count) / 3
+      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
+        window.submitted += n * Math.max(0, count - 2)
       repeated(mode, first, count, n)
     }
   })
 
+  if (process.env.PROFILE) await page.evaluate(profile)
   const result = await page.evaluate(
-    async ({ rate, cabOnly }) => {
+    async ({ rate, cabOnly, transfer }) => {
       const app = window.landscape
       const clock = document.getElementById('clock')
       const results = document.getElementById('results')
@@ -62,7 +73,7 @@ await inspect(async (page) => {
       const modes = cabOnly
         ? ['cab', 'transfer']
         : ['chase', 'cab', 'high', 'chase', 'cab', 'chase', 'transfer']
-      const timings = cabOnly ? [156, 180] : [22, 58, 87, 119, 145, 156, 180]
+      const timings = cabOnly ? [transfer, 180] : [22, 58, 87, 119, 145, transfer, 180]
       let mode = 0
       const peaks = modes.map((name) => ({
         name,
@@ -117,6 +128,7 @@ await inspect(async (page) => {
           memory = Math.max(memory, app.stats.vramTotalBytes)
           if (seconds >= (timings[mode] ?? Infinity)) {
             mode++
+            window.profileRun?.cut(modes[mode] ?? 'end', seconds)
             if (!cabOnly && mode < 6) {
               window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
               if (mode === 5) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
@@ -146,8 +158,25 @@ await inspect(async (page) => {
         if (cabOnly) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
       })
     },
-    { rate: Number(process.env.RATE ?? 1), cabOnly: process.argv[3] === 'cab' },
+    {
+      transfer: (replay.ticks - dischargeTime) / hz,
+      rate: Number(process.env.RATE ?? 1),
+      cabOnly: process.argv[3] === 'cab',
+    },
   )
+  if (process.env.PROFILE) {
+    const diagnostics = await page.evaluate(() => {
+      if (!window.profileRun) throw new Error('Missing GPU profile')
+      const { intervals, ...rest } = window.profileRun.finish()
+      intervals.sort((a, b) => a - b)
+      return {
+        ...rest,
+        samples: intervals.length,
+        gpuMs: [0.5, 0.95, 0.99, 1].map((q) => intervals[Math.ceil(intervals.length * q) - 1]?.toFixed(2)),
+      }
+    })
+    console.log('GPU median / p95 / p99 / max', JSON.stringify(diagnostics))
+  }
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
   if ((result.frameMs[1] ?? Infinity) > 16.7 || result.over50ms) {

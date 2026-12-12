@@ -3,7 +3,7 @@ import { length, width } from '../simulation/field.ts'
 import { campaignSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
 import type { Surfaces } from './light.ts'
-import { Batch, draw, type Site } from './mesh.ts'
+import { Batch, draw, only, type Site } from './mesh.ts'
 
 function blade(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, h: number) {
   const pale = ctx.createLinearGradient(x, y, x + side * 94, y - h * 0.42)
@@ -141,7 +141,7 @@ function stalks(app: Application, close: boolean) {
   return b.mesh(app, true, uv)
 }
 
-export function crops(app: Application, m: Surfaces, layer: number) {
+export function crops(app: Application, m: Surfaces, layer: number, rear: number) {
   fieldTextures(app, m)
   const close = stalks(app, true),
     canopy = stalks(app, false)
@@ -165,7 +165,19 @@ export function crops(app: Application, m: Surfaces, layer: number) {
       if (entity.render) entity.render.layers = [layer]
       tiles.push({ x: x + 4, z: z + 4, entity })
     }
-  draw(app, 'Wheat canopy', canopy, m.cards, false, clumps)
+  only(draw(app, 'Wheat canopy', canopy, m.cards, false, clumps), layer)
+  const shells = new Batch()
+  for (const height of [0.21, 0.51, 0.84]) {
+    const step = 2
+    for (let z = -length / 2; z <= length / 2; z += step)
+      for (let x = -width / 2; x <= width / 2; x += step) {
+        const k = shells.point([x, fieldHeight(x, z) + height, z], height > 0.8 ? 0xffc362 : 0xbe842f)
+        if (z === -length / 2 || x === -width / 2) continue
+        const j = k - width / step - 1
+        shells.indices.push(j - 1, k - 1, k, j - 1, k, j)
+      }
+  }
+  only(draw(app, 'Reflected wheat', shells.mesh(app, true), m.reflection, false), rear)
   return (x: number, z: number, detail: number) => {
     const range = detail + 5.7
     for (const tile of tiles) tile.entity.enabled = (tile.x - x) ** 2 + (tile.z - z) ** 2 < range * range
@@ -205,7 +217,10 @@ export function cerealVertex(near: boolean, transform: string, mask: string) {
       posW.xz+=smoothstep(.72,1.,t)*vec2(.077,.025)*(.46+seed*.71+.31*twitch);
       posW.y-=t*(.194*feeding+.5*dot(bend,bend));
       vec2 uv=vertex_texCoord0;
-      float tint=(.7+.35*vertex_color.b+.27*seed)*(.91+.214*gust);
+      float lane=abs(abs(mod(root.x+4.8,9.6)-4.8)-1.51);
+      float press=(1.-smoothstep(.075,.24,lane))*(1.-clipped);
+      posW.y-=.13*press*t;
+      float tint=(.7+.35*vertex_color.b+.27*seed)*(.94+.144*gust);
       ${
         near
           ? `
@@ -239,9 +254,11 @@ export const grainSurface = `
   }
 `
 export const grainLight = `
-  float lightThrough=smoothstep(.53,.98,vStem.w);
-  color*=mix(.53,1.08,smoothstep(.0,.86,vStem.w));
-  color+=litArgs_albedo*vec3(1.,.79,.52)*(.14+.82*pow(sunward,6.))*lightThrough;
+  float lightThrough=smoothstep(.53,.98,vStem.w)*sunlight;
+  float tram=abs(abs(mod(world.x+4.8,9.6)-4.8)-1.51);
+  float groove=1.-smoothstep(.08,.27,tram);
+  color*=mix(.39,1.03,smoothstep(.0,.86,vStem.w))*(1.-.145*groove);
+  color+=litArgs_albedo*vec3(1.,.79,.52)*(.09+1.18*pow(sunward,6.))*lightThrough;
   color+=vec3(.32,.167,.029)*pow(sunward,11.)*lightThrough*vStem.z;
-  color=atmosphere
+
 `

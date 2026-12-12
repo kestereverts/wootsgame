@@ -144,6 +144,40 @@ await inspect(async (page) => {
   }
   await press('c')
   await capture('cab-ready')
+  await page.evaluate(() => {
+    const app = window.landscape
+    const rear = app.scene.layers.getLayerByName('Rear views')
+    const detail = app.scene.layers.getLayerByName('Main camera details')
+    if (!rear || !detail) throw new Error('Missing harvest layers')
+    const part = (name: string) => {
+      const item = app.root.findByName(name) as Entity | null
+      if (!item) throw new Error(name)
+      return item
+    }
+    for (const name of ['Left mirror', 'Right mirror']) {
+      const camera = part(name).camera
+      if (!camera?.enabled || !camera.layers.includes(rear.id) || camera.layers.includes(detail.id))
+        throw new Error('Wrong mirror scene')
+      if (camera.renderTarget?.width !== 256 || camera.renderTarget.height !== 160)
+        throw new Error('Unexpected mirror dimensions')
+    }
+    if (part('Player').camera?.layers.includes(rear.id)) throw new Error('Mirror proxies visible to player')
+    for (const name of ['Sage hills', 'Rail coach bolts', 'Poplars trunks', 'Wheat canopy']) {
+      const layers = part(name).render?.layers
+      if (layers?.length !== 1 || layers[0] !== detail.id) throw new Error(`Redrawing ${name} in mirrors`)
+    }
+    const parameter = (name: string, key: string) => {
+      const param = part(name).render?.meshInstances[0]?.material?.getParameter(key)
+      if (!param || !('data' in param)) throw new Error(`Missing ${name} ${key}`)
+      return param.data
+    }
+    const crop = parameter('Sage hills', 'cropMap')
+    for (const name of ['Reflected wheat', 'Wheat canopy', 'Engine panels']) {
+      if (crop !== parameter(name, 'cropMap')) throw new Error(`Stale crop mask on ${name}`)
+    }
+    if (parameter('Reflected meadow', 'tracks') !== parameter('Sage hills', 'tracks'))
+      throw new Error('Mirror tracks diverged')
+  })
   const crop = { x: 480, y: 475, width: 610, height: 104 }
   const before = await page.screenshot({ clip: crop })
   await page.waitForTimeout(360)

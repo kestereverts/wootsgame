@@ -13,6 +13,7 @@ import { assets } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
 import { verge } from './crops.ts'
+import { exposure } from './exposure.ts'
 import { fence } from './fence.ts'
 import { meadow } from './grass.ts'
 import { terrain, woodland } from './land.ts'
@@ -23,9 +24,11 @@ import { village } from './village.ts'
 import { crops } from './wheat.ts'
 
 export async function landscape(app: Application) {
-  const { combine, truck, sky, maps } = await assets(app)
+  const { combine, truck, sky, maps, horizon, clouds } = await assets(app)
   const detail = new Layer({ name: 'Main camera details' })
   app.scene.layers.insert(detail, 1)
+  const rear = new Layer({ name: 'Rear views' })
+  app.scene.layers.insert(rear, 1)
   const camera = new Entity('Player')
   camera.addComponent('camera', {
     fov: 51,
@@ -35,20 +38,22 @@ export async function landscape(app: Application) {
     layers: [LAYERID_WORLD, detail.id],
   })
   app.root.addChild(camera)
-  const light = lighting(app, camera, sky, maps)
-  if (light.sun.light) light.sun.light.layers = [LAYERID_WORLD, detail.id]
-  terrain(app, light)
-  fence(app, light)
-  woodland(app, light, detail.id)
+  const light = lighting(app, camera, sky, maps, horizon, clouds)
+  if (light.sun.light) light.sun.light.layers = [LAYERID_WORLD, detail.id, rear.id]
+  terrain(app, light, detail.id, rear.id)
+  fence(app, light, detail.id)
+  woodland(app, light, detail.id, rear.id)
   village(app, light, detail.id)
   verge(app, light, detail.id)
   const tracks = wheelMarks(app, light)
   const grass = meadow(app, light.meadow, light.sprigs, detail.id)
-  const wheat = crops(app, light, detail.id)
+  const wheat = crops(app, light, detail.id, rear.id)
   const particles = chaff(app, detail.id)
   const machinery = vehicles(app, combine, truck)
   light.finish()
-  const shot = cameras(app, camera, detail.id)
+  const shot = cameras(app, camera, detail.id, rear.id)
+  if (!camera.camera || !light.sun.light) throw new Error('Missing harvest lighting')
+  const film = exposure(app, camera.camera)
   app.setCanvasFillMode(FILLMODE_FILL_WINDOW)
   app.setCanvasResolution(RESOLUTION_AUTO)
   let q: Quality = 'high',
@@ -63,6 +68,7 @@ export async function landscape(app: Application) {
   }
   function quality(value: Quality) {
     q = value
+    film(q)
     const sun = light.sun.light
     if (sun) {
       sun.shadowResolution = profiles[q].shadow

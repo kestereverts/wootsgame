@@ -101,6 +101,10 @@ export class Batch {
     return mesh
   }
 }
+export function only(entity: Entity, layer: number) {
+  if (entity.render) entity.render.layers = [layer]
+}
+
 export function draw(app: Application, name: string, mesh: Mesh, mat: Material, cast = true, sites?: Site[]) {
   const part = new Entity(name)
   const mi = new MeshInstance(mesh, mat)

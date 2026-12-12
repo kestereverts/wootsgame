@@ -1,6 +1,6 @@
 import type { Application } from 'playcanvas'
 import { campaignSeed, stream } from '../simulation/random.ts'
-import { elevation, lane } from './land.ts'
+import { elevation, farmBuildings, lane } from './layout.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, type Point, type Site, shade } from './mesh.ts'
 
@@ -101,6 +101,36 @@ function house(
 
 export function village(app: Application, m: Surfaces, layer: number) {
   parkingBay(app, m)
+  const pallets = new Batch()
+  const boards = stream(campaignSeed, 'loading bay')
+  for (const [x, z, count] of [
+    [-31, -67.6, 6],
+    [-32.65, -67.4, 3],
+    [-30.91, -68.69, 4],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const dx = x + boards() * 0.1,
+        dz = z + boards() * 0.1,
+        y = elevation(x, z) + i * 0.163
+      const angle = (boards() - 0.5) * 0.117
+      for (const side of [-0.35, 0, 0.35]) {
+        pallets.box(0x885735, dx, y + 0.079, dz + side, 1.16, 0.116, 0.104, angle)
+        pallets.box(0xa77b49, dx + side * 1.42, y + 0.015, dz, 0.125, 0.03, 0.87, angle)
+      }
+      for (let j = -3; j <= 3; j++)
+        pallets.box(
+          shade(0xc39660, 0.69 + boards() * 0.38),
+          dx + j * 0.174,
+          y + 0.15,
+          dz,
+          0.13,
+          0.026,
+          0.87,
+          angle,
+        )
+    }
+  }
+  draw(app, 'Empty pallets', pallets.mesh(app), m.solid)
   const b = new Batch(),
     farm = new Batch(),
     south = new Batch()
@@ -108,23 +138,20 @@ export function village(app: Application, m: Surfaces, layer: number) {
   const x = -8,
     z = -117,
     y = elevation(x, z)
-  house(farm, -45, -88, 14, 22, 6.7, 0xd8bc99, 0x7f4733, true)
-  house(farm, -63, -87, 11, 14, 7.4, 0xffe6bf, 0x474853)
-  house(south, 61, 93, 14, 20, 6.9, 0xecd09f, 0x894930, true)
-  house(south, 43, 102, 10, 14, 6.2, 0xe7d2ab, 0x454451)
-  house(south, -52, 94, 15, 20, 8, 0xe3c9ac, 0x954320, true)
+  for (const [x, z, w, d, h, c, roof, barn] of farmBuildings)
+    house(z < 0 ? farm : south, x, z, w, d, h, c, roof, barn)
   for (let j = 0; j < 3; j++)
     for (let i = 0; i < 11; i++) {
-      const a = -115 + i * 21 + 4 * rng(),
-        v = -111 - j * 26 + rng() * 6
-      if (Math.hypot(a - x, v - z) < 24 || Math.abs(a - lane(v)) < 10) continue
+      const a = -115 + i * 21 + 11 * rng(),
+        v = -113 - j * 29 + rng() * 12
+      if ((a > 36 && a < 82 && j < 2) || Math.hypot(a - x, v - z) < 24 || Math.abs(a - lane(v)) < 10) continue
       house(
         b,
         a,
         v,
         8 + rng() * 4,
         10 + rng() * 5,
-        6 + rng() * 3,
+        4.6 + rng() * 4.3,
         [0xf3d9ae, 0xe9be94, 0xecdaba, 0xdeaf88][i % 4] ?? 0xffe5b3,
         rng() < 0.6 ? 0x484958 : 0x9d482e,
       )

@@ -1,7 +1,7 @@
 import { type Application, type ContainerResource, Entity, Quat, Vec3 } from 'playcanvas'
 import { cells, trailerX, trailerZ } from '../simulation/field.ts'
 import { dischargeTime, headerTime, pipeTime, type View } from '../simulation/harvest.ts'
-import { centre, pivotHeight } from '../simulation/suspension.ts'
+import { centre, pivotHeight, runningGear } from '../simulation/suspension.ts'
 import { instrument } from './cab.ts'
 import { discharge } from './grain.ts'
 
@@ -32,6 +32,11 @@ export function vehicles(app: Application, combine: ContainerResource, truck: Co
     driver = part(vehicle, 'Driver'),
     head = part(vehicle, 'Driver head')
   const wheels = ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight'].map((name) => part(vehicle, name))
+  const { wheels: contacts } = runningGear()
+  for (const [i, wheel] of wheels.entries()) {
+    for (const mesh of wheel.render?.meshInstances ?? [])
+      mesh.setParameter('wheelRadius', contacts[i]?.radius ?? 0)
+  }
   const glazing = part(vehicle, 'Glazing')
   if (glazing.render) glazing.render.castShadows = false
   const chassis = new Entity('Sprung chassis'),

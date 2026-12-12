@@ -124,6 +124,22 @@ def manifest(directory):
                 **measure(dest),
             )
         )
+    baked = directory / "valley.bin.gz"
+    if len(gzip.decompress(baked.read_bytes())) != 512 * 64 * 4 + 256 * 256:
+        raise ValueError("Invalid reflected horizon or cloud mask")
+    inputs = ["src/world/layout.ts", "src/simulation/random.ts",
+              "src/simulation/relief.ts", "src/simulation/field.ts"]
+    files.append(
+        dict(
+            source="assets/scripts/bake.ts",
+            sourceSha256=digest(SCRIPTS / "bake.ts"),
+            inputs={name: digest(GAME / name) for name in inputs},
+            origin="Seeded Gutland height field, trees, farm and sunrise",
+            usage="Project-owned artwork",
+            export="public/valley.bin.gz",
+            **measure(baked),
+        )
+    )
     sky = "../prototypes/atmosphere/sunrise.webp"
     files.append(
         dict(
@@ -221,7 +237,12 @@ def main():
                     ],
                     check=True,
                 )
+            subprocess.run(
+                ["bun", str(SCRIPTS / "bake.ts"), str(staging / "valley.bin.gz")],
+                check=True,
+            )
             result = manifest(staging)
+            shutil.copyfile(staging / "valley.bin.gz", PUBLIC / "valley.bin.gz")
             for folder in ("models", "textures"):
                 shutil.copytree(staging / folder, PUBLIC / folder, dirs_exist_ok=True)
             index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")

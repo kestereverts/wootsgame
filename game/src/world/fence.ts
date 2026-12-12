@@ -2,9 +2,9 @@ import { type Application, Vec3 } from 'playcanvas'
 import { fenceX, fenceZ, trailerX } from '../simulation/field.ts'
 import { campaignSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
-import { Batch, draw, type Point, shade } from './mesh.ts'
+import { Batch, draw, only, type Point, shade } from './mesh.ts'
 
-export function fence(app: Application, m: Surfaces) {
+export function fence(app: Application, m: Surfaces, layer: number) {
   const random = stream(campaignSeed, 'split rails')
   const timber = new Batch(),
     iron = new Batch(),
@@ -88,5 +88,5 @@ export function fence(app: Application, m: Surfaces) {
     line(-fenceX, s * fenceZ, 4, 0, 22, 0, -s)
   }
   draw(app, 'Boundary and gate', timber.mesh(app, false, uv), m.timber)
-  draw(app, 'Rail coach bolts', iron.mesh(app), m.solid, false)
+  only(draw(app, 'Rail coach bolts', iron.mesh(app), m.solid, false), layer)
 }
