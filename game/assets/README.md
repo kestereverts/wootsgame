@@ -4,6 +4,8 @@ Design against the [Dreamlike concept and Gutland capture](../../ART-DIRECTION.m
 
 ## Rebuilding
 
+[Fleet 317](scripts/bus/README.md) is the Level 3 Blender source. It has a separate generator and export check while the playable game ends at the trailer. The harvest commands below leave the bus untouched.
+
 Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to an executable path if Blender is outside PATH and the standard macOS location.
 
 - `bun run assets:check` reads the sources and shipped files without starting Blender or cwebp. It checks hashes, GLB structure, triangle and byte counts, named attachment points, required metadata and unregistered exports.

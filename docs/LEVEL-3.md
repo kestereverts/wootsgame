@@ -1,0 +1,77 @@
+# Level 3 · Saturday, 05:00
+
+Design sketch for the Luxembourg bus leg. The current campaign plan goes straight from the field to the bus. Keep the delivery slot for later. The route, controls and timings below are proposals for discussion.
+
+The [fleet 317 design](BUS-DESIGN.md) shows the bus from the bend, the kerb and the driver's seat. It sets out the controls, two-door layout, passenger flow and kneeling trials.
+
+## The first minute
+
+The last grain hits the trailer. Cut from the red trailer to a coral flank beside a kerb. The duty card reads **Saturday · 05:00**. On the first kneel command, the hiss of falling grain gives way to air escaping from the bus. Open the doors and a bakery worker folds a white apron over one arm and boards.
+
+Start at the bakery with an easy departure. The first stretch is enclosed, with shop windows on the left and a high stone wall on the right. A gap in the wall gives a glimpse of the valley. Then the road curves, the wall drops to parapet height and the whole view opens up. This is the lower frame of the [Dreamlike concept](art-direction/dreamlike.webp).
+
+Let the driver hold the curve for several seconds before asking for another decision. No junction, signal or stop marker over the view. A second bus glints on the distant bridge. In a minute we'll cross it ourselves.
+
+## Make that picture a place
+
+Combine the layered houses of the Corniche, the street frontage of boulevard Roosevelt and Pont Adolphe above the Pétrusse. Move the cathedral onto the sightline. This is a fictional street. The driver should recognise the city even with the destination display switched off.
+
+Use the lower 1254 × 627 pixels of the concept as a 2:1 frame. These approximate screen positions give us a first camera test. Coordinates start at the upper left of that frame.
+
+| Landmark | Where to look |
+| --- | --- |
+| Houses, pavement and tree canopy | Enclose the left quarter. A lit strip of pavement leads into the bend. |
+| Bus | Roughly 27–72% across, 43–97% down. See the side and the nearest end. Break the cream stripe at the dark bellows near 41% across. |
+| Cathedral | Spires around 60–68% across with sky between them and the clouds. |
+| Bridge | Deck near 43% down on the right. Keep the opening under the arch visible above the parapet. |
+| Sun | Upper right, around 81% across and 15% down. Pick up the same light in the asphalt and roof trim. |
+
+Place a trackside camera for a saved replay of the actual drive. Match the picture on a reference line, allowing the bus to move through the frame differently on every run. Keep the player's chosen view throughout live driving. From the cab, reveal the arch through the windscreen and let the rear section curl past the stonework in the mirror. The bridge, bend and parapet must work from both viewpoints. On a 16:9 screen give the scene more vertical room.
+
+## A route worth learning
+
+Aim for three to five minutes. Four passenger stops including departure and arrival. Keep the road network small enough to learn and give each stop a distinct approach.
+
+| Stop or stretch | What the driver does |
+| --- | --- |
+| 1 · Bakery | Begin already alongside the kerb. Let the player hear the suspension and see the doors cycle before steering. |
+| Valley bend | Carry speed on a broad arc. The visible bridge tells the driver where the journey is going. |
+| 2 · Upper town | Brake on a gentle descent. Finish straightening the rear before the shelter. Friday night's last customers join the bakers. |
+| Choice of streets | Take a short dogleg between buildings or a longer, flowing boulevard. Both feed the same bridge approach. A wide entry to the dogleg costs distance but protects the rear wheels. |
+| Pont Adolphe | Cross the valley. Spot the bend just driven and the bakery sign above it. A familiar driver coming the other way sounds the horn. |
+| 3 · Avenue | Leave the fast stretch for a shallow inset bay. Use a repair seam and the shelter roof to judge braking. A poor exit spoils the next turn. |
+| 4 · Gare Centrale | Swing past a parked bus, straighten and serve the full queue of people getting off. Time ends when the last person steps onto the platform. |
+
+Run one clock through the handover and offer bus practice at the bakery. Keep passenger counts and traffic repeatable from the start of the bus leg so a better harvest never costs a traffic light. Preserve the old harvest records separately. Let a curious driver explore a side street and rejoin without skipping a stop.
+
+## Working the stop
+
+Try **E** to serve the stop and **Q** to kneel manually. Compare this with automatic kneeling on E during playtesting. Keep it possible to play the whole route with a keyboard and see what the suspension is doing from the cab.
+
+1. Brake to rest. Check each door against the usable platform. A mirror view of the kerb and two small door lights tell the driver whether to pull forward.
+2. Lower the kerb side of both sections. Air vents, the step drops and the body rolls gently towards the pavement. The tyres stay planted, the wheel arches descend and the bellows follow the two bodies. The cab moves with its seat.
+3. Open only doors that can serve the platform. With both available, two streams move at once. If only the front is in reach, watch the rear passengers walk up the aisle. Kneeling reduces step height. It cannot close a horizontal gap.
+4. Close the doors once clear, bring the bus back to ride height and release the drive interlock. Allow departure as soon as the bus is ready. At the final stop the last passenger ends the clock before this reset.
+
+Start with **80 mm** of kerb-side travel as a visual experiment. [MAN's Lion's City LE brochure, page 3](https://www.man.eu/content/dam/man/countries/doc/south-africa/bus-6/MAN-Lions-City-South-Africa.pdf#page=3) gives this figure for that model. Tune our fictional articulated bus against its own floor, kerb, door and wheel clearances. Test on a slope with the rear still angled. Watch the threshold from pavement height as well as from the cab.
+
+The key question for manual control is whether the driver has a decision to make. Try raised platforms where the floor is already close to level and older, low kerbs where the driver can lower the bus while requesting the doors. If every stop produces the same two button presses, couple kneeling to the door request.
+
+## Detail at driving distance
+
+- **Asphalt.** Give the road fine aggregate, smoother wheel paths and long resurfacing patches. Let the low sun pick out a change in roughness. Follow a repaired trench around a drain. Break paint at the seam. Check the texture at speed for shimmer and obvious repetition.
+- **Bus.** Shape the curved ends, window recesses, layered rubber seals, wheel wells and folded bellows in Blender. Fit real door leaves, steps, seals and a swing path before dressing the cabin. The cream stripe should line up when straight. Reflections should walk down individual panes as the two sections turn.
+- **Buildings.** Start with one complete street corner. Recess the shop entrances and window glass, project the sills and cornices, add rain pipes, iron rails, shutters and slate dormers. Give the bakery a lit interior deep enough to see through the side window while stopped. Across the valley spend detail on rooflines, retaining walls and silhouettes.
+
+## Photographic references
+
+These are study links. Keep the photos out of the game assets.
+
+- [Pont Adolphe](https://commons.wikimedia.org/wiki/File:Pont_Adolphe_et_vall%C3%A9e_de_la_P%C3%A9trusse_vus_depuis_le_nord%2C_Luxembourg%2C_septembre_2026.jpg) · Yuliia Koval. The small arches on either side give the bridge its profile. Leave a gap in the crowns so we see the main arch all the way down into the mist.
+- [Notre-Dame](https://commons.wikimedia.org/wiki/File:Luxembourg_City_from_Adolphe_Bridge_01.jpg) · Cayambe. Two dark needles beside a green spire. Give them a clean strip of sky above the bus and use them to guide the approach.
+- [The Corniche](https://commons.wikimedia.org/wiki/File:Luxembourg-ville_%E2%80%93Corniche.jpg) · Cayambe. Stack the roofs up the hillside. Carry the rough masonry of the retaining walls right up to the driver’s window.
+- [17, boulevard Roosevelt](https://commons.wikimedia.org/wiki/File:17_Boulevard_Franklin-D.-Roosevelt_in_Luxembourg_City.jpg) · Krzysztof Golik. Recessed blinds sit at different heights. The iron balconies, flower boxes and dormer shadows will move across the bus windows as it passes.
+- [Boulevard Roosevelt](https://commons.wikimedia.org/wiki/File:Luxroosevelt.JPG) · Bubudu57. A convincing mix of old and new. The arc of the lamp posts and stacked direction signs can signal the turn onto the bridge.
+- [Gare Centrale](https://commons.wikimedia.org/wiki/File:Luxembourg_AVL_Mercedes-Benz_Citaro_G_n%C2%B061_L22_Gare_Centrale.JPG) · Occitandu34. Look at the black door seals, exposed wheel hubs and massive mirrors. Down at road level, utility covers interrupt the worn white paint.
+
+Before committing to the full city, judge one continuous drive from the bakery through the bend into the first difficult stop. Can a player recognise the illustration, read the road, place both doors and feel the suspension settle without losing control of the camera?
