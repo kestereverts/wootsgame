@@ -1,0 +1,265 @@
+:root {
+  color: #fffdf3;
+  background: #293735;
+  font:
+    15px system-ui,
+    sans-serif;
+  --accent: #ffd77d;
+  --ink: #131d1cdb;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+main,
+#loading {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#loading {
+  display: grid;
+  place-items: center;
+}
+main {
+  background: linear-gradient(#1b2b3833, transparent 23%, transparent 73%, #21180b40);
+}
+header,
+nav,
+.title,
+button,
+label,
+.progress div {
+  display: flex;
+  align-items: center;
+}
+header,
+.progress div {
+  justify-content: space-between;
+}
+header {
+  margin: clamp(16px, 3vw, 44px);
+  align-items: flex-start;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 20px;
+  height: 20px;
+}
+.title {
+  gap: 13px;
+  text-shadow: 0 2px 10px #112c394a;
+}
+.title svg {
+  width: 33px;
+  height: 44px;
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 5px #142b3844);
+}
+h1,
+p {
+  margin: 0;
+}
+h1 {
+  font:
+    500 36px / 0.99 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+p {
+  margin-top: 7px;
+  letter-spacing: 0.21em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 650;
+}
+nav,
+section,
+button,
+select {
+  pointer-events: auto;
+}
+section {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+button,
+select {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+}
+button,
+label {
+  gap: 8px;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 580;
+}
+button:hover,
+label:hover,
+button[aria-pressed="true"] {
+  background: #ffffff24;
+}
+#stats,
+#details,
+nav,
+aside {
+  background: var(--ink);
+  box-shadow: 0 3px 20px #21180229;
+  backdrop-filter: blur(16px);
+  border: 1px solid #fff3;
+}
+#stats {
+  font-size: 12px;
+  padding: 0 12px;
+  letter-spacing: 0.05em;
+}
+#play svg {
+  stroke-width: 4;
+}
+#stats svg {
+  width: 16px;
+}
+#stats[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#fps {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  margin-right: -3px;
+}
+i {
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: #a4ec90;
+}
+#details {
+  min-width: 195px;
+  border-radius: 12px;
+  padding: 12px 15px;
+  font:
+    13px / 1.9 ui-monospace,
+    monospace;
+  white-space: pre;
+}
+nav,
+aside {
+  position: absolute;
+  bottom: max(26px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+nav {
+  border-radius: 21px;
+  padding: 10px;
+  gap: 8px;
+}
+#play {
+  background: var(--accent);
+  color: #182521;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+.progress {
+  width: clamp(172px, 22vw, 340px);
+  margin: 0 12px;
+}
+.progress div {
+  font-size: 13px;
+}
+#time {
+  font-variant-numeric: tabular-nums;
+  color: #fffc;
+  font-size: 12px;
+}
+input {
+  display: block;
+  width: 100%;
+  margin: 2px 0 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+  height: 16px;
+}
+select {
+  padding: 10px 0;
+}
+option {
+  background: #152321;
+  color: #fff;
+}
+aside {
+  bottom: 105px;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+@media (max-width: 680px) {
+  nav {
+    gap: 3px;
+    padding: 7px;
+    width: calc(100% - 24px);
+    justify-content: space-between;
+  }
+  .progress {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    margin: 0 7px;
+  }
+  label svg,
+  #free span {
+    display: none;
+  }
+  label,
+  button {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  #play {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  aside {
+    max-width: 90%;
+    white-space: normal;
+    text-align: center;
+  }
+  h1 {
+    font-size: 29px;
+  }
+  .title {
+    gap: 8px;
+  }
+}

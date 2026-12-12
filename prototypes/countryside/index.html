@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gutland · Countryside prototype</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas aria-label="Guided flight over wheat fields and a village in Luxembourg" tabindex="0"></canvas>
+  <div id="loading" role="status">Growing the wheat…</div>
+  <main hidden>
+    <header>
+      <div class="title">
+        <svg viewBox="0 0 32 42" aria-hidden="true"><path d="M16 40V10m0 22C9 32 4 28 4 22c7 0 12 4 12 10Zm0 0c7 0 12-4 12-10-7 0-12 4-12 10Zm0-11C9 21 5 17 5 11c6 0 11 4 11 10Zm0 0c7 0 11-4 11-10-6 0-11 4-11 10Zm0-7c-5-5-4-9 0-13 4 4 5 8 0 13Z"/></svg>
+        <div><h1>Gutland</h1><p>Luxembourg</p></div>
+      </div>
+      <section>
+        <button type="button" id="stats" aria-expanded="false" aria-controls="details" title="Performance (P)"><i></i><b id="fps">—</b> FPS <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></button>
+        <div id="details" hidden></div>
+      </section>
+    </header>
+    <nav aria-label="Flight controls">
+      <button type="button" id="play" aria-label="Pause flight" title="Pause or resume (Space)"><svg aria-hidden="true" viewBox="0 0 24 24"><path id="icon" d="M8 5v14M16 5v14"/></svg></button>
+      <div class="progress"><div><strong id="place">Wheat field</strong><span id="time">0:00</span></div>
+        <input aria-label="Flight position" id="seek" type="range" min="0" max="80" step="0.05" value="0">
+      </div>
+      <button type="button" id="free" aria-label="Free flight" aria-pressed="false" title="Toggle free flight (F)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8Z"/></svg><span>Free flight</span></button>
+      <label title="Graphics quality"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><select id="quality" aria-label="Graphics quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <button type="button" id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+    </nav>
+    <aside id="tips" hidden>WASD to fly · Drag to look · Q / E to descend or climb · Shift to boost</aside>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -6,7 +6,12 @@ A 3D driving game for the browser. How fast can you get from a wheat field in th
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — The main game is in development. Its entry point currently renders a straw bale to check that PlayCanvas starts correctly. The playable [Line 10 bus prototype](prototypes/bendy-bus/) is a standalone experiment in articulated steering, braking and parking.
+**Project status** — The main game is in development. Its entry point currently renders a straw bale to check that PlayCanvas starts correctly. Two standalone prototypes explore different parts of the game.
+
+- [Gutland countryside](prototypes/countryside/) — Fly over the wheat field and village, change graphics settings and measure frame times.
+- [Line 10 bendy bus](prototypes/bendy-bus/) — Test articulated steering, braking and parking on a timed route.
+
+The [performance targets](docs/PERFORMANCE.md) cover startup, frame pacing, graphics and memory. The guide includes the first countryside measurements and instructions for repeating the benchmark.
 
 ## Run the main project
 
@@ -17,7 +22,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [localhost:5174](http://localhost:5174/). The bus prototype keeps its own dependencies, pnpm lockfile and port 5173. Its [setup instructions](prototypes/bendy-bus/README.md) are separate.
+Open [localhost:5174](http://localhost:5174/). The prototypes have their own dependencies and setup instructions. Line 10 uses port 5173 and Gutland uses port 5175.
 
 | Command | Purpose |
 | --- | --- |
@@ -36,7 +41,7 @@ Manuel, better known to us as **woot**, is a Luxembourger who lives in Thailand.
 
 He's never been a farmer. Naturally, that's what we call him. That's why he starts in a combine.
 
-## The first run
+## The first run through Luxembourg
 
 It's early morning. A truck is parked by a field gate, a big bakery in Luxembourg City is expecting a delivery, and the bakers on the night shift are nearly ready to clock out.
 
@@ -66,11 +71,11 @@ Open the doors of the bendy bus and let the bakers on. Follow a short city route
 
 The front half of the bus is easy to place. Watch the mirror on the first tight corner and you'll see what the back half is doing. Give it room on the way in, then straighten out alongside the kerb so passengers can use both sets of doors.
 
-The clock stops when the last passenger steps off at the station.
+The Luxembourg run ends when the last passenger steps off at the station.
 
 **Where you save time** — A smooth stop with both doors in position lets everyone get off at once. Come in crooked and they all have to shuffle out through the front.
 
-## One clock, three splits
+## Timing the Luxembourg run
 
 The clock starts on your first driving or harvesting input. It keeps running through both handovers. No level menus, loading screens or trips back to a garage.
 
@@ -88,6 +93,30 @@ Show the time gained or lost against your best run at each handover. At the fini
 
 Keep the field, traffic and passenger counts consistent between attempts. Start by trying a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
 
+## Two more level ideas for Thailand
+
+woot once owned a motorcycle. On another occasion, a roof leak flooded his condo in Thailand. One way to tie those stories together in the game would be to put the ride first and give him a very good reason to hurry home.
+
+As the last passenger steps off in Luxembourg, a message lights up on your phone. *“Is that water coming out from under your door?”* You look up from the screen. It's raining in Bangkok and you're sitting on a motorcycle. In the longer run, the station becomes a split and the clock keeps ticking.
+
+### Bangkok slalom
+
+Get to the condo as fast as possible. Weave through queues of taxis, tuk-tuks and buses as the lights change. A gap between two cars might close just as the next lane starts moving. Give traffic the same starting positions and signal timings on every attempt so players can learn the route.
+
+**Where you save time** — Look two gaps ahead. Squeeze past a taxi on the wrong side and you could spend the next few seconds staring at the back of a bendy bus.
+
+Cross the entrance to the condo car park to record the motorcycle split. The lift doors slide shut behind you, then open upstairs onto a wet hallway.
+
+### The flooded condo
+
+Water is dripping from the ceiling and spreading across the floor. There's a squeegee by the door and a drain in the bathroom. How quickly can you get the floor dry?
+
+Try two approaches on the same clock. Start sweeping immediately and race the incoming water, or follow the sound of the drip, find a bucket and catch the leak before you start clearing the floor. Start with the same amount of water every run and stop the clock when the last sizeable puddle is gone.
+
+**Where you save time** — Line up a long sweep through the bathroom doorway. It's the same trick you learnt in the wheat field, only now you're doing it in slippers.
+
+An alternative version could make finding and fixing the leak itself the whole puzzle. The first thing to test is whether pushing water around the furniture is fun enough to carry the level.
+
 ## What should it feel like?
 
 Borrow the pleasure of operating big machines from woot's favourite simulators. Give the combine a cutter you can see working, the truck a load you can feel under braking, and the bus a rear section you have to keep an eye on. Make the basic controls familiar across all three so a friend can open a link and get moving.
@@ -98,8 +127,8 @@ Let the jokes live in the world. One idea for the finish is a regular passenger 
 
 ## Still on the drawing board
 
-This is the opening stretch of a longer game. The bakery shift, route choices and timing rules are proposals. The next job can start wherever the bus leaves us.
+The bakery shift, route choices, timing rules and the order of the Thailand levels are proposals.
 
 - Which field, bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
 - What's the first thing one of us would say if we saw him pull up in that combine?
-- What should be waiting for him outside the station?
+- What motorcycle did woot ride, and what did he actually do when the condo flooded?
