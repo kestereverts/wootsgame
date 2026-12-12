@@ -26,7 +26,7 @@ import { headerTime, type View } from '../simulation/harvest.ts'
 
 import type { Maps } from './assets.ts'
 import { air, ambient, declarations } from './daylight.ts'
-import { output } from './exposure.ts'
+import { enabled, output } from './exposure.ts'
 import { finishes } from './finishes.ts'
 import { grassWind } from './grass.ts'
 import { altitude, azimuth } from './layout.ts'
@@ -127,6 +127,7 @@ export function lighting(
   maps: Maps,
   horizon: Texture,
   clouds: Texture,
+  layer: number,
 ) {
   const sun = new Entity('Sunrise')
   sun.addComponent('light', {
@@ -169,7 +170,7 @@ export function lighting(
   sky.addComponent('render', { type: 'sphere', material: skyMat, castShadows: false })
   sky.setLocalScale(400, 400, 400)
   app.root.addChild(sky)
-  motes(app, sunVector, false)
+  if (enabled('air')) motes(app, sunVector, false, layer, output)
   const simMap = new Texture(app.graphicsDevice, {
     name: 'Harvested area',
     format: PIXELFORMAT_R8,
@@ -340,8 +341,12 @@ export function lighting(
               float tile=speckle(floor(roof));
               color*=mix(.85,.76+tile*.36-.26*mortar,nearWall);
             }else if(paint.b>paint.r*1.57&&paint.g<.11){
-              vec3 windowSky=heavens(reflect(rayToPoint,normal));
-              color+=windowSky*windowSky*vec3(.21,.17,.13)*(.53+.33*noiseAt(facade));
+              ${
+                enabled('reflections')
+                  ? `vec3 windowSky=heavens(reflect(rayToPoint,normal));
+              color+=windowSky*windowSky*vec3(.21,.17,.13)*(.53+.33*noiseAt(facade));`
+                  : ''
+              }
             }else if(paint.r>paint.g*1.43&&paint.g<.28){
               color*=.27+1.6*texture2D(barnWood,facade*.47).rgb;
               color*=1.-.39*smoothstep(.417,.495,abs(fract(facade.x*3.1)-.5))*nearWall;

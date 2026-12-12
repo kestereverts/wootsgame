@@ -162,7 +162,14 @@ await inspect(async (page) => {
         throw new Error('Unexpected mirror dimensions')
     }
     if (part('Player').camera?.layers.includes(rear.id)) throw new Error('Mirror proxies visible to player')
-    for (const name of ['Sage hills', 'Rail coach bolts', 'Poplars trunks', 'Wheat canopy']) {
+    for (const name of [
+      'Sage hills',
+      'Rail coach bolts',
+      'Poplars trunks',
+      'Wheat canopy',
+      'Pollen',
+      'Grain monitor',
+    ]) {
       const layers = part(name).render?.layers
       if (layers?.length !== 1 || layers[0] !== detail.id) throw new Error(`Redrawing ${name} in mirrors`)
     }

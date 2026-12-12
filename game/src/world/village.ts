@@ -113,21 +113,16 @@ export function village(app: Application, m: Surfaces, layer: number) {
         dz = z + boards() * 0.1,
         y = elevation(x, z) + i * 0.163
       const angle = (boards() - 0.5) * 0.117
+      const c = Math.cos(angle),
+        s = Math.sin(angle)
+      const board = (col: number, lx: number, ly: number, lz: number, w: number, h: number, d: number) =>
+        pallets.box(col, dx + lx * c - lz * s, y + ly, dz + lz * c + lx * s, w, h, d, angle)
       for (const side of [-0.35, 0, 0.35]) {
-        pallets.box(0x885735, dx, y + 0.079, dz + side, 1.16, 0.116, 0.104, angle)
-        pallets.box(0xa77b49, dx + side * 1.42, y + 0.015, dz, 0.125, 0.03, 0.87, angle)
+        board(0x885735, 0, 0.079, side, 1.16, 0.116, 0.104)
+        board(0xa77b49, side * 1.42, 0.015, 0, 0.125, 0.03, 0.87)
       }
       for (let j = -3; j <= 3; j++)
-        pallets.box(
-          shade(0xc39660, 0.69 + boards() * 0.38),
-          dx + j * 0.174,
-          y + 0.15,
-          dz,
-          0.13,
-          0.026,
-          0.87,
-          angle,
-        )
+        board(shade(0xc39660, 0.69 + boards() * 0.38), j * 0.174, 0.15, 0, 0.13, 0.026, 0.87)
     }
   }
   draw(app, 'Empty pallets', pallets.mesh(app), m.solid)

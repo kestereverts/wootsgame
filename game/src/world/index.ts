@@ -38,7 +38,7 @@ export async function landscape(app: Application) {
     layers: [LAYERID_WORLD, detail.id],
   })
   app.root.addChild(camera)
-  const light = lighting(app, camera, sky, maps, horizon, clouds)
+  const light = lighting(app, camera, sky, maps, horizon, clouds, detail.id)
   if (light.sun.light) light.sun.light.layers = [LAYERID_WORLD, detail.id, rear.id]
   terrain(app, light, detail.id, rear.id)
   fence(app, light, detail.id)
@@ -49,7 +49,7 @@ export async function landscape(app: Application) {
   const grass = meadow(app, light.meadow, light.sprigs, detail.id)
   const wheat = crops(app, light, detail.id, rear.id)
   const particles = chaff(app, detail.id)
-  const machinery = vehicles(app, combine, truck)
+  const machinery = vehicles(app, combine, truck, detail.id)
   light.finish()
   const shot = cameras(app, camera, detail.id, rear.id)
   if (!camera.camera || !light.sun.light) throw new Error('Missing harvest lighting')

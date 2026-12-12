@@ -22,7 +22,12 @@ function part(root: Entity, name: string) {
   return item
 }
 
-export function vehicles(app: Application, combine: ContainerResource, truck: ContainerResource) {
+export function vehicles(
+  app: Application,
+  combine: ContainerResource,
+  truck: ContainerResource,
+  layer: number,
+) {
   const vehicle = instance(app, 'Combine', combine, 0)
   const tractor = instance(app, 'Grain truck', truck, -0.005)
   tractor.setPosition(trailerX, 0, trailerZ)
@@ -49,7 +54,7 @@ export function vehicles(app: Application, combine: ContainerResource, truck: Co
   assembly.reparent(mounts)
   for (const item of wheels) item.reparent(vehicle)
   header.reparent(vehicle)
-  const monitor = instrument(app, mounts)
+  const monitor = instrument(app, mounts, layer)
   const outlet = new Vec3(0, 0.325, 5.41),
     pourAt = new Vec3()
   const seat = new Vec3(0, 3.315, -0.46),

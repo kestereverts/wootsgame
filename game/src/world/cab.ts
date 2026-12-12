@@ -1,8 +1,8 @@
-import { type Application, Color, Entity, StandardMaterial, Texture } from 'playcanvas'
+import { type Application, Color, Entity, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import { cells } from '../simulation/field.ts'
 import type { View } from '../simulation/harvest.ts'
 
-export function instrument(app: Application, vehicle: Entity) {
+export function instrument(app: Application, vehicle: Entity, layer: number) {
   const panel = new Entity('Grain monitor')
   const display = document.createElement('canvas')
   display.width = 512
@@ -13,6 +13,7 @@ export function instrument(app: Application, vehicle: Entity) {
     name: 'Cab monitor',
     width: display.width,
     height: display.height,
+    format: PIXELFORMAT_SRGBA8,
     flipY: false,
   })
   texture.setSource(display)
@@ -22,7 +23,13 @@ export function instrument(app: Application, vehicle: Entity) {
   material.emissive = Color.WHITE
   material.emissiveMap = texture
   material.update()
-  panel.addComponent('render', { type: 'plane', material, castShadows: false, receiveShadows: false })
+  panel.addComponent('render', {
+    type: 'plane',
+    material,
+    castShadows: false,
+    receiveShadows: false,
+    layers: [layer],
+  })
   vehicle.addChild(panel)
   panel.setLocalPosition(0.59, 2.73, -1.285)
   panel.setLocalEulerAngles(59, -27, 0)

@@ -13,7 +13,13 @@ import {
 
 // One batch of depth-tested pollen. Wrap a stationary volume around the camera
 // in world space so the specks have parallax without following the screen.
-export function motes(app: Application, sun: Float32Array, city: boolean) {
+export function motes(
+  app: Application,
+  sun: Float32Array,
+  city: boolean,
+  layer?: number,
+  display?: string,
+) {
   const mesh = new Mesh(app.graphicsDevice)
   const points: number[] = [],
     uv: number[] = [],
@@ -62,11 +68,13 @@ export function motes(app: Application, sun: Float32Array, city: boolean) {
        gl_Position=matrix_projection*v;
      }`,
     fragmentGLSL: `
+     ${display ?? ''}
      varying vec2 uv;
      varying float glow;
      void main(){
        float d=dot(uv,uv);
-       gl_FragColor=vec4(vec3(1.,.79,.4)*glow*(exp(-10.*d)+.14*exp(-3.*d)),1.);
+       vec3 light=vec3(1.,.79,.4)*glow*(exp(-10.*d)+.14*exp(-3.*d));
+       gl_FragColor=vec4(${display ? 'displayLight(light)' : 'light'},1.);
      }`,
   })
   material.blendType = BLEND_ADDITIVE
@@ -75,8 +83,14 @@ export function motes(app: Application, sun: Float32Array, city: boolean) {
   material.update()
   const entity = new Entity('Pollen')
   const instance = new MeshInstance(mesh, material)
-  entity.addComponent('render', { meshInstances: [instance], castShadows: false, receiveShadows: false })
+  entity.addComponent('render', {
+    meshInstances: [instance],
+    castShadows: false,
+    receiveShadows: false,
+    ...(layer === undefined ? {} : { layers: [layer] }),
+  })
   instance.setCustomAabb(new BoundingBox(new Vec3(), new Vec3(600, 600, 600)))
   app.root.addChild(entity)
+  app.on('destroy', () => material.destroy())
   return entity
 }

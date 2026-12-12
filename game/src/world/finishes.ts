@@ -177,6 +177,13 @@ const preparation = `
   vec3 local=vWorkshop;
   float rim=pow(1.-clamp(abs(dot(normal,rayToPoint)),0.,1.),4.);
 `
+const paint = `
+  float lacquer=smoothstep(.12,.47,litArgs_albedo.r-litArgs_albedo.b);
+  float facing=max(0.,dot(normal,sunVector))*sunlight;
+  color*=1.-.39*lacquer*facing;
+  color.b*=1.-.39*lacquer*facing;
+  color+=lacquer*vec3(.093,.037,.006)*(.52+.48*normal.y);
+`
 const environment = `
   vec3 reflected=reflect(rayToPoint,normal);
   float blur=1.-surfaceGloss;
@@ -192,11 +199,6 @@ const environment = `
   vec3 reflectedLight=mix(lower,sky*1.69,(1.-horizon.a)*smoothstep(-.16,.11,reflected.y));
   reflectedLight*=.45+.55*smoothstep(-.21,1.74,world.y);
   float gloss=surfaceGloss*surfaceGloss;
-  float lacquer=smoothstep(.12,.47,litArgs_albedo.r-litArgs_albedo.b);
-  float facing=max(0.,dot(normal,sunVector))*sunlight;
-  color*=1.-.39*lacquer*facing;
-  color.b*=1.-.39*lacquer*facing;
-  color+=lacquer*vec3(.093,.037,.006)*(.52+.48*normal.y);
   vec3 glaze=reflectedLight*(.029+.19*steel+.69*rim)*(.26+1.19*gloss);
   float horizonEdge=1.-smoothstep(.0,.083+blur*.135,abs(reflected.y-.16));
   glaze+=lacquer*horizonEdge*vec3(.39,.28,.145)*gloss;
@@ -230,9 +232,13 @@ const fabric = `
   color*=1.+hair*(.62*(streak.g-.5)+.46*(fleck.b-.5));
   color+=clothing*vec3(.034,.043,.039)*(.35+.36*check+.65*seam);
   color+=vec3(.086,.045,.02)*rim;
-  if(litArgs_albedo.b>litArgs_albedo.r*1.6 && litArgs_albedo.b<.041){
+  ${
+    enabled('reflections')
+      ? `if(litArgs_albedo.b>litArgs_albedo.r*1.6 && litArgs_albedo.b<.041){
     vec3 lens=reflect(rayToPoint,normal);
     color+=pow(heavens(lens),vec3(2.2))*(.08+.28*rim)*smoothstep(-.1,.19,lens.y);
+  }`
+      : ''
   }
 `
 
@@ -273,8 +279,12 @@ export function finishes(app: Application, sky: Texture, crop: Texture, horizon:
     material.setParameter('cropMap', crop)
     material.setParameter('deposits', dirt)
     material.setParameter('dawnMap', sky)
-    const reflect = enabled('reflections') && finish !== fabric && finish !== cereal
-    const response = reflect ? environment + finish : finish === glass || finish === metal ? '' : finish
+    const reflective = finish !== fabric && finish !== cereal
+    const body = reflective ? paint : ''
+    const response =
+      enabled('reflections') && reflective
+        ? body + environment + finish
+        : body + (finish === glass || finish === metal ? '' : finish)
     return preparation + response
   }
 }
