@@ -6,6 +6,7 @@
     "includes": [
       "**",
       "!!prototypes",
+      "!!game",
       "!!dist",
       "!!.agents",
       "!!.claude",

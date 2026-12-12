@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17211d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23233129'/%3E%3Cpath fill='%23ffcf68' d='M16 3Q10 10 16 13Q22 10 16 3M6 9Q6 17 15 18Q15 11 6 9M26 9Q26 17 17 18Q17 11 26 9M6 17Q6 25 15 26V30H17V26Q26 25 26 17Q19 18 16 24Q13 18 6 17'/%3E%3C/svg%3E">
+  <title>woot's game</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <defs>
+      <symbol id="wheat" viewBox="0 0 24 24"><path d="M12 23v-5m0-9c-3-1-3-5 0-8 3 3 3 7 0 8Zm0 5c-5 0-7-3-7-7 4 0 7 3 7 7Zm0 0c5 0 7-3 7-7-4 0-7 3-7 7Zm0 6c-5 0-7-3-7-6 4 0 7 2 7 6Zm0 0c5 0 7-3 7-6-4 0-7 2-7 6Z"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.7Q6 3 7.7 4L20 11.2Q21 12 20 12.8L7.7 20Q6 21 6 19.3Z"/></symbol>
+      <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14l3-4m-5-8h4m-2 0v3m6 3 2-2"/></symbol>
+      <symbol id="pauseicon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+      <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 3v5m-4 1h8"/></symbol>
+      <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.7 2.1 1.2 2.7-.7 2 3.5-2 2v2.6l2 2-2 3.5-2.7-.7-2.1 1.2L14 22h-4l-.7-2.7-2.1-1.2-2.7.7-2-3.5 2-2v-2.6l-2-2 2-3.5 2.7.7 2.1-1.2Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+      <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+      <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0 6 6m-6 0 6-6"/></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+      <symbol id="restart" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 1.5 6"/></symbol>
+      <symbol id="pad" viewBox="0 0 24 24"><path d="M8 6q4 1 8 0 5-1 6 9 1 7-6 1H8q-7 6-6-1Q3 5 8 6ZM6 11h4m-2-2v4m7-1h.1m2.8-2h.1"/></symbol>
+      <symbol id="pin" viewBox="0 0 24 24"><path d="M19.5 10c0 5-7.5 12-7.5 12S4.5 15 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+      <symbol id="share" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+    </defs>
+  </svg>
+  <div id="loading" role="status"><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="loading">Preparing the field…</span></div>
+  <main id="main" hidden>
+    <div id="home" class="screen">
+      <div class="title-menu">
+        <h1>woot's game</h1>
+        <nav>
+          <button type="button" data-do="campaign" class="primary"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="start"></span></button>
+          <button type="button" data-do="practice"><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="practice"></span></button>
+          <button type="button" data-do="records"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="records"></span></button>
+          <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
+        </nav>
+      </div>
+      <div class="place"><svg aria-hidden="true"><use href="#pin"/></svg><span><b data-i="location"></b>, <span data-i="country"></span></span></div>
+      <div class="tools">
+        <button type="button" data-do="language" id="locale">EN</button>
+        <button type="button" data-do="sound"><svg aria-hidden="true"><use href="#sound"/></svg></button>
+      </div>
+      <button type="button" class="how" data-do="controls"><svg aria-hidden="true"><use href="#pad"/></svg><span data-i="controls"></span></button>
+    </div>
+    <section id="playing" class="screen" hidden>
+      <div class="job panel">
+        <svg aria-hidden="true"><use href="#wheat"/></svg>
+        <div><span id="objective"></span><strong id="percent"></strong><progress max="1" value="0" id="fill"></progress></div>
+      </div>
+      <div class="clock panel"><svg aria-hidden="true"><use href="#timer"/></svg><time id="clock"></time><span id="watching" data-i="replay" hidden></span></div>
+      <div class="tools">
+        <button type="button" data-do="sound"><svg aria-hidden="true"><use href="#sound"/></svg></button>
+        <button type="button" data-do="camera" data-label="changecam"><svg aria-hidden="true"><use href="#camera"/></svg></button>
+        <button type="button" data-do="pause" data-label="pause"><svg aria-hidden="true"><use href="#pauseicon"/></svg></button>
+      </div>
+      <div class="map panel"><canvas id="field" width="232" height="342" data-label="map"></canvas></div>
+      <div id="dash" class="panel">
+        <div><b id="gearbox"></b><strong id="speed"></strong><span>km/h</span></div>
+        <div class="rpm"><i id="rpm"></i></div>
+        <div class="readout"><span data-i="header"></span><b id="header"></b></div>
+        <div class="readout"><span data-i="pipe"></span><b id="pipe"></b></div>
+      </div>
+      <div id="tip" role="status"></div>
+      <div class="keys panel">
+        <span><kbd>WASD</kbd><span data-i="drive"></span></span>
+        <span><kbd>E</kbd><span id="harvester"></span></span>
+        <span><kbd>Q</kbd><span data-i="pipe"></span></span>
+        <span><kbd>␣</kbd><span data-i="brake"></span></span>
+        <button type="button" data-do="controls" data-label="help"><svg aria-hidden="true"><use href="#pad"/></svg></button>
+      </div>
+      <div id="touch">
+        <div><button type="button" data-control="left" data-label="left">◀</button><button type="button" data-control="right" data-label="right">▶</button></div>
+        <div><button type="button" data-control="header" data-i="header"></button><button type="button" data-control="pipe" data-i="pipe"></button><button type="button" data-control="recover" data-label="recover">↺</button></div>
+        <div><button type="button" data-control="brake" data-i="brake"></button><button type="button" data-control="reverse" data-label="reverse">▼</button><button type="button" data-control="drive" data-label="drive">▲</button></div>
+      </div>
+    </section>
+    <div id="overlay" class="screen" hidden>
+      <section id="pause" class="sheet" hidden>
+        <h2 data-i="paused">Paused</h2>
+        <nav>
+          <button type="button" data-do="resume" class="primary"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="resume"></span></button>
+          <button type="button" data-do="restart"><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="again"></span></button>
+          <button type="button" data-do="controls"><svg aria-hidden="true"><use href="#pad"/></svg><span data-i="controls"></span></button>
+          <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
+          <button type="button" data-do="home"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+        </nav>
+      </section>
+      <section id="settings" class="sheet" hidden>
+        <h2 data-i="settings">Settings</h2>
+        <button type="button" class="row" data-do="language"><span data-i="language"></span><b id="language"></b></button>
+        <button type="button" class="row" data-do="quality"><span data-i="quality"></span><b id="quality"></b></button>
+        <button type="button" class="row" data-do="sound"><span data-i="sound"></span><b id="effects"></b></button>
+        <button type="button" class="row" data-do="music"><span data-i="music"></span><b id="music"></b></button>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
+      <section id="controls" class="sheet" hidden>
+        <h2 data-i="controls">Controls</h2>
+        <p data-i="guide"></p>
+        <table>
+          <thead><tr><th></th><th data-i="keyboard"></th><th data-i="gamepad"></th></tr></thead>
+          <tbody>
+            <tr><td data-i="drive"></td><td>W / S</td><td>RT / LT</td></tr>
+            <tr><td data-i="steer"></td><td>A / D</td><td>LS ↔</td></tr>
+            <tr><td data-i="brake"></td><td>␣</td><td>B</td></tr>
+            <tr><td data-i="header"></td><td>E</td><td>A</td></tr>
+            <tr><td data-i="pipe"></td><td>Q</td><td>X</td></tr>
+            <tr><td data-i="camera"></td><td>C</td><td>Y</td></tr>
+            <tr><td data-i="look"></td><td data-i="drag"></td><td>RS ↔</td></tr>
+            <tr><td data-i="recover"></td><td>R</td><td>LB</td></tr>
+            <tr><td data-i="pause"></td><td>Esc</td><td>☰</td></tr>
+          </tbody>
+        </table>
+        <p data-i="guide2"></p>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
+      <section id="records" class="sheet" hidden>
+        <h2 data-i="records">Personal bests</h2>
+        <p data-i="onlyHere"></p>
+        <div class="record"><span data-i="campaign"></span><b id="campaignBest"></b></div>
+        <button type="button" class="watch" data-do="watchCampaign"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <div class="record"><span data-i="practice"></span><b id="practiceBest"></b></div>
+        <button type="button" class="watch" data-do="watchPractice"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
+      <section id="results" class="sheet" hidden>
+        <h2 id="resultTitle">Harvest complete</h2>
+        <div id="resultMode"></div>
+        <strong id="resultTime"></strong>
+        <div id="comparison"></div>
+        <div class="record"><span data-i="target"></span><b id="cutTime"></b></div>
+        <div class="record"><span data-i="finish"></span><b id="finishTime"></b></div>
+        <div id="notice"></div>
+        <nav>
+          <button type="button" data-do="retry" class="primary"><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>
+          <button type="button" data-do="share"><svg aria-hidden="true"><use href="#share"/></svg><span id="share" data-i="share"></span></button>
+          <button type="button" data-do="watchLast"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+          <button type="button" data-do="home"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+        </nav>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

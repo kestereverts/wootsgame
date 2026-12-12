@@ -1,14 +1,35 @@
 # Project decisions
 
-Only the two prototypes exist. The [README](../README.md) describes the proposed connected run. These decisions guide experiments and future design.
+[woot's game](../game/README.md) is the title. The [README](../README.md) describes the connected run. The first playable milestone ends when the grain is in the trailer.
 
-## Proposed game
+## Main game decisions
+
+- Open on a live cinematic view of the field with a minimal menu. Offer a timed campaign and individual practice. Store settings, versioned replays and personal bests locally. Allow sharing results. Online leaderboards are planned for later. Keep the commands needed to verify a run independently.
+- Prioritise competitive desktop play. Support keyboard and gamepad, with best-effort touch on mobile. English is the default. Ship Luxembourgish alongside it. Use environmental and mechanical sound with restrained cinematic music.
+- Use one fixed campaign seed for fair comparisons. Generate fresh 128-bit seeds with browser crypto only for deliberately new courses outside the simulation. Use versioned, independently derived xoshiro128** streams for seeded variation. Cosmetic choices must never advance gameplay streams. Reset streams on retry.
+- Build a fictional, convincing Gutland and a modern yellow combine. Default to the chase camera, with elevated planning and first-person cab views, instruments and working mirrors. Use the actual [art references](../ART-DIRECTION.md) during development. Follow the [asset pipeline](../game/assets/README.md).
+- Aim for about three minutes from first input to the last grain for a skilled player. Test 95% coverage and a single unload first. Tune both through driving. Keep stubble persistent and show progress. Plan the final pass to line up the pipe. Collisions cost momentum. Recovery returns to a safe checkpoint while the clock runs. No damage or extra penalties.
+- Play the competition seriously. Give Manuel unmistakable ginger hair if visible. Draw occasional visual gags from the local, untracked reference book. No initial dialogue, voice lines or messages from friends. Keep the book out of the build.
+
+## Connected run
 
 - **Make it for woot and the group.** A friend should be able to open a link and play in a browser. Use Manuel's real stories and the jokes we share. He drove trucks and buses. The fact that he never farmed is the reason the game starts in a combine.
 - **Race one clock through connected jobs.** Harvest wheat in Luxembourg, deliver the grain by truck to a bakery in Luxembourg City, then carry passengers in an articulated bus. Keep the player in the same run through the handovers. Each job should reward a skill the player can improve on the next attempt.
 - **Make the machines feel different.** Keep basic controls familiar. Reward planning the last harvesting pass, lining up the trailer and leaving room for the back of the bus. The route and handling should be learnable across retries.
 - **Make retries comparable.** For a given game version and seed, the same tick-by-tick inputs must reproduce the same run in the live game. Follow the [replay conventions](CONVENTIONS.md#deterministic-runs) so players can tell whether a different line or braking point saved time. Use splits to show where time changed. The individual split triggers are still being worked out.
 - **Use dreamlike realism throughout.** Treat the ordinary tasks seriously. The setting, lighting and palette change with the job. The [art guide](../ART-DIRECTION.md) records the chosen look, the five-level colour script and the two in-engine references.
+
+## First playable harvest
+
+The campaign opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. In this release the field split doubles as the finish. Record it when the last grain reaches the trailer. The truck will take over on this same clock in the next leg.
+
+Give the combine rear-wheel steering, automatic forward and reverse, a header the player can lower and raise, a working reel and an unloading pipe. Reward clean passes and finishing near the truck. Start with one tank large enough for the field. The initial coverage threshold, machine speeds and field dimensions are tuning decisions. A rules change that affects comparisons needs a new version. See [the game guide](../game/README.md) for the playable rules.
+
+The [combine suspension](../game/src/simulation/suspension.ts) follows four wheel contacts on the same relief used to draw the field. Apply load transfer on acceleration, braking and turns. Let the body settle as the grain tank fills. Keep the header on its own ground-following linkage and keep the chase camera independent of body roll. This response adds visual feedback at 120 Hz. The version 1 path, braking distance, cut mask and finish remain comparable.
+
+Check the materials from driving distance and from the cab. Players should see the tread on rubber, the grain along a wooden rail and the individual blades around the field. After cutting, leave golden stubble and scattered straw over textured brown soil. Use the Dreamlike concept and Gutland's low pass for comparison. Woot has a seated adult build, ginger hair and a beard. The [driver geometry](../game/assets/sources/README.md) is generic.
+
+Keep editable models, generation code and texture sources separate from deployable files. Check provenance, usage terms, triangle counts and transfer costs alongside the build. Include assets in the same performance checks as procedural scenery.
 
 ## What we learned from driving Line 10
 
@@ -22,20 +43,21 @@ Only the two prototypes exist. The [README](../README.md) describes the proposed
 
 The [handling tests](../prototypes/bendy-bus/tests/drive.test.mjs) exercise these behaviours, including taking the same corner at 30 and 58 km/h. Those speeds are a regression test for this route. Tune each vehicle separately.
 
-The [bus model](../prototypes/bendy-bus/src/physics.ts) uses separate masses and yaw inertia, a damped hinge, tyre slip, longitudinal load transfer and a simpler rolling model near walking speed. Body roll, brake dive, engine sound and tyre squeal provide feedback. Its coefficients, one-second boarding rule and local personal bests belong to the prototype. The vehicle implementation for the proposed run remains open.
+The [bus model](../prototypes/bendy-bus/src/physics.ts) uses separate masses and yaw inertia, a damped hinge, tyre slip, longitudinal load transfer and a simpler rolling model near walking speed. Body roll, brake dive, engine sound and tyre squeal provide feedback. Its coefficients, one-second boarding rule and local personal bests belong to the prototype. Tune the truck and production bus separately.
 
 ## Project structure and tooling
 
 | Project | Purpose | Development and verification |
 | --- | --- | --- |
+| [Main game](../game/) | Campaign and practice | Bun, port 5174. Run `bun run verify` in the game. |
 | [Repository tools](../README.md#repository-checks) | Shared checks and documentation | Run `bun run verify` at the root with Bun. |
 | [Gutland](../prototypes/countryside/) | Repeatable scenery tour, free flight and performance benchmark | Bun, port 5175. Run `bun run verify` in the prototype, then `bun run benchmark high` for the full loop. |
 | [Line 10](../prototypes/bendy-bus/) | Playable handling and stopping course | Node.js and pnpm, port 5173. Run `pnpm test`, `pnpm build` and `pnpm test:browser` with its dev server running. |
 | [Shared atmosphere](../prototypes/atmosphere/) | Lighting, sky, foliage and particles used by both prototypes | No server or install of its own. Check changes in both consumers. |
 
-Both prototypes use the **PlayCanvas Engine directly with TypeScript**. Vite serves and bundles each prototype into static files. Playwright drives Chrome for browser checks. Both builds run the same [download budget check](../tests/budget.ts) with their own runtime.
+The game and both prototypes use the **PlayCanvas Engine directly with TypeScript**. Vite serves and bundles each project into static files. Playwright drives Chrome for browser checks. All three builds run the same [download budget check](../tests/budget.ts) with their own runtime.
 
-Keep package versions in each project's manifest and lockfile. CI is optional and runs only on manual dispatch. In GitHub Actions, select **Verify conventions and prototypes** and choose **Run workflow**. The [workflow](../.github/workflows/verify.yml) runs the root [convention checks](CONVENTIONS.md#automated-checks) and each prototype's checks separately.
+Keep package versions in each project's manifest and lockfile. CI is optional and runs only on manual dispatch. In GitHub Actions, select **Verify conventions, game and prototypes** and choose **Run workflow**. The [workflow](../.github/workflows/verify.yml) runs the root [convention checks](CONVENTIONS.md#automated-checks) and each project's checks separately.
 
 ## Rendering and loading
 
@@ -43,10 +65,10 @@ Target **60 fps at 1080p** on desktop and a playable first scene within **three 
 
 Use the time spent in one job to prepare the next. The player can see the truck from the field before the city needs to be ready. Check the cost of having both environments in memory at the handover.
 
-Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The next useful test includes a vehicle, working mirrors and harvesting effects at cab height.
+Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The main game benchmark exercises the cab, both live mirrors, moving cutter, crop mask and transfer shot.
 
 ## Still open
 
-- The exact locations and routes in Luxembourg, the bakery night shift, handover shots, harvest percentage, checkpoint rules and split triggers.
+- City routes in Luxembourg, the bakery night shift, handover shots, harvest percentage, checkpoint rules and split triggers.
 - The [Bangkok motorcycle ride and flooded condo](../README.md#two-more-level-ideas-for-thailand) are planned themes with agreed palettes. Their order, the transition to Thailand and whether the condo revolves around clearing water or fixing the leak are proposals.
 - The production HUD, exact colour values, final vehicle assets, lower-end reference hardware and which experiments to keep.

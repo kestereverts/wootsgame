@@ -19,6 +19,7 @@ test('keeps ambient randomness and clocks out of simulation code', () => {
   const code =
     "Math.random(); crypto['getRandomValues'](bytes); crypto.randomUUID(); Date.now(); performance.now(); new Date()"
   for (const path of [
+    'game/src/simulation/run.ts',
     'prototypes/example/src/simulation/run.ts',
     'prototypes/bendy-bus/src/physics.ts',
     'prototypes/countryside/src/land.ts',
@@ -54,4 +55,12 @@ test('construction belongs outside tick and frame callbacks', () => {
   expect(checkSource(path, "app.on('update', () => new Vec3())")).toHaveLength(1)
   expect(checkSource(path, 'function step() { return new Map() }')).toHaveLength(1)
   expect(checkSource(path, "const v = new Vec3(); app.on('update', () => v.set(0,0,0))")).toEqual([])
+})
+
+test('main game can use shared atmosphere but cannot import a prototype or UI into gameplay', () => {
+  const path = 'game/src/world/sky.ts'
+  expect(checkSource(path, "import '../../../prototypes/atmosphere/sky.ts'")).toEqual([])
+  expect(checkSource(path, "import '../../../prototypes/countryside/src/land.ts'")).toHaveLength(1)
+  expect(checkSource('game/src/simulation/run.ts', "import '../world/sky.ts'")).toHaveLength(1)
+  expect(checkSource('game/src/simulation/run.ts', "import './seed.ts'")).toEqual([])
 })

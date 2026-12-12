@@ -1,0 +1,186 @@
+{
+  "version": 2,
+  "driver": {
+    "origin": "https://github.com/makehumancommunity/makehuman",
+    "revision": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+    "usage": "CC0-1.0",
+    "source": "assets/sources/head.mesh",
+    "sourceSha256": "acd2542aa60e6ccc13fb750775a3c2617fcba5e9c36e62d19293a7d28b08d763"
+  },
+  "scripts": {
+    "build.py": "1bbd3b0c08d367ae311565981fce5f7e78ba49040f51be10c2ead8e82a0525d8",
+    "driver.py": "04a8db38a03369d53e4aa86ed84cb47c00baef80db225627b98f108d858368c9",
+    "export.py": "2cf67fca030e842b8dd7a7c320e97f2376dc2faa6196b2206d7f7119a66914c0",
+    "extract_head.py": "46b19d295108f0104716cf6ac383a07d16922d24614d5df1fe72b06a60d9c945",
+    "geometry.py": "7df824b8fe19e5e2eafa9f380a59e72d674a24706a3f88c4e983cb737ce679e6",
+    "machinery.py": "aa8305fc1943739b1eb5a87c8f1fcc8b218c50376f5adbe8aec650599c40ac60",
+    "vehicles.py": "1a44e14ac4c45a84b9254e4c80c0f36a0e6a001fd683f80f52f585dc0526db6a"
+  },
+  "assets": [
+    {
+      "source": "assets/blender/combine.blend",
+      "sourceSha256": "72058ffde599ff93c3c9ce7f15f707b2633bd4504db9bc4ebab4e79e8d0dbe1e",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Original with CC0 head",
+      "export": "public/models/combine.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "Body",
+        "Cooling pack",
+        "Driver",
+        "Driver head",
+        "Engine panels",
+        "FrontLeft",
+        "FrontRight",
+        "Glazing",
+        "Grain bin",
+        "Header",
+        "Pipe",
+        "RearLeft",
+        "RearRight",
+        "Reel",
+        "Service fittings",
+        "Steering",
+        "Tank frame"
+      ],
+      "triangles": 62070,
+      "glbBytes": 2519224,
+      "glbSha256": "835112404f88d7a7f2793b745239f96898f989ef1b5b416576cf7ca4c2bda0a7",
+      "sha256": "ee9b26f5800c5e42f873bee3ddadac4d0429c424a3337057860d68d7a592fbbb",
+      "bytes": 742200
+    },
+    {
+      "source": "assets/blender/truck.blend",
+      "sourceSha256": "377e0033b697a832ebb7dc12bfa0ad82e4c0c022f76cd695381ca6b85c3579c4",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/truck.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "Load",
+        "Tractor",
+        "Trailer"
+      ],
+      "triangles": 17764,
+      "glbBytes": 746856,
+      "glbSha256": "0b49d7c9f36ec4021a2a3ed724992b79040c9c3e4658c20d702953a42b39ad5d",
+      "sha256": "30d95274e0288076630e2c87521f1808ab6fcc049fde28cdbe25093778d88283",
+      "bytes": 136956
+    },
+    {
+      "source": "assets/textures/rough_wood_diff_1k.jpg",
+      "sourceSha256": "abc46d8e3163d911220f4ec3a4043b68d2b0c6d750513f80871211acfefb2a98",
+      "origin": "https://polyhaven.com/a/rough_wood",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 82,
+      "export": "public/textures/timber.webp",
+      "sha256": "8b4c61d8c749731236c74ec2abc932dc425d2611e3fbec54346ec9b45060eab7",
+      "bytes": 96000
+    },
+    {
+      "source": "assets/textures/rough_wood_nor_gl_1k.jpg",
+      "sourceSha256": "3d1c6f098b66d93e52071b41834dd14a424d8cd2f7c4130c62dc062acfa65011",
+      "origin": "https://polyhaven.com/a/rough_wood",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 512,
+      "quality": 81,
+      "export": "public/textures/timber-normal.webp",
+      "sha256": "d73c46698a1005f1a5b6198181bcd62ef1b9e5bf45e7dcc999c19d2e1649040e",
+      "bytes": 27704
+    },
+    {
+      "source": "assets/textures/bark_brown_02_diff_1k.jpg",
+      "sourceSha256": "920fa0bed0c9d78c1d530e99795113afd532d7db746de440f4a85d7c83ed0f1a",
+      "origin": "https://polyhaven.com/a/bark_brown_02",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 512,
+      "quality": 78,
+      "export": "public/textures/bark.webp",
+      "sha256": "03c366643d702620d74c071cdd5f0f86c40fa7e296b4b51dd8b5781e15596651",
+      "bytes": 67024
+    },
+    {
+      "source": "assets/textures/bark_brown_02_nor_gl_1k.jpg",
+      "sourceSha256": "0d5e691e8ad8bcd093a3587887fda2a6b4a948b5708a4f256f7919584c6eb857",
+      "origin": "https://polyhaven.com/a/bark_brown_02",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 512,
+      "quality": 78,
+      "export": "public/textures/bark-normal.webp",
+      "sha256": "3add18e4dedf657fa9538592fd375cee587cff61f5ea11f275b176cd5c6e678e",
+      "bytes": 74568
+    },
+    {
+      "source": "assets/textures/leafy_grass_diff_1k.jpg",
+      "sourceSha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+      "origin": "https://polyhaven.com/a/leafy_grass",
+      "author": "Charlotte Baglioni",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 81,
+      "export": "public/textures/grass.webp",
+      "sha256": "b1935a8d36884a2022132c280ac96626aa7af4ac2238982a6cf1e49f0593f7f6",
+      "bytes": 333226
+    },
+    {
+      "source": "assets/textures/leafy_grass_nor_gl_1k.jpg",
+      "sourceSha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6",
+      "origin": "https://polyhaven.com/a/leafy_grass",
+      "author": "Charlotte Baglioni",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 73,
+      "export": "public/textures/grass-normal.webp",
+      "sha256": "d302db05afe043121cc6ee5c0cf95d65e27c611bea5fd52aecbc2b9e9c0239ba",
+      "bytes": 172030
+    },
+    {
+      "source": "assets/textures/brown_mud_dry_diff_1k.jpg",
+      "sourceSha256": "a56281b644de614787340f3db45e28d2f72ec32fc19a442f99002bae0ab11398",
+      "origin": "https://polyhaven.com/a/brown_mud_dry",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 84,
+      "export": "public/textures/earth.webp",
+      "sha256": "d3165644d04267d6882ee8cfe8d01ad6682f9978496cc42adfdc079a8ce2e249",
+      "bytes": 449094
+    },
+    {
+      "source": "assets/textures/brown_mud_dry_nor_gl_1k.jpg",
+      "sourceSha256": "4dd82ecb3e810d4de49d34c7d6cc30152129434a58b3bd786bc9952bc8874877",
+      "origin": "https://polyhaven.com/a/brown_mud_dry",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 77,
+      "export": "public/textures/earth-normal.webp",
+      "sha256": "9f0f2d6ac5f5168408c979121261843d621a7d4b354447fea74a671ea0384b50",
+      "bytes": 210168
+    },
+    {
+      "source": "assets/textures/withered_grass_diff_1k.jpg",
+      "sourceSha256": "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee",
+      "origin": "https://polyhaven.com/a/withered_grass",
+      "author": "Charlotte Baglioni",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 80,
+      "export": "public/textures/straw.webp",
+      "sha256": "28d330d612ed6e32967e80ca78e429fd3bad6669a3286ac2c30719df899e2a01",
+      "bytes": 160568
+    },
+    {
+      "source": "../prototypes/atmosphere/sunrise.webp",
+      "origin": "Generated sky, see ../prototypes/atmosphere/README.md",
+      "usage": "Existing project artwork",
+      "sha256": "0d5201027ac294fced45b5f3d94452e998cddfacc898dd94f5cdef3bffe38156",
+      "bytes": 192056
+    }
+  ]
+}

@@ -1,0 +1,244 @@
+"""Rebuild or verify the small set of deployable game assets."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+
+SCRIPTS = Path(__file__).resolve().parent
+ASSETS = SCRIPTS.parent
+GAME = ASSETS.parent
+PUBLIC = GAME / "public"
+TEXTURES = {
+    "timber": ("rough_wood", "diff", "Rob Tuytel", 768, 82),
+    "timber-normal": ("rough_wood", "nor_gl", "Rob Tuytel", 512, 81),
+    "bark": ("bark_brown_02", "diff", "Rob Tuytel", 512, 78),
+    "bark-normal": ("bark_brown_02", "nor_gl", "Rob Tuytel", 512, 78),
+    "grass": ("leafy_grass", "diff", "Charlotte Baglioni", 1024, 81),
+    "grass-normal": ("leafy_grass", "nor_gl", "Charlotte Baglioni", 768, 73),
+    "earth": ("brown_mud_dry", "diff", "Rob Tuytel", 1024, 84),
+    "earth-normal": ("brown_mud_dry", "nor_gl", "Rob Tuytel", 768, 77),
+    "straw": ("withered_grass", "diff", "Charlotte Baglioni", 768, 80),
+}
+VEHICLES = {
+    "combine": {
+        "Body",
+        "Service fittings",
+        "Engine panels",
+        "Grain bin",
+        "Cooling pack",
+        "Tank frame",
+        "Header",
+        "Reel",
+        "Pipe",
+        "Driver",
+        "Driver head",
+        "Glazing",
+        "FrontLeft",
+        "FrontRight",
+        "RearLeft",
+        "RearRight",
+        "Steering",
+    },
+    "truck": {"Tractor", "Trailer", "Load"},
+}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def measure(path):
+    data = path.read_bytes()
+    return dict(sha256=digest(path), bytes=len(data))
+
+
+def inspect_glb(path, parts):
+    data = gzip.decompress(path.read_bytes())
+    magic, version, length, size, kind = struct.unpack_from("<4sIII4s", data)
+    if (magic, version, length, kind) != (b"glTF", 2, len(data), b"JSON"):
+        raise ValueError(f"{path}: invalid glTF 2.0 container")
+    scene = json.loads(data[20 : 20 + size])
+    payload, tag = struct.unpack_from("<I4s", data, size + 20)
+    if tag != b"BIN\0" or payload + size + 28 != length or scene.get("extensionsRequired"):
+        raise ValueError(f"{path}: expected a single binary buffer without external decoders")
+    if len(scene["buffers"]) != 1 or "uri" in scene["buffers"][0] or scene.get("images"):
+        raise ValueError(f"{path}: expected self-contained vertex-colour geometry")
+    nodes = [node["name"] for node in scene["nodes"] if "mesh" in node]
+    for part in parts:
+        if nodes.count(part) != 1:
+            raise ValueError(f"{path}: missing or duplicate {part}")
+    triangles = 0
+    for mesh in scene["meshes"]:
+        for primitive in mesh["primitives"]:
+            count = scene["accessors"][primitive["indices"]]["count"]
+            if primitive.get("mode", 4) != 4 or count % 3 or "COLOR_0" not in primitive["attributes"]:
+                raise ValueError(f"{path}: expected indexed triangles with vertex colours")
+            triangles += count // 3
+    if not 0 < triangles <= 65000:
+        raise ValueError(f"{path}: {triangles} triangles outside the per-vehicle budget")
+    return dict(
+        generator=scene["asset"]["generator"],
+        nodes=sorted(nodes),
+        triangles=triangles,
+        glbBytes=len(data),
+        glbSha256=hashlib.sha256(data).hexdigest(),
+        **measure(path),
+    )
+
+
+def manifest(directory):
+    files = []
+    for name, parts in VEHICLES.items():
+        scene = ASSETS / "blender" / f"{name}.blend"
+        model = directory / "models" / f"{name}.glb.gz"
+        files.append(
+            dict(
+                source=str(scene.relative_to(GAME)),
+                sourceSha256=digest(scene),
+                origin="Original for woot's game, Blender 5.3.1",
+                usage="Original with CC0 head" if name == "combine" else "Project-owned artwork",
+                export=f"public/models/{model.name}",
+                **inspect_glb(model, parts),
+            )
+        )
+    for name, (key, channel, author, size, quality) in TEXTURES.items():
+        src = ASSETS / "textures" / f"{key}_{channel}_1k.jpg"
+        dest = directory / "textures" / f"{name}.webp"
+        files.append(
+            dict(
+                source=str(src.relative_to(GAME)),
+                sourceSha256=digest(src),
+                origin=f"https://polyhaven.com/a/{key}",
+                author=author,
+                usage="CC0-1.0",
+                pixels=size,
+                quality=quality,
+                export=f"public/textures/{dest.name}",
+                **measure(dest),
+            )
+        )
+    sky = "../prototypes/atmosphere/sunrise.webp"
+    files.append(
+        dict(
+            source=sky,
+            origin="Generated sky, see ../prototypes/atmosphere/README.md",
+            usage="Existing project artwork",
+            **measure(GAME / sky),
+        )
+    )
+    return dict(
+        version=2,
+        driver=dict(
+            origin="https://github.com/makehumancommunity/makehuman",
+            revision="a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+            usage="CC0-1.0",
+            source="assets/sources/head.mesh",
+            sourceSha256=digest(ASSETS / "sources" / "head.mesh"),
+        ),
+        scripts={f.name: digest(f) for f in sorted(SCRIPTS.glob("*.py"))},
+        assets=files,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true")
+    mode.add_argument("--generate", action="store_true")
+    options = parser.parse_args()
+    index = ASSETS / "manifest.json"
+    if not options.check:
+        blender = (
+            os.getenv("BLENDER")
+            or shutil.which("blender")
+            or "/Applications/Blender.app/Contents/MacOS/Blender"
+        )
+        base = [blender, "--background", "--factory-startup", "--disable-autoexec"]
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, HOME=tmp, BLENDER_USER_RESOURCES=tmp)
+            staging = Path(tmp)
+            (staging / "models").mkdir()
+            (staging / "textures").mkdir()
+            for name in VEHICLES:
+                scene = ASSETS / "blender" / f"{name}.blend"
+                if options.generate:
+                    subprocess.run(
+                        [
+                            *base,
+                            "--python-exit-code",
+                            "1",
+                            "--python",
+                            str(SCRIPTS / "vehicles.py"),
+                            "--",
+                            name,
+                            str(scene),
+                        ],
+                        check=True,
+                        env=env,
+                    )
+                subprocess.run(
+                    [
+                        *base,
+                        str(scene),
+                        "--python-exit-code",
+                        "1",
+                        "--python",
+                        str(SCRIPTS / "export.py"),
+                        "--",
+                        str(Path(tmp) / f"{name}.glb"),
+                    ],
+                    check=True,
+                    env=env,
+                )
+                glb = (staging / f"{name}.glb").read_bytes()
+                (staging / "models" / f"{name}.glb.gz").write_bytes(
+                    gzip.compress(glb, compresslevel=9, mtime=0)
+                )
+            for name, (key, channel, _, size, quality) in TEXTURES.items():
+                source = ASSETS / "textures" / f"{key}_{channel}_1k.jpg"
+                dest = staging / "textures" / f"{name}.webp"
+                subprocess.run(
+                    [
+                        "cwebp",
+                        "-quiet",
+                        "-m",
+                        "6",
+                        "-q",
+                        str(quality),
+                        "-resize",
+                        str(size),
+                        str(size),
+                        str(source),
+                        "-o",
+                        str(dest),
+                    ],
+                    check=True,
+                )
+            result = manifest(staging)
+            for folder in ("models", "textures"):
+                shutil.copytree(staging / folder, PUBLIC / folder, dirs_exist_ok=True)
+            index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    expected = manifest(PUBLIC)
+    if json.loads(index.read_text()) != expected:
+        raise SystemExit("Stale game assets. Check sources and rebuild with bun run assets.")
+    registered = {item["export"] for item in expected["assets"] if "export" in item}
+    deployed = {
+        str(f.relative_to(GAME))
+        for f in (GAME / "public").rglob("*")
+        if f.is_file() and f.name != ".DS_Store"
+    }
+    if registered != deployed:
+        raise SystemExit(f"Unexpected public assets: {registered ^ deployed}")
+    for asset in expected["assets"]:
+        print(asset["source"], asset.get("triangles", 0), "triangles,", asset["bytes"], "shipped bytes")
+
+
+if __name__ == "__main__":
+    main()
