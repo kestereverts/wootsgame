@@ -69,23 +69,23 @@ class Finish:
 
 def finish():
     f = Finish(paint)
-    dirt = f.noise(34, 5)
-    patch = f.noise(4.5, 4)
-    grime = f.math("ADD", f.ramp(f.channel("Z"), 0.76, 0, levels=(0.21, 0.646)), f.ramp(patch, -0.38, 0.22))
-    grime = f.math("MULTIPLY", grime, f.ramp(dirt, 0, 0.51, levels=(0.397, 0.646)), -2)
-    f.tint(grime, f.nodes.get("Color Attribute").outputs[0], (0.069, 0.048, 0.029, 1))
-    f.socket("Roughness", f.math("ADD", f.ramp(patch, 0.115, 0.248), grime, -1))
-    f.bump(f.noise(2.37, 2), 0.15, 0.0032)
-    for mat, base in ((pane, 0.055), (screen, 0.041)):
+    dirt = f.noise(56, 5)
+    patch = f.noise(6.5, 4)
+    grime = f.math("ADD", f.ramp(f.channel("Z"), 0.55, 0, levels=(0.21, 0.54)), f.ramp(patch, -0.34, 0.14))
+    grime = f.math("MULTIPLY", grime, f.ramp(dirt, 0, 0.36, levels=(0.42, 0.68)), -2)
+    f.tint(grime, f.nodes.get("Color Attribute").outputs[0], (0.085, 0.058, 0.038, 1))
+    f.socket("Roughness", f.math("ADD", f.ramp(patch, 0.14, 0.24), grime, -1))
+    f.bump(f.noise(3.1, 2), 0.055, 0.0010)
+    for mat, base in ((pane, 0.042), (screen, 0.032)):
         f = Finish(mat)
-        f.socket("Roughness", f.ramp(f.noise(6.7, 3), base - 0.026, base + 0.048))
-        f.bump(f.noise(1.7, 2), 0.17, 0.003)
+        f.socket("Roughness", f.ramp(f.noise(8.0, 2), base - 0.016, base + 0.028))
+        f.bump(f.noise(2.2, 2), 0.035, 0.0005)
     for mat, a, b in (
-        (metal, 0.21, 0.4),
-        (seat, 0.60, 0.94),
-        (trim, 0.318, 0.53),
-        (rubber, 0.52, 0.71),
-        (cloth, 0.35, 0.64),
+        (metal, 0.19, 0.38),
+        (seat, 0.62, 0.94),
+        (trim, 0.36, 0.55),
+        (rubber, 0.56, 0.74),
+        (cloth, 0.44, 0.72),
     ):
         f = Finish(mat)
-        f.socket("Roughness", f.ramp(f.noise(31, 4), a, b))
+        f.socket("Roughness", f.ramp(f.noise(34, 4), a, b))

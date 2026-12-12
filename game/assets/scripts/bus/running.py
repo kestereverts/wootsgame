@@ -107,18 +107,18 @@ def bellows(root, ctrl, where):
     def frame(s, recess):
         return [
             (x, y + 1.635, s + HINGE)
-            for x, y in corners(2.516 - 2 * recess, 2.77 - 2 * recess, 0.155 - recess * 0.5, 4)
+            for x, y in corners(2.516 - 2 * recess, 2.77 - 2 * recess, 0.185 - recess * 0.5, 4)
         ]
 
     last = None
     for i in range(8):
         for d, r, c in [
-            (0, 0.077, 0x141820),
-            (0.073, 0.008, 0x343338),
-            (0.086, 0, 0x474648),
-            (0.114, 0, 0x484749),
-            (0.127, 0.008, 0x38373B),
-            (0.2, 0.077, 0x141820),
+            (0, 0.082, 0x0C0F14),
+            (0.072, 0.010, 0x26282C),
+            (0.086, 0, 0x3A3D42),
+            (0.114, 0, 0x3D4045),
+            (0.128, 0.010, 0x292B30),
+            (0.2, 0.082, 0x0C0F14),
         ]:
             if i and d == 0:
                 continue
@@ -137,6 +137,10 @@ def bellows(root, ctrl, where):
                 nxt = p.ring(RIM if setback == 0.769 else IRON, frame(side * setback, radius))
                 p.join(rim, nxt)
                 rim = nxt
+        for flank in (-1, 1):
+            for i in range(7):
+                fastener = Vector((flank * 1.251, 0.47 + 0.388 * i, HINGE + side * 0.769))
+                p.use(metal).rod(IRON, fastener, fastener + flank * 0.006 * X, 0.011, 6, 0.008)
         p.use(trim)
         for d in (-1, 1):
             p.sheet(
@@ -336,7 +340,12 @@ def wheel(part, dual):
     part.use(rubber).rod(DARK, c + X * (inset - 0.032), c + X * (inset - 0.027), 0.24, 32)
     part.use(metal).rod(IRON, c + X * (inset - 0.006), c + X * (inset + 0.018), 0.129, 20, 0.115)
     part.rod(RIM, c + X * (inset + 0.012), c + X * (inset + (0.082 if dual else 0.05)), 0.088, 20, 0.078)
-    part.rod(IRON, c + X * (inset + 0.041), c + X * (inset + (0.089 if dual else 0.055)), 0.056, 16)
+    part.rod(0x2D3033, c + X * (inset + 0.041), c + X * (inset + (0.090 if dual else 0.056)), 0.056, 16)
+    cap_x = inset + (0.082 if dual else 0.050)
+    for b in range(6):
+        ang = b * tau / 6
+        bp = c + (Y * cos(ang) + Z * sin(ang)) * 0.066
+        part.use(metal).rod(CHROME, bp + X * (cap_x - 0.005), bp + X * (cap_x + 0.007), 0.0075, 6)
     part.rod(0x463F32, c + Y * 0.261 + X * 0.077, c + Y * 0.247 + X * 0.132, 0.009, 5)
     return part.finish()
 

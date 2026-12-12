@@ -88,6 +88,36 @@ def check_structure():
     print("Bus dimensions, axle and threshold stations, topology, seats and driver expressions passed")
 
 
+def check_glass():
+    for section in ("Front", "Rear"):
+        name = section + " · panorama"
+        glass = tree(name)
+        for other in meshes:
+            if other == name:
+                continue
+            mesh = obj(other).data
+            for _, index in glass.overlap(tree(other)):
+                material = mesh.materials[mesh.polygons[index].material_index]
+                require(
+                    other == section + " · end panels" and material.name == "317 | EPDM",
+                    f"{name} intersects {other} ({material.name})",
+                )
+
+    # Sample the wrap below the sign where the pillars are straight.
+    glass = tree("Front · panorama")
+
+    def depth(x):
+        hit, _, _, distance = glass.ray_cast(Vector((x, 11, 1.645)), Vector((0, -1, 0)), 1)
+        require(hit is not None, f"Missing glass at x={x}")
+        return distance
+
+    centre = depth(0)
+    for side in (-1, 1):
+        inset = depth(side * 1.24) - centre
+        require(inset >= 0.19, f"Windscreen wrap is only {inset:.3f} m")
+    print("Both panes clear the cabin and displays. Windscreen wraps past 1.24 m on each side.")
+
+
 def check_sweep():
     pose(Kneel=0, Front_door=0, Rear_door=0, Bend=0, Steer=0, Travel=0)
     fixed = {name: tree(name) for name in meshes if name not in doors}
@@ -244,6 +274,7 @@ def export(path):
 
 
 check_structure()
+check_glass()
 check_sweep()
 check_suspension()
 check_joint()

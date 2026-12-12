@@ -12,6 +12,7 @@ from parts import (
     SEAL,
     DARK,
     IRON,
+    RIM,
     PETROL,
     GOLD,
     RED,
@@ -32,17 +33,18 @@ def vestibule(body, ctrl, front):
     s = DOORS[0 if front else 1]
     name = "Front" if front else "Rear"
     p = Piece(name + " · threshold", body, trim, (1.275, 0.32, s))
-    p.box(DARK, (1.195, 2.553, s), (0.166, 0.365, 1.355))
+    p.box(DARK, (1.168, 2.553, s), (0.112, 0.360, 1.350))
     p.box(0xE2D8BF, (1.086, 2.566, s), (0.082, 0.356, 1.35))
     p.use(light).box(LEMON, (1.138, 2.37, s), (0.044, 0.014, 0.525))
     p.use(metal).box(IRON, (1.183, 0.264, s), (0.166, 0.108, 1.348))
     p.use(paint).box(GOLD, (1.251, 0.295, s), (0.048, 0.05, 1.339))
+    p.use(metal).box(RIM, (1.032, 0.321, s), (0.032, 0.003, 1.26))
     p.use(rubber)
     for i in range(5):
-        p.box(SEAL, (1.119 - i * 0.026, 0.32, s), (0.014, 0.002, 1.25))
+        p.box(SEAL, (1.135 - i * 0.024, 0.321, s), (0.013, 0.0025, 1.25))
     for sign in (-1, 1):
-        p.use(rubber).box(SEAL, (1.229, 1.354, s + sign * 0.668), (0.098, 2.068, 0.017))
-        p.use(trim).box(0x888279, (1.182, 1.35, s + sign * 0.69), (0.103, 2.06, 0.04))
+        p.use(rubber).box(DARK, (1.236, 1.354, s + sign * 0.668), (0.088, 2.068, 0.017))
+        p.use(trim).box(0x525250, (1.182, 1.35, s + sign * 0.69), (0.103, 2.06, 0.04))
         p.use(metal).rod(IRON, (1.24, 0.317, s + sign * 0.63), (1.24, 0.34, s + sign * 0.63), 0.023)
         p.rod(IRON, (1.24, 2.34, s + sign * 0.63), (1.24, 2.398, s + sign * 0.63), 0.023)
         p.use(paint).pipe(
@@ -89,6 +91,8 @@ def leaf(parent, ctrl, front, sign, template):
         p.use(metal)
         p.box(IRON, (1.244, 0.348, s + sign * 0.316), (0.048, 0.019, 0.607))
         p.box(IRON, (1.244, 2.326, s + sign * 0.317), (0.05, 0.031, 0.607))
+        p.box(0x6D7072, (1.224, 0.402, s + sign * 0.316), (0.006, 0.045, 0.520))
+        p.use(rubber).box(DARK, (1.258, 1.347, s + sign * 0.0055), (0.016, 2.018, 0.003))
         p.use(paint).pipe(
             GOLD,
             [
@@ -192,11 +196,23 @@ def chair(parent, centre, where):
             u, v = (i - 1) * 0.112 + 0.018 * (row % 2), 0.128 + row * 0.108
             a = X * (x + u) + Y * (h + v) + Z * (z + 0.139 + (v - 0.332) * 0.094)
             p.quad(
-                0xB98442 if (row + i) % 3 else 0x7F9C98,
+                0xC78D44 if (row + i) % 3 else 0xE5D4B3,
                 a,
                 a + X * 0.028 + up * 0.012,
                 a + X * 0.028 + up * 0.022,
                 a + up * 0.01,
+            )
+    for row in range(2):
+        for i in range(3):
+            ux = (i - 1) * 0.115 + 0.02 * row
+            vz = z - 0.08 + row * 0.14
+            a = X * (x + ux) + Y * (h + 0.054) + Z * vz
+            p.quad(
+                0xC78D44 if (row + i) % 2 else 0xE5D4B3,
+                a,
+                a + X * 0.028 - Z * 0.012,
+                a + X * 0.028 - Z * 0.024,
+                a - Z * 0.012,
             )
     for j in range(3):
         q = X * (x - 0.06) + Y * (h + 0.469 - 0.047 * j) + Z * (z + 0.272 - 0.00445 * j)
@@ -264,10 +280,11 @@ def interior(front, rear, ctrl, where):
                     continue
                 x2 = x if parent is front else sign * 0.568
                 p.use(paint).pipe(GOLD, [(x2, 0.32, z), (x2, 2.24, z), (x, 2.34, z), (x, 2.812, z)], 0.017, 8)
-                for h in (0.344, 2.32):
-                    p.use(trim).rod(SEAL, (x2, h - 0.029, z), (x2, h + 0.029, z), 0.028, 7)
-                p.panel(0x332D2A, (x2, 1.458, z), 0.071, 0.116, 0.061, 0.018, steps=2)
-                p.use(lens).rod(RED, (x2, 1.46, z - 0.044), (x2, 1.46, z + 0.044), 0.026, 12)
+                p.use(trim).rod(SEAL, (x2, 0.320, z), (x2, 0.342, z), 0.038, 8, 0.026)
+                p.use(trim).rod(SEAL, (x, 2.308, z), (x, 2.368, z), 0.029, 8)
+                p.panel(0x282624, (x2, 1.458, z), 0.071, 0.116, 0.061, 0.018, steps=2)
+                p.use(paint).rod(GOLD, (x2, 1.46, z - 0.036), (x2, 1.46, z + 0.036), 0.032, 10)
+                p.use(lens).rod(RED, (x2, 1.46, z - 0.044), (x2, 1.46, z + 0.044), 0.025, 12)
             for z in (stations[1] + 0.31, stations[1] + 0.72, stations[1] + 1.13):
                 p.use(rubber).box(SEAL, (x, 2.245, z), (0.024, 0.19, 0.029))
                 p.use(trim).pipe(

@@ -27,7 +27,7 @@ def finish_material(name, rough, metal=0, opacity=1, glow=0, coat=0, grain=0):
     shader = m.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Coat Weight"].default_value = coat
     if coat:
-        shader.inputs["Coat Roughness"].default_value = 0.18
+        shader.inputs["Coat Roughness"].default_value = 0.11
     if glow:
         shader.inputs["Emission Strength"].default_value = glow
         color = m.node_tree.nodes.get("Color Attribute")
@@ -52,18 +52,18 @@ def finish_material(name, rough, metal=0, opacity=1, glow=0, coat=0, grain=0):
     return m
 
 
-paint = finish_material("317 | Cellulose enamel", 0.29, 0.16, coat=0.37)
-metal = finish_material("317 | Brushed alloy", 0.31, 0.75)
-rubber = finish_material("317 | EPDM", 0.67, grain=170)
-trim = finish_material("317 | Charcoal moulding", 0.42, 0.06, grain=300)
-seat = finish_material("317 | Moquette", 0.85, grain=420)
-pane = finish_material("317 | Petrol tint", 0.074, 0.82, 0.5)
-screen = finish_material("317 | Clear laminated glass", 0.067, 0.85, 0.206)
-silver = finish_material("317 | Mirror", 0.036, 1)
-light = finish_material("317 | Lamp", 0.22, 0.08, glow=3)
-led = finish_material("317 | LED", 0.28, glow=4)
-lens = finish_material("317 | Prismatic lens", 0.19, 0.22, glow=0.36, coat=0.5)
-cloth = finish_material("317 | Coated bellows", 0.53, 0.04, grain=95)
+paint = finish_material("317 | Cellulose enamel", 0.23, 0.12, coat=0.58)
+metal = finish_material("317 | Brushed alloy", 0.28, 0.78)
+rubber = finish_material("317 | EPDM", 0.68, grain=190)
+trim = finish_material("317 | Charcoal moulding", 0.44, 0.05, grain=320)
+seat = finish_material("317 | Moquette", 0.86, grain=440)
+pane = finish_material("317 | Petrol tint", 0.045, 0.38, 0.46, coat=0.85)
+screen = finish_material("317 | Clear laminated glass", 0.040, 0.48, 0.206, coat=0.72)
+silver = finish_material("317 | Mirror", 0.028, 1)
+light = finish_material("317 | Lamp", 0.20, 0.06, glow=3.2)
+led = finish_material("317 | LED", 0.26, glow=4.4)
+lens = finish_material("317 | Prismatic lens", 0.15, 0.18, glow=0.42, coat=0.65)
+cloth = finish_material("317 | Coated bellows", 0.58, 0.02, grain=120)
 
 
 def collection(name, parent=None):

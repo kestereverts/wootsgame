@@ -6,9 +6,11 @@ Select **Fleet 317** in the Outliner and expand **Object Properties → Custom P
 
 The origin is on the road below the hinge. Blender +Y is forward. Each axle carrier stays on its own frame. Lowering rotates the bodies about the left sill. Eight relative shape keys keep the bellows ends on their frames through combined yaw and kneeling. Matching seats, doors, roof pods and wheels share mesh data. Make a single-user copy before changing one instance.
 
+Inspect the [boarding side](../../../../docs/art-direction/317-model-boarding.webp), [rear](../../../../docs/art-direction/317-model-rear.webp), [driver's view](../../../../docs/art-direction/317-model-cab.webp) and [saloon](../../../../docs/art-direction/317-model-saloon.webp) against the [design studies](../../../../docs/BUS-DESIGN.md). The four renders use cameras 01–04 at frames 46, 1, 1 and 196 respectively, with Cycles at 1920 × 960 and 28 samples. The WebP copies use `cwebp -m 6 -q 94`.
+
 ## Reproduce and inspect
 
-Run from `game/`. Give the generator a new destination. It leaves the working scene alone. The verification command reads the saved model, samples the doors, suspension, steering, gangway and timeline, then exports the vehicle alone to a temporary GLB and applies the game's geometry and budget checks.
+Run from `game/`. Give the generator a new destination. It leaves the working scene alone. The verification command checks the glass wrap and clearance from the dashboard, displays and other fittings. It samples the doors, suspension, steering, gangway and timeline, then exports the vehicle alone to a temporary GLB and applies the game's geometry and budget checks.
 
 ```sh
 blender=/Applications/Blender.app/Contents/MacOS/Blender
