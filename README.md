@@ -43,6 +43,8 @@ Manuel, better known to us as **woot**, is a Luxembourger who lives in Thailand.
 
 He's never been a farmer. Naturally, that's what we call him. That's why he starts in a combine.
 
+The [woot reference book](docs/WOOT.md) collects stories and running jokes from the group, including why the bus should leave at five on a Saturday and what to do with all that flour.
+
 ## The first run through Luxembourg
 
 It's early morning. A truck is parked by a field gate, a big bakery in Luxembourg City is expecting a delivery, and the bakers on the night shift are nearly ready to clock out.
