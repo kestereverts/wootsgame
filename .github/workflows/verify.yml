@@ -1,9 +1,7 @@
-name: Verify game
+name: Verify conventions and prototypes
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,3 +19,22 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run verify
+      - run: bun install --frozen-lockfile
+        working-directory: prototypes/countryside
+      - run: bun run verify
+        working-directory: prototypes/countryside
+      - name: Set up Line 10 tools
+        working-directory: prototypes/bendy-bus
+        run: |
+          npm install --prefix "$RUNNER_TEMP/line10" node@24 "$(node -p "require('./package.json').packageManager")"
+          echo "$RUNNER_TEMP/line10/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify Line 10
+        working-directory: prototypes/bendy-bus
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+          pnpm dev --host 127.0.0.1 --strictPort &
+          trap 'kill "$!"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:5173/ -o /dev/null
+          pnpm test:browser

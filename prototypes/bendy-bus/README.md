@@ -34,10 +34,12 @@ Try entering the first right turn at **28–30 km/h**. Brake on the straight, re
 
 ## Handling
 
-The two sections have separate masses and yaw inertia, joined at a damped hinge. The simulation runs at 120 Hz and shares each axle's grip between braking and cornering. At parking speeds it blends into a simpler rolling model. Grip, weight transfer and body movement are tuned for this course. Personal bests for this version are tracked separately from the original unlimited-grip runs.
+The two sections have separate masses and yaw inertia, joined at a damped hinge. The simulation runs at 120 Hz and shares each axle's grip between braking and cornering. At parking speeds it blends into a simpler rolling model. Grip, weight transfer and body movement are tuned for this course. Rules version 3 measures the race and one-second boarding period in whole ticks. A stop takes exactly 120 eligible ticks. Earlier records remain stored separately because the old timer needed one extra tick.
 
 ## Development
 
 The prototype uses PlayCanvas, TypeScript and Vite. The route is flat, with visual suspension movement and synthesised sound. Traffic, individual passenger animations and the transitions between vehicles are still open questions.
 
 Run the following checks from `prototypes/bendy-bus/`. Use `pnpm test` for the handling tests and `pnpm build` for the type check and production build. With the dev server running on port 5173 and Chrome installed, `pnpm test:browser` drives the complete route using Playwright. Set `GAME_URL` to test a different local address.
+
+The browser test repeats the same course at one, two and four ticks per update. It checks input equivalence, saved records, pauses, restarts and teardown. Include the failing tick and command trace when [reporting a bug](../../docs/CONVENTIONS.md#reproducible-bugs).

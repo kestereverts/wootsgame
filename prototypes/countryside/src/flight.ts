@@ -216,6 +216,8 @@ export function flight(camera: Entity, canvas: HTMLCanvasElement) {
     update,
     destroy() {
       signal.abort()
+      free.onclick = play.onclick = el('hide').onclick = el('stats').onclick = null
+      seek.oninput = null
       fly.destroy()
     },
   }

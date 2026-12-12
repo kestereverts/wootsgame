@@ -1,21 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, motion, tyre } from '../src/physics.ts'
-import { angle, atStop, start, step, stops } from '../src/drive.ts'
+import { angle, atStop, offset, start, step, stops, tick, ticksPerSecond } from '../src/drive.ts'
 
 function drive(state, input, seconds) {
-  for (let i = 0; i < Math.round(seconds * 120); i++) {
-    step(state, { gas: false, reverse: false, brake: false, turn: 0, ...input }, 1 / 120)
+  for (let i = 0; i < Math.round(seconds * ticksPerSecond); i++) {
+    step(state, { gas: false, reverse: false, brake: false, turn: 0, ...input })
   }
 }
 
 test('timer starts with motion, and turning pulls the rear section along', () => {
   const b = start()
   drive(b, {}, 1)
-  assert.equal(b.elapsed, 0)
+  assert.equal(b.elapsedTicks, 0)
   drive(b, { gas: true, turn: -1 }, 1.6)
   assert.ok(b.h < b.tail && b.h < 0)
-  assert.ok(Math.abs(b.elapsed - 1.6) < 1e-6)
+  assert.equal(b.elapsedTicks, 192)
   drive(b, { brake: true }, 1.25)
   assert.equal(b.speed, 0)
 })
@@ -42,7 +42,7 @@ test('a short steering tap sets a new heading that holds as the rear straightens
 test('a folded rear reacts through the joint without overriding the steering input', () => {
   for (const speed of [8, -3]) {
     const straight = { ...start(), x: 0, speed }
-    const bent = { ...straight, tail: 0.3 }
+    const bent = { ...structuredClone(straight), tail: 0.3 }
     for (const b of [straight, bent]) {
       drive(b, { turn: 1 }, 0.15)
       drive(b, {}, 0.5)
@@ -74,10 +74,10 @@ test('a folded bus cannot register a stop, moving interrupts boarding', () => {
   drive(b, {}, 0.7)
   assert.equal(b.stop, 0)
   drive(b, { gas: true }, 0.1)
-  assert.equal(b.dwell, 0)
+  assert.equal(b.dwellTicks, 0)
   drive(b, { brake: true }, 1.2)
   assert.equal(b.stop, 1)
-  assert.equal(b.dwell, 0)
+  assert.equal(b.dwellTicks, 0)
 })
 
 test('heading wrap and end of run freeze', () => {
@@ -85,7 +85,7 @@ test('heading wrap and end of run freeze', () => {
   const b = { ...start(), ...stops[2], stop: 2, tail: -Math.PI, running: true }
   drive(b, {}, 1.1)
   assert.equal(b.stop, 3)
-  const final = { ...b }
+  const final = structuredClone(b)
   drive(b, { gas: true }, 2)
   assert.deepEqual(b, final)
 })
@@ -114,7 +114,7 @@ test('full throttle and lock run wide with finite grip, even away from the kerbs
 
 test('the first corner is possible at 30 km/h but the same line at 58 hits the outer kerb', () => {
   const slow = { ...start(), speed: 30 / 3.6, y: 108.91, stop: 1 }
-  const fast = { ...slow, speed: 16 }
+  const fast = { ...structuredClone(slow), speed: 16 }
   drive(fast, { turn: 1 }, 1.5)
   assert.ok(fast.hit > 0 && fast.y > 125 && fast.h < 0.4)
   assert.equal(fast.speed, 0)
@@ -141,4 +141,56 @@ test('reverse jackknife stops at the hinge limit and pulling forward unfolds the
   assert.ok(b.hit > 0 && Math.abs(angle(b.tail - b.h)) > 0.95)
   drive(b, { gas: true }, 2)
   assert.ok(b.speed > 0 && Math.abs(angle(b.tail - b.h)) < 0.7)
+})
+
+test('heading is clockwise in radians and travel is metres per second times seconds', () => {
+  assert.equal(tick, 1 / 120)
+  const east = offset({ x: 0, y: 0, h: Math.PI / 2 }, 0, 5)
+  assert.equal(east.x, 5)
+  assert.ok(Math.abs(east.y) < 1e-12)
+  const b = start()
+  step(b, { gas: true, reverse: false, turn: 0, brake: false })
+  assert.ok(b.speed > 0)
+  assert.equal(b.travel, b.speed * tick)
+  assert.equal(b.y, 27 + b.travel)
+})
+
+test('every boarding state advances once after 120 consecutive eligible ticks or resets', () => {
+  for (const [stop, target] of stops.entries()) {
+    for (let dwellTicks = 0; dwellTicks < 120; dwellTicks++) {
+      for (const eligible of [true, false]) {
+        const b = { ...start(), ...target, tail: target.h, stop, dwellTicks, running: true }
+        if (!eligible) b.x += 8
+        step(b, { gas: false, reverse: false, turn: 0, brake: false })
+        const boarded = eligible && dwellTicks === 119
+        assert.equal(b.stop, stop + Number(boarded))
+        assert.equal(b.dwellTicks, eligible && !boarded ? dwellTicks + 1 : 0)
+      }
+    }
+  }
+})
+
+test('finish is terminal under all digital driving commands', () => {
+  const b = { ...start(), stop: stops.length, running: true, elapsedTicks: 5000 }
+  const final = structuredClone(b)
+  for (let buttons = 0; buttons < 8; buttons++) {
+    for (const turn of [-1, 0, 1]) {
+      step(b, { gas: !!(buttons & 1), reverse: !!(buttons & 2), brake: !!(buttons & 4), turn })
+      assert.deepEqual(b, final)
+    }
+  }
+})
+
+test('each run reuses its own pose and tyre buffers', () => {
+  const b = start()
+  const other = start()
+  const initial = structuredClone(other)
+  const { front, middle, rear, pose } = b.scratch
+  drive(b, { gas: true, turn: 1 }, 0.5)
+  assert.equal(b.scratch.front, front)
+  assert.equal(b.scratch.middle, middle)
+  assert.equal(b.scratch.rear, rear)
+  assert.equal(b.scratch.pose, pose)
+  assert.ok(pose.forward > 0)
+  assert.deepEqual(other, initial)
 })

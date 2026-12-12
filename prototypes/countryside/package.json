@@ -9,7 +9,7 @@
     "lint": "bun run --bun biome check --error-on-warnings",
     "format": "bun run --bun biome check --write",
     "typecheck": "bun run --bun tsc -p tsconfig.json && bun run --bun tsc -p tsconfig.tools.json",
-    "build": "bun run --bun vite build",
+    "build": "bun run --bun vite build && bun ../../tests/budget.ts",
     "test:browser": "bun run tests/browser.ts",
     "benchmark": "bun run tests/benchmark.ts",
     "verify": "bun run lint && bun run typecheck && bun test && bun run build && bun run test:browser"

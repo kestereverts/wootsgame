@@ -1,6 +1,7 @@
 import { chromium, expect } from '@playwright/test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { rulesVersion, ticksPerSecond } from '../src/drive.ts'
 
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
@@ -21,6 +22,7 @@ try {
   })
   await page.goto(process.env.GAME_URL || 'http://127.0.0.1:5173/')
   await page.waitForFunction(() => globalThis.__playcanvasApps?.size > 0)
+  await page.evaluate(() => localStorage.setItem('woot.line10.v2', '1'))
   const frame = () =>
     page.evaluate(
       () => new Promise((resolve) => [...__playcanvasApps.keys()][0].once('frameend', () => resolve(true))),
@@ -48,18 +50,39 @@ try {
     return app.root.findByName('Wheel 0 1').render.meshInstances[0].aabb.getMin().y
   })
   expect(tyre).toBeCloseTo(0, 4)
-  // Use real key events, advancing the engine by reproducible 120 Hz steps
-  // between them, independent of GPU load or screenshot timing.
-  async function drive(t, ...keys) {
+  async function applyInput(ticks, keys, ticksPerUpdate) {
     for (const key of keys) await page.keyboard.down(key)
-    await page.evaluate(
-      (ticks) => {
+    const checkpoint = await page.evaluate(
+      ({ ticks, ticksPerUpdate }) => {
         const app = [...__playcanvasApps.keys()][0]
-        for (let i = 0; i < ticks; i++) app.update(1 / 120)
+        for (let i = 0; i < ticks; i += ticksPerUpdate) {
+          app.update(Math.min(ticksPerUpdate, ticks - i) / 120)
+        }
+        const front = app.root.findByName('Bus front')
+        const rear = app.root.findByName('Bus rear')
+        const { x, z } = front.getPosition()
+        return {
+          x,
+          z,
+          front: [front.forward.x, front.forward.z],
+          rear: [rear.forward.x, rear.forward.z],
+          speed: document.querySelector('#speed').textContent,
+          stop: document.querySelector('#name').textContent,
+          time: document.querySelector('#time').textContent,
+        }
       },
-      Math.round(t * 120),
+      { ticks, ticksPerUpdate },
     )
     for (const key of keys) await page.keyboard.up(key)
+    return checkpoint
+  }
+  const route = []
+  const actions = { w: 'gas', ArrowUp: 'gas', d: 'right', ArrowRight: 'right', a: 'left', s: 'reverse', Space: 'brake' }
+  const bindings = { gas: 'ArrowUp', right: 'ArrowRight', left: 'ArrowLeft', reverse: 'ArrowDown', brake: 'Space' }
+  async function drive(t, ...keys) {
+    const ticks = Math.round(t * ticksPerSecond)
+    const checkpoint = await applyInput(ticks, keys, 1)
+    route.push({ ticks, commands: keys.map((key) => actions[key]), checkpoint })
   }
   async function headings() {
     await frame()
@@ -93,10 +116,13 @@ try {
   await expect(page.locator('#gear')).toHaveText('R')
   await page.keyboard.press('Escape')
   await expect(page.locator('dialog')).toBeVisible()
+  const paused = await applyInput(0, [], 1)
+  expect(await applyInput(120, ['w'], 4)).toEqual(paused)
   await page.getByText('Resume', { exact: true }).click()
   await page.keyboard.press('r')
   await frame()
   await expect(page.locator('#time')).toHaveText('00:00.00')
+  route.length = 0
   await drive(4.24, 'w')
   await drive(4.1, 'Space')
   await expect(page.locator('#name')).toHaveText('Place Guillaume')
@@ -140,17 +166,52 @@ try {
   await expect(page.locator('dialog')).toContainText('Cheers, farmer!')
   await shot('finish')
   console.log(await page.locator('dialog').innerText())
+  const bestKey = `woot.line10.v${rulesVersion}`
+  const saved = await page.evaluate((key) => localStorage.getItem(key), bestKey)
+  expect(await page.evaluate(() => localStorage.getItem('woot.line10.v2'))).toBe('1')
+  expect(Number(saved)).toBe(5087)
+  const trace = route.map(({ ticks, commands }) => [ticks, commands])
+  for (const batch of [2, 4]) {
+    await page.locator('#resume').click()
+    let tick = 0
+    for (const { ticks, commands, checkpoint } of route) {
+      tick += ticks
+      const keys = commands.map((action) => bindings[action])
+      const context = `Line 10 v${rulesVersion}, fixed course, tick ${tick}, batch ${batch}: ${JSON.stringify(trace)}`
+      expect(await applyInput(ticks, keys, batch), context).toEqual(checkpoint)
+    }
+    await expect(page.locator('dialog')).toContainText('Cheers, farmer!')
+    expect(await page.evaluate((key) => localStorage.getItem(key), bestKey)).toBe(saved)
+    console.log(`Matched all ${route.length} replay checkpoints at ${batch} ticks per update.`)
+  }
   await page.locator('#resume').click()
+  await frame()
+  const resources = () => page.evaluate(() => {
+    const app = [...__playcanvasApps.keys()][0]
+    return { apps: __playcanvasApps.size, children: app.root.children.length, bytes: app.stats.vramTotalBytes }
+  })
+  const baseline = await resources()
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('r')
+    await frame()
+    expect(await resources()).toEqual(baseline)
+  }
+  const keyboard = await applyInput(60, ['w'], 1)
+  await page.keyboard.press('r')
   await page.setViewportSize({ width: 390, height: 844 })
   await shot('mobile')
   await expect(page.locator('#game')).toHaveCSS('height', '844px')
   const go = page.locator('[data-key="ArrowUp"]')
   await go.hover()
   await page.mouse.down()
-  await drive(0.5)
+  expect(await applyInput(60, [], 4)).toEqual(keyboard)
   await page.mouse.up()
   await expect(page.locator('#gear')).toHaveText('D')
   await expect(page.locator('#name')).toHaveText('Parc Municipal')
+  await page.evaluate(() => [...__playcanvasApps.keys()][0].destroy())
+  await page.keyboard.press('m')
+  await expect(page.locator('#audio')).toHaveAccessibleName('Mute sound')
+  expect(await page.evaluate(() => __playcanvasApps.size)).toBe(0)
   expect(errors).toEqual([])
 } finally {
   await browser.close()

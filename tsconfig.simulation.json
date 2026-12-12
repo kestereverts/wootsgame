@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": [] },
+  "include": [
+    "prototypes/bendy-bus/src/drive.ts",
+    "prototypes/bendy-bus/src/physics.ts",
+    "prototypes/countryside/src/land.ts",
+    "prototypes/*/src/simulation/**/*.ts"
+  ]
+}

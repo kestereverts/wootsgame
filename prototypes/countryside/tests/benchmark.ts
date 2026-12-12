@@ -46,7 +46,8 @@ await inspect(async (page) => {
     const frames: number[] = [],
       draws: number[] = []
     const triangles: number[] = []
-    let memory = 0
+    let memory = 0,
+      textures = 0
     const metrics = (v: number[]) => {
       v.sort((a, b) => a - b)
       return [0.5, 0.95, 0.99, 1].map((q) => Number(v[Math.ceil(v.length * q) - 1]?.toFixed(2)))
@@ -54,7 +55,18 @@ await inspect(async (page) => {
     const seek = document.querySelector('input') as HTMLInputElement
     let previous = 0
     window.submitted = 0
-    return new Promise((resolve, reject) => {
+    return new Promise<{
+      width: number
+      height: number
+      frames: number
+      fps: number
+      frameMs: number[]
+      draws: number[]
+      triangles: number[]
+      over50ms: number
+      engineMiB: number
+      textureMiB: number
+    }>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Tour did not loop')), seconds * 2000)
       const sample = () => {
         const t = Number(seek.value)
@@ -63,6 +75,7 @@ await inspect(async (page) => {
         frames.push(app.stats.frameTime)
         draws.push(app.stats.drawCallCount)
         memory = Math.max(memory, app.stats.vramTotalBytes)
+        textures = Math.max(textures, app.stats.vramTextureBytes)
         if (previous > seconds - 1 && t < 1) {
           clearTimeout(timeout)
           app.off('frameend', sample)
@@ -77,6 +90,7 @@ await inspect(async (page) => {
             triangles: metrics(triangles),
             over50ms: frames.filter((t) => t > 50).length,
             engineMiB: memory / 1048576,
+            textureMiB: textures / 1048576,
           })
         }
         previous = t
@@ -87,4 +101,16 @@ await inspect(async (page) => {
   }, duration)
   console.log('Chrome ·', preset, '· median / p95 / p99 / max')
   console.log(result)
+  if ((result.frameMs[1] ?? Infinity) > 16.7 || result.over50ms) {
+    console.warn('Check p95 and hitches against a run on the same hardware.')
+  }
+  if (
+    (result.draws[0] ?? Infinity) > 200 ||
+    (result.draws[3] ?? Infinity) > 300 ||
+    (result.triangles[3] ?? Infinity) > 1_500_000 ||
+    result.engineMiB > 512 ||
+    result.textureMiB > 256
+  ) {
+    throw new Error('Tour exceeds the resource budgets in docs/PERFORMANCE.md')
+  }
 })

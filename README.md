@@ -2,40 +2,42 @@
 
 *Harvest a field. Get the grain to Luxembourg City. Get the night shift home.*
 
-A 3D driving game for the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? One continuous trip, three vehicles, one stopwatch.
+A concept for a 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? One continuous trip, three vehicles, one stopwatch.
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — The main game is in development. Its entry point currently renders a straw bale to check that PlayCanvas starts correctly. Two standalone prototypes explore different parts of the game.
+**Project status** — We’re preparing for the main game by testing ideas in two standalone prototypes and documenting the conventions we’ll use. The connected run described below is a design proposal.
 
 - [Gutland countryside](prototypes/countryside/) — Fly over the wheat field and village, change graphics settings and measure frame times.
 - [Line 10 bendy bus](prototypes/bendy-bus/) — Test articulated steering, braking and parking on a timed route.
 
 **Dreamlike realism** is the game's [art direction](ART-DIRECTION.md). Both prototypes open in this style. Press **V** to compare the original lighting and scenery from the same viewpoint.
 
-See [Project decisions](docs/DECISIONS.md) for the agreed game design, handling and technical choices, and [Performance targets](docs/PERFORMANCE.md) for budgets, measurements and benchmark instructions.
+Read the [development conventions](docs/CONVENTIONS.md), [project decisions](docs/DECISIONS.md) and [performance targets](docs/PERFORMANCE.md).
 
-## Run the main project
+## Run a prototype
 
-Use Bun 1.4.5 from the repository root. The main project runs without a separate Node.js installation. The browser check uses an installed copy of Google Chrome.
+Each prototype has its own dependencies, server and checks. Follow the [Line 10 instructions](prototypes/bendy-bus/README.md#run-locally) for Node.js and pnpm on port 5173 or the [Gutland instructions](prototypes/countryside/README.md#run-locally) for Bun on port 5175. Both use Chrome for their browser tests.
+
+## Repository checks
+
+Run the shared checks from the repository root with Bun 1.4.5.
 
 ```sh
 bun install --frozen-lockfile
-bun run dev
+bun run verify
 ```
-
-Open [localhost:5174](http://localhost:5174/). The prototypes have their own dependencies and setup instructions. Line 10 uses port 5173 and Gutland uses port 5175.
 
 | Command | Purpose |
 | --- | --- |
-| `bun run verify` | Run the same checks as CI, including the production build and Chrome smoke test |
-| `bun run lint` | Check formatting, lint rules and import order with Biome |
-| `bun run format` | Apply Biome formatting and safe fixes |
-| `bun run typecheck` | Check browser code and Bun tooling separately with TypeScript 7 |
-| `bun test` | Run the main project's unit tests |
-| `bun run build` | Build the static site into `dist/` with Vite |
-| `bun run preview` | Serve the built site locally |
-| `bun run test:browser` | Start a temporary preview of the last build and check rendering at desktop and mobile sizes |
+| `bun run verify` | Run root lint, type checks and tests |
+| `bun run lint` | Run shared conventions and Biome on the tooling |
+| `bun run lint:conventions` | Check project boundaries, source and package rules |
+| `bun run format` | Apply Biome formatting and safe fixes to the tooling |
+| `bun run typecheck` | Check the tooling and compile simulation code without browser or runtime globals |
+| `bun test` | Exercise the convention checks |
+
+Run the [prototype checks](docs/DECISIONS.md#project-structure-and-tooling) separately for each affected prototype.
 
 ## Why a farmer?
 

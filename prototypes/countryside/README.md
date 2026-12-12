@@ -43,11 +43,11 @@ The distances are measured to patch centres. The display scale also limits the r
 
 ## Verify and benchmark
 
-Compare runs against the [full game's performance targets](../../docs/PERFORMANCE.md). The tour measures scenery in isolation, before adding the combine and harvesting effects.
+Compare runs against the [performance targets](../../docs/PERFORMANCE.md). The tour measures scenery in isolation, before adding the combine and harvesting effects.
 
 From this directory, run `bun run verify` for Biome, TypeScript, unit tests, the production build and a headless Chrome check. Chrome must be installed locally.
 
-After building, run `bun run benchmark high` (or `medium` or `low`). It opens a temporary production preview, warms up for one second and records a full loop at a 1920 × 1080 viewport. Run one preset at a time without other GPU-heavy work.
+After building, run `bun run benchmark high` (or `medium` or `low`). It opens a temporary production preview, warms up for one second and records a full loop at a 1920 × 1080 viewport. Run one preset at a time without other GPU-heavy work. Exceeding the documented draw, triangle or tracked memory limits fails the benchmark. Frame-time warnings need a comparison on the same hardware.
 
 Frame intervals include display pacing. They aren't isolated GPU timings. Memory figures cover PlayCanvas-tracked textures and buffers, excluding other browser and driver allocations. The on-screen display uses a short rolling sample. Use the full tour results for comparisons.
 

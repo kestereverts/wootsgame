@@ -2,6 +2,9 @@ import { advance, angle, halt, motion, type Controls } from './physics.ts'
 export { angle, driveAxle, rearAxle, wheelbase } from './physics.ts'
 // Metres east and north. Clockwise headings in radians. The origin of each
 // body is its end of the shared articulation, not the centre of its mesh.
+export const ticksPerSecond = 120
+export const tick = 1 / ticksPerSecond
+export const rulesVersion = 3
 export const halfPi = Math.PI / 2
 export const width = 112,
   length = 128,
@@ -10,7 +13,7 @@ export const stops = [
   { x: 6.1, y: 70, h: 0, name: 'Parc Municipal' },
   { x: 56, y: length - 6.1, h: halfPi, name: 'Place Guillaume' },
   { x: width - 6.1, y: 54, h: Math.PI, name: 'Gare Centrale' },
-]
+] as const
 export type Pose = { x: number; y: number; h: number }
 export function offset(p: Pose, side: number, forward: number) {
   return {
@@ -26,20 +29,25 @@ export function start() {
     y: 27,
     ...motion(),
     stop: 0,
-    dwell: 0,
-    elapsed: 0,
+    dwellTicks: 0,
+    elapsedTicks: 0,
     running: false,
     hit: 0,
     travel: 0,
   }
 }
-export type Run = ReturnType<typeof start>
+type State = ReturnType<typeof start>
+export type Run = Readonly<Omit<State, 'scratch'>>
 
 // Check the full swept sides at short intervals, including both overhangs.
-function onRoad(p: Pose, extent: number) {
-  for (const side of [-1.28, 1.28]) {
+function onRoad(originX: number, originY: number, heading: number, extent: number) {
+  const c = Math.cos(heading), s = Math.sin(heading)
+  for (let sign = -1; sign <= 1; sign += 2) {
+    const side = sign * 1.28
     for (let i = 0; i <= 20; i++) {
-      const { x, y } = offset(p, side, (extent * i) / 20)
+      const forward = (extent * i) / 20
+      const x = originX + side * c + forward * s
+      const y = originY - side * s + forward * c
       if (
         x < -road ||
         x > width + road ||
@@ -53,49 +61,50 @@ function onRoad(p: Pose, extent: number) {
   return true
 }
 
-export function atStop(b: Run) {
-  const target = stops[b.stop]
-  if (!target) return false
-  // Check both door positions and the direction, so a sideways bus cannot score.
-  return [
-    [b.h, 9],
-    [b.tail, -3],
-  ].every(([h, z]) => {
-    const door = offset({ ...b, h }, 0, z)
-    const goal = offset(target, 0, z)
-    const dx = door.x - goal.x,
-      dy = door.y - goal.y
-    return (
-      Math.abs(angle(h - target.h)) < 0.24 &&
-      Math.abs(dx * Math.cos(target.h) - dy * Math.sin(target.h)) <= 1.65 &&
-      Math.abs(dx * Math.sin(target.h) + dy * Math.cos(target.h)) <= 3.2
-    )
-  })
+function doorAligned(b: Run, target: Pose, h: number, z: number) {
+  const c = Math.cos(target.h), s = Math.sin(target.h)
+  const dx = b.x + z * Math.sin(h) - (target.x + z * s)
+  const dy = b.y + z * Math.cos(h) - (target.y + z * c)
+  return (
+    Math.abs(angle(h - target.h)) < 0.24 &&
+    Math.abs(dx * c - dy * s) <= 1.65 &&
+    Math.abs(dx * s + dy * c) <= 3.2
+  )
 }
 
-export function step(b: Run, input: Controls, dt: number) {
+export function atStop(b: Run) {
+  const target = stops[b.stop]
+  return !!target && doorAligned(b, target, b.h, 9) && doorAligned(b, target, b.tail, -3)
+}
+
+export function step(b: State, input: Controls) {
   if (b.stop === stops.length) return
   if (input.gas || input.reverse) b.running = true
-  if (b.running) b.elapsed += dt
-  b.hit = Math.max(0, b.hit - dt)
-  const { forward, right, h, tail } = advance(b, input, dt)
+  if (b.running) b.elapsedTicks++
+  b.hit = Math.max(0, b.hit - tick)
+  const { forward, right, h, tail } = advance(b, input, tick)
   if (forward || right) {
-    const next = { ...offset(b, right, forward), h }
+    const c = Math.cos(b.h), s = Math.sin(b.h)
+    const x = b.x + right * c + forward * s
+    const y = b.y - right * s + forward * c
     if (
-      Math.abs(angle(tail - next.h)) > 1.01 ||
-      !onRoad(next, 10.45) ||
-      !onRoad({ ...next, h: tail }, -7.55)
+      Math.abs(angle(tail - h)) > 1.01 ||
+      !onRoad(x, y, h, 10.45) ||
+      !onRoad(x, y, tail, -7.55)
     ) {
       halt(b)
       b.hit = 1.1
     } else {
-      Object.assign(b, next, { tail })
-      b.travel += b.speed * dt
+      b.x = x
+      b.y = y
+      b.h = h
+      b.tail = tail
+      b.travel += b.speed * tick
     }
   }
-  b.dwell = b.speed === 0 && atStop(b) ? b.dwell + dt : 0
-  if (b.dwell >= 1) {
-    b.dwell = 0
+  b.dwellTicks = b.speed === 0 && atStop(b) ? b.dwellTicks + 1 : 0
+  if (b.dwellTicks === ticksPerSecond) {
+    b.dwellTicks = 0
     b.stop++
   }
 }

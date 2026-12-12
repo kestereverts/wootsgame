@@ -74,6 +74,7 @@ app.on('frameend', () => {
 })
 app.on('destroy', () => {
   window.removeEventListener('resize', resize)
+  qualitySelect.onchange = null
   tour.destroy()
 })
 import.meta.hot?.dispose(() => app.destroy())

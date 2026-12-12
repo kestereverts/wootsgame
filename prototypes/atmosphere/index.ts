@@ -133,7 +133,10 @@ export async function atmosphere(
       select(!enabled)
   }
   window.addEventListener('keydown', onKey)
-  app.on('destroy', () => window.removeEventListener('keydown', onKey))
+  app.on('destroy', () => {
+    window.removeEventListener('keydown', onKey)
+    button.onclick = null
+  })
   let seconds = 0
   return (dt: number) => {
     seconds += dt

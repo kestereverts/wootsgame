@@ -8,7 +8,9 @@ const frontAxle = driveAxle + wheelbase
 const gravity = 9.81
 export const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (x: number, limit: number) => Math.min(limit, Math.max(-limit, x))
-export type Controls = { gas: boolean; reverse: boolean; brake: boolean; turn: number }
+export type Controls = Readonly<{ gas: boolean; reverse: boolean; brake: boolean; turn: number }>
+const blend = (rolling: number, free: number, dynamic: number) => rolling + (free - rolling) * dynamic
+const force = () => ({ x: 0, y: 0, slip: 0 })
 
 // Prototype tuning, not measured bus specifications. Inertia is about the
 // centre of mass, converted here to inertia about the hinge.
@@ -43,6 +45,12 @@ export function motion() {
     pitchRate: 0,
     braking: false,
     throttle: false,
+    scratch: {
+      front: force(),
+      middle: force(),
+      rear: force(),
+      pose: { forward: 0, right: 0, h: 0, tail: 0 },
+    },
   }
 }
 type Motion = ReturnType<typeof motion>
@@ -56,13 +64,17 @@ export function tyre(
   longitudinal: number,
   grip: number,
   stiffness: number,
+  out = force(),
 ) {
   const slip = Math.atan2(-side, Math.max(2, Math.abs(forward)))
   const limit = grip * load
   const x = clamp(longitudinal, limit)
   const available = Math.sqrt(Math.max(0, limit * limit - x * x))
   const y = available > 0 ? available * Math.tanh((stiffness * load * slip) / available) : 0
-  return { x, y, slip }
+  out.x = x
+  out.y = y
+  out.slip = slip
+  return out
 }
 
 export function halt(b: Motion) {
@@ -80,9 +92,10 @@ function suspension(b: Motion, dt: number) {
   b.pitch += b.pitchRate * dt
 }
 
-// Returns displacement in the current front frame and the two new headings.
+// The proposed pose is reused on the next tick. Consume it before advancing again.
 // The course owns collision detection and commits the pose only if clear.
 export function advance(b: Motion, input: Controls, dt: number) {
+  const { pose } = b.scratch
   const u = b.speed,
     v = b.lateral,
     speed = Math.abs(u)
@@ -99,7 +112,10 @@ export function advance(b: Motion, input: Controls, dt: number) {
   if (!u && !b.throttle) {
     halt(b)
     suspension(b, dt)
-    return { forward: 0, right: 0, h: b.h, tail: b.tail }
+    pose.forward = pose.right = 0
+    pose.h = b.h
+    pose.tail = b.tail
+    return pose
   }
 
   const bend = angle(b.tail - b.h),
@@ -123,9 +139,10 @@ export function advance(b: Motion, input: Controls, dt: number) {
     thrust * foreShare,
     0.5,
     6.8,
+    b.scratch.front,
   )
-  const middle = tyre(u, v + driveAxle * b.yaw, driveLoad, thrust * (1 - foreShare) - rearThrust, 0.62, 10)
-  const rear = tyre(c * u + s * v, c * v - s * u - rearAxle * b.rearYaw, rearLoad, rearThrust, 0.57, 9)
+  const middle = tyre(u, v + driveAxle * b.yaw, driveLoad, thrust * (1 - foreShare) - rearThrust, 0.62, 10, b.scratch.middle)
+  const rear = tyre(c * u + s * v, c * v - s * u - rearAxle * b.rearYaw, rearLoad, rearThrust, 0.57, 9, b.scratch.rear)
   b.frontSlip = front.slip
   b.scrub =
     Math.min(
@@ -161,27 +178,25 @@ export function advance(b: Motion, input: Controls, dt: number) {
   // zero speed. Blend smoothly into free tyre dynamics over 1.5–3.5 m/s.
   const t = Math.max(0, Math.min(1, (speed - 1.5) / 2))
   const dynamic = t * t * (3 - 2 * t)
-  const blend = (rolling: number, free: number) => rolling + (free - rolling) * dynamic
   const freeYaw = b.yaw + yawAccel * dt
   const turn = freeYaw * dt
   const freeU = (u + ax * dt) * Math.cos(turn) + (v + ay * dt) * Math.sin(turn)
   const freeV = (v + ay * dt) * Math.cos(turn) - (u + ax * dt) * Math.sin(turn)
-  b.speed = Math.max(-5, Math.min(16, blend(u + demand * dt, freeU)))
+  b.speed = Math.max(-5, Math.min(16, blend(u + demand * dt, freeU, dynamic)))
   if (!b.throttle && b.speed * u <= 0) b.speed = 0
   const rollingYaw = (b.speed * Math.tan(b.steer)) / wheelbase
-  b.yaw = blend(rollingYaw, freeYaw)
-  b.lateral = blend(-driveAxle * rollingYaw, freeV)
-  b.rearYaw = blend((c * b.lateral - s * b.speed) / rearAxle, b.rearYaw + rearAccel * dt)
+  b.yaw = blend(rollingYaw, freeYaw, dynamic)
+  b.lateral = blend(-driveAxle * rollingYaw, freeV, dynamic)
+  b.rearYaw = blend((c * b.lateral - s * b.speed) / rearAxle, b.rearYaw + rearAccel * dt, dynamic)
   b.acceleration += Math.min(1, dt * 10) * (clamp((b.speed - u) / dt, 6) - b.acceleration)
-  b.sideG = blend(b.speed * b.yaw, ay + cab.centre * yawAccel) / gravity
-  b.rearG = blend(b.speed * b.rearYaw, c * ay - s * ax + trailer.centre * rearAccel) / gravity
+  b.sideG = blend(b.speed * b.yaw, ay + cab.centre * yawAccel, dynamic) / gravity
+  b.rearG = blend(b.speed * b.rearYaw, c * ay - s * ax + trailer.centre * rearAccel, dynamic) / gravity
   suspension(b, dt)
 
   const dh = b.yaw * dt
-  return {
-    forward: dt * (b.speed * Math.cos(dh) - b.lateral * Math.sin(dh)),
-    right: dt * (b.lateral * Math.cos(dh) + b.speed * Math.sin(dh)),
-    h: angle(b.h + dh),
-    tail: angle(b.tail + b.rearYaw * dt),
-  }
+  pose.forward = dt * (b.speed * Math.cos(dh) - b.lateral * Math.sin(dh))
+  pose.right = dt * (b.lateral * Math.cos(dh) + b.speed * Math.sin(dh))
+  pose.h = angle(b.h + dh)
+  pose.tail = angle(b.tail + b.rearYaw * dt)
+  return pose
 }

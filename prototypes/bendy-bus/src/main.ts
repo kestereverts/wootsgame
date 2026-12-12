@@ -13,7 +13,7 @@ import { buildBus } from './bus.ts'
 import { busAudio } from './audio.ts'
 import { brakeRate } from './physics.ts'
 import { city } from './city.ts'
-import { angle, atStop, length, width, offset, start, step, stops } from './drive.ts'
+import { angle, atStop, length, width, offset, rulesVersion, start, step, stops, tick, ticksPerSecond } from './drive.ts'
 
 const el = (id: string) => document.getElementById(id)!
 const canvas = el('game') as HTMLCanvasElement
@@ -22,7 +22,11 @@ app.graphicsDevice.maxPixelRatio = Math.min(devicePixelRatio, 1.75)
 app.setCanvasFillMode(FILLMODE_FILL_WINDOW)
 app.setCanvasResolution(RESOLUTION_AUTO)
 const resize = () => app.resizeCanvas()
-window.addEventListener('resize', resize)
+const lifetime = new AbortController()
+const options = { signal: lifetime.signal }
+app.on('destroy', () => lifetime.abort())
+import.meta.hot?.dispose(() => app.destroy())
+window.addEventListener('resize', resize, options)
 resize()
 const sky = new Color(0.58, 0.82, 0.97)
 app.scene.ambientLight = new Color(0.68, 0.75, 0.86)
@@ -58,10 +62,16 @@ let bus = start(),
   view = 0,
   accumulator = 0
 const pressed = new Set<string>()
+const touch = new Set<string>()
+const held = (code: string) => pressed.has(code) || touch.has(code)
+const input = { gas: false, reverse: false, brake: false, turn: 0 }
+function clearInput() {
+  pressed.clear()
+  touch.clear()
+}
 const dialog = document.querySelector('dialog')!
 const done = () => bus.stop === stops.length
-// Keep times from the previous unlimited-grip version separate.
-const bestKey = 'woot.line10.v2'
+const bestKey = `woot.line10.v${rulesVersion}`
 const audio = busAudio()
 app.on('destroy', audio.destroy)
 let muted = false
@@ -73,14 +83,14 @@ function toggleSound() {
     .querySelector('use')!
     .setAttribute('href', muted ? '#muted' : '#speaker')
 }
-el('audio').onclick = toggleSound
-function clock(t: number) {
-  const ticks = Math.round(t * 100)
+el('audio').addEventListener('click', toggleSound, options)
+function clock(elapsedTicks: number) {
+  const ticks = Math.round((elapsedTicks * 100) / ticksPerSecond)
   const pad = (n: number) => String(n).padStart(2, '0')
   return pad(Math.floor(ticks / 6000)) + ':' + pad(Math.floor(ticks / 100) % 60) + '.' + pad(ticks % 100)
 }
 function pause() {
-  pressed.clear()
+  clearInput()
   if (done()) return
   paused = !paused
   if (!paused) return dialog.close()
@@ -92,20 +102,21 @@ function pause() {
   dialog.showModal()
 }
 function finish() {
-  let best = bus.elapsed
+  let best = bus.elapsedTicks
   try {
-    best = Math.min(best, Number(localStorage.getItem(bestKey)) || Infinity)
+    const previous = Number(localStorage.getItem(bestKey))
+    if (Number.isSafeInteger(previous) && previous > 0) best = Math.min(best, previous)
     localStorage.setItem(bestKey, String(best))
   } catch {
     /* The route still works with storage disabled. */
   }
-  el('title').textContent = clock(bus.elapsed)
+  el('title').textContent = clock(bus.elapsedTicks)
   el('detail').textContent = 'All three stops served. Personal best ' + clock(best) + '. Cheers, farmer!'
   el('resume').textContent = 'Drive again'
   dialog.showModal()
 }
 function restart() {
-  pressed.clear()
+  clearInput()
   bus = start()
   paused = false
   accumulator = 0
@@ -114,14 +125,14 @@ function restart() {
 const changeView = () => {
   view = (view + 1) % 4
 }
-el('restart').onclick = restart
-el('camera').onclick = changeView
-el('hold').onclick = pause
-el('resume').onclick = () => (done() ? restart() : pause())
-dialog.oncancel = (e) => {
+el('restart').addEventListener('click', restart, options)
+el('camera').addEventListener('click', changeView, options)
+el('hold').addEventListener('click', pause, options)
+el('resume').addEventListener('click', () => (done() ? restart() : pause()), options)
+dialog.addEventListener('cancel', (e) => {
   e.preventDefault()
   if (!done()) pause()
-}
+}, options)
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyR' && !e.repeat) return restart()
@@ -135,19 +146,19 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && !e.repeat) changeView()
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
   pressed.add(e.code)
-})
-window.addEventListener('keyup', (e) => pressed.delete(e.code))
+}, options)
+window.addEventListener('keyup', (e) => pressed.delete(e.code), options)
 window.addEventListener('blur', () => {
-  pressed.clear()
+  clearInput()
   if (bus.running && !paused && !done()) pause()
-})
+}, options)
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-key]')) {
-  button.onpointerdown = (e) => {
+  button.addEventListener('pointerdown', (e) => {
     if (!muted) audio.unlock()
     button.setPointerCapture(e.pointerId)
-    pressed.add(button.dataset.key!)
-  }
-  button.onlostpointercapture = () => pressed.delete(button.dataset.key!)
+    touch.add(button.dataset.key!)
+  }, options)
+  button.addEventListener('lostpointercapture', () => touch.delete(button.dataset.key!), options)
 }
 const point = new Vec3(),
   pixel = new Vec3()
@@ -166,7 +177,7 @@ function follow() {
   camera.lookAt(aim.x, high ? 0 : scenic ? 3.04 : diagonal ? 2.8 : 2.6, -aim.y)
 }
 function updateHud() {
-  el('time').textContent = clock(bus.elapsed)
+  el('time').textContent = clock(bus.elapsedTicks)
   el('speed').textContent = String(Math.round(Math.abs(bus.speed) * 3.6))
   el('slip').hidden = bus.scrub < 0.45
   el('gear').textContent = bus.speed === 0 ? 'N' : bus.speed < 0 ? 'R' : 'D'
@@ -206,7 +217,7 @@ function updateHud() {
   el('distance').textContent = Math.round(distance) + ' m'
   let msg = ''
   if (bus.hit) msg = 'Blocked · change direction'
-  else if (bus.dwell) msg = 'Boarding… ' + Math.floor(bus.dwell * 100) + '%'
+  else if (bus.dwellTicks) msg = 'Boarding… ' + Math.floor((bus.dwellTicks * 100) / ticksPerSecond) + '%'
   else if (atStop(bus)) msg = 'Brake and hold for 1 second'
   else if (ahead < -3.2 && distance < 40) msg = 'Reverse into the bay'
   else if (
@@ -229,19 +240,15 @@ function updateHud() {
   el('prompt').textContent = msg
 }
 
-const tick = 1 / 120
 app.on('update', (dt: number) => {
   if (!paused && !done()) {
-    const key = (a: string, b: string) => pressed.has(a) || pressed.has(b)
-    const input = {
-      gas: key('KeyW', 'ArrowUp'),
-      reverse: key('KeyS', 'ArrowDown'),
-      brake: pressed.has('Space'),
-      turn: Number(key('KeyD', 'ArrowRight')) - Number(key('KeyA', 'ArrowLeft')),
-    }
+    input.gas = held('KeyW') || held('ArrowUp')
+    input.reverse = held('KeyS') || held('ArrowDown')
+    input.brake = held('Space')
+    input.turn = Number(held('KeyD') || held('ArrowRight')) - Number(held('KeyA') || held('ArrowLeft'))
     accumulator += dt
     while (accumulator >= tick) {
-      step(bus, input, tick)
+      step(bus, input)
       accumulator -= tick
     }
     if (done()) finish()
