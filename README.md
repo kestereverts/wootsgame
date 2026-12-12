@@ -2,18 +2,30 @@
 
 *Harvest a field. Get the grain to Luxembourg City. Get the night shift home.*
 
-A concept for a 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? One continuous trip, three vehicles, one stopwatch.
+A 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? One continuous trip, three vehicles, one stopwatch.
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — We’re preparing for the main game by testing ideas in two standalone prototypes and documenting the conventions we’ll use. The connected run described below is a design proposal.
+**Project status** — The [wheat harvest](game/README.md) is playable in Campaign and Practice. It ends when the trailer is full. The truck and bus legs below describe the intended continuation. The two prototypes remain standalone references.
 
 - [Gutland countryside](prototypes/countryside/) — Fly over the wheat field and village, change graphics settings and measure frame times.
 - [Line 10 bendy bus](prototypes/bendy-bus/) — Test articulated steering, braking and parking on a timed route.
 
-**Dreamlike realism** is the game's [art direction](ART-DIRECTION.md). Both prototypes open in this style. Press **V** to compare the original lighting and scenery from the same viewpoint.
+**Dreamlike realism** is the game's [art direction](ART-DIRECTION.md). Both prototypes open in this style. In either prototype, press **V** to compare the original lighting and scenery from the same viewpoint.
 
 Read the [development conventions](docs/CONVENTIONS.md), [project decisions](docs/DECISIONS.md) and [performance targets](docs/PERFORMANCE.md).
+
+## Play the game
+
+Use Bun 1.4.5 from the repository root.
+
+```sh
+cd game
+bun install --frozen-lockfile
+bun run dev
+```
+
+Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. See [controls, records and replay](game/README.md).
 
 ## Run a prototype
 
@@ -37,7 +49,7 @@ bun run verify
 | `bun run typecheck` | Check the tooling and compile simulation code without browser or runtime globals |
 | `bun test` | Exercise the convention checks |
 
-Run the [prototype checks](docs/DECISIONS.md#project-structure-and-tooling) separately for each affected prototype.
+Run the [project checks](docs/DECISIONS.md#project-structure-and-tooling) separately for the game and each affected prototype.
 
 ## Why a farmer?
 
@@ -45,7 +57,7 @@ Manuel, better known to us as **woot**, is a Luxembourger who lives in Thailand.
 
 He's never been a farmer. Naturally, that's what we call him. That's why he starts in a combine.
 
-The [woot reference book](docs/WOOT.md) collects stories and running jokes from the group, including why the bus should leave at five on a Saturday and what to do with all that flour.
+The local, untracked woot reference book (`docs/WOOT.md`) collects stories and running jokes from the group, including why the bus should leave at five on a Saturday and what to do with all that flour.
 
 ## The first run through Luxembourg
 
@@ -53,11 +65,11 @@ It's early morning. A truck is parked by a field gate, a big bakery in Luxembour
 
 ### 1. The field
 
-You're already in the cab. From up here you can see the full width of the cutter, the standing wheat and the truck waiting at the far end of the field.
+You start behind the combine. Switch to the cab or the high view. From here you can see the full width of the cutter, the standing wheat and the truck waiting at the far end of the field.
 
 Lower the header and cut a path through the wheat. Cut stalks stay cut, so every missed strip and every bit of overlap is visible in the stubble. Take the rows lengthways for fewer turns, or cut around the edges first to give yourself room to swing the combine around.
 
-Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. You take the wheel as soon as the load is in.
+Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The first release ends here. In the full run you’ll take the wheel as soon as the load is in.
 
 **Where you save time** — Plan the last pass as carefully as the first. Finish at the wrong end of the field and you'll spend precious seconds driving back over stubble.
 
@@ -97,7 +109,7 @@ Show the time gained or lost against your best run at each handover. At the fini
 >
 > Field 03:16.2 · Delivery 02:48.9 · Bus 02:37.5
 
-Keep the field, traffic and passenger counts consistent between attempts. Start by trying a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
+Keep the field, traffic and passenger counts consistent between attempts. The first field uses a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
 
 ## Two more level ideas for Thailand
 
@@ -133,8 +145,8 @@ Let the jokes live in the world. One idea for the finish is a regular passenger 
 
 ## Still on the drawing board
 
-The continuous timed run is settled. The bakery shift, route choices, exact split triggers, harvest threshold and order of the Thailand levels are proposals.
+The continuous timed run and individual practice modes are settled. The bakery shift, route choices, exact split triggers, harvest threshold and order of the Thailand levels are proposals.
 
-- Which field, bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
+- Which bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
 - What's the first thing one of us would say if we saw him pull up in that combine?
 - What motorcycle did woot ride, and what did he actually do when the condo flooded?

@@ -9,7 +9,11 @@ const simulationFiles = new Set([
 ])
 
 function isSimulation(path: string) {
-  return simulationFiles.has(path) || /^prototypes\/[^/]+\/src\/simulation\//.test(path)
+  return (
+    simulationFiles.has(path) ||
+    path.startsWith('game/src/simulation/') ||
+    /^prototypes\/[^/]+\/src\/simulation\//.test(path)
+  )
 }
 
 function globalName(node: ESTree.Node): string | undefined {
@@ -29,7 +33,7 @@ function globalName(node: ESTree.Node): string | undefined {
 export function checkSource(path: string, source: string) {
   const simulation = isSimulation(path)
   const deterministic = simulation || path === 'prototypes/countryside/src/flight.ts'
-  const prototype = path.match(/^prototypes\/([^/]+)\//)?.[1]
+  const prototype = path.startsWith('game/') ? 'game' : path.match(/^prototypes\/([^/]+)\//)?.[1]
   const parsed = parseSync(path, source, { preserveParens: false })
   const errors = parsed.errors.map((error) => `${path}: ${error.message}`)
 
@@ -62,6 +66,11 @@ export function checkSource(path: string, source: string) {
       report(source, 'Simulation code may only import other simulation modules.')
     }
     if (!source.value.startsWith('.')) return
+    if (prototype === 'game') {
+      if (!target.startsWith('game/') && !target.startsWith('prototypes/atmosphere/'))
+        report(source, 'The main game may only share atmosphere with prototypes.')
+      return
+    }
     const owner = target.split('/')[1]
     if (!target.startsWith('prototypes/') || (owner !== prototype && owner !== 'atmosphere')) {
       report(
@@ -150,7 +159,7 @@ if (import.meta.main) {
     exclude: ['**/node_modules/**', '**/dist/**', '**/coverage/**'],
   })
   const errors = files.flatMap((path) => checkSource(path, readFileSync(path, 'utf8')))
-  for (const path of ['package.json', ...globSync('prototypes/*/package.json')]) {
+  for (const path of ['package.json', 'game/package.json', ...globSync('prototypes/*/package.json')]) {
     errors.push(...checkPackage(path, JSON.parse(readFileSync(path, 'utf8'))))
   }
   if (errors.length) {
