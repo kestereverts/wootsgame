@@ -21,7 +21,7 @@ import { hz } from '../src/simulation/harvest.ts'
 import { frontDoor, Passengers, rearDoor } from '../src/simulation/passengers.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
 import { roadDistance, roadLength, route, stopBox, stops } from '../src/simulation/streets.ts'
-import { busDrive, busReplay, campaignReplay } from './bus-route.ts'
+import { busDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import { fieldRun } from './route.ts'
 
 function step(b: Bus, ticks: number, signal = 0) {
@@ -374,20 +374,20 @@ test('Both roads complete with digital or analogue steering', () => {
     expect(digital.ticks).toBeLessThan(5 * 60 * hz)
   }
 })
-test('One, two and four ticks per frame reproduce the live campaign', () => {
-  const campaign = campaignReplay()
-  const canonical = sample(campaign, 1)
-  expect(sample(campaign, 2)).toEqual(canonical)
-  expect(sample(campaign, 4)).toEqual(canonical)
+test('One, two and four ticks per frame reproduce the live speedrun', () => {
+  const speedrun = speedrunReplay()
+  const canonical = sample(speedrun, 1)
+  expect(sample(speedrun, 2)).toEqual(canonical)
+  expect(sample(speedrun, 4)).toEqual(canonical)
   expect(sample(busReplay(), 2)).toEqual(canonical)
   for (const [x = 0, z = 0] of canonical) if (roadDistance(x, z) > 8.6) throw new Error('Off the road')
-  expect(readReplay(campaign)).toEqual(campaign)
+  expect(readReplay(speedrun)).toEqual(speedrun)
 })
-test('Legacy field, full campaign and bus records stay separate. Reject invented stops, commands and clocks.', () => {
+test('Legacy field, full speedrun and bus records stay separate. Reject invented stops, commands and clocks.', () => {
   const old = fieldRun(true)
   const bus = busReplay()
   const journey = new Journey()
-  journey.reset('campaign', bus.seed)
+  journey.reset('speedrun', bus.seed)
   journey.field.phase = 'finished'
   journey.step(0)
   expect(journey.bus.ticks).toBe(1)
@@ -399,7 +399,7 @@ test('Legacy field, full campaign and bus records stay separate. Reject invented
   for (const wrong of [
     { rules: 1 },
     { rules: 9 },
-    { mode: 'campaign' },
+    { mode: 'speedrun' },
     { fieldTicks: 1 },
     { stops: [] },
     { stops: [757, 5915, 16176, 5] },

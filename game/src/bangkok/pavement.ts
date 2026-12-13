@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
 import { type Fabric, finish as f } from './geometry.ts'
 import { palm } from './planting.ts'
@@ -165,7 +165,7 @@ function tukTuk(b: Fabric, x: number, z: number) {
 }
 
 export function pavement(b: Fabric, index: number) {
-  const rand = stream(campaignSeed, `kerb ${index}`)
+  const rand = stream(speedrunSeed, `kerb ${index}`)
   if (index % 3 === 0) tukTuk(b, -13.65, 19)
   if (index % 4 !== 2) {
     palm(b, -14.141, -25.5 + rand() * 2, `palm A${index}`)

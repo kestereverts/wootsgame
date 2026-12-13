@@ -1,5 +1,5 @@
 import { finishLine, kerb, sectorLength } from '../simulation/avenue.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
 import { Fabric, finish as f, type Rect, type Streetscape } from './geometry.ts'
 import { pavement } from './pavement.ts'
@@ -185,7 +185,7 @@ function flats(b: Fabric, x: number, z: number, height: number, index: number) {
 
 function arcade(index: number) {
   const b = new Fabric(),
-    random = stream(campaignSeed, `arcade ${index}`)
+    random = stream(speedrunSeed, `arcade ${index}`)
   const style = index % 4
   const x = -17.32 - random() * 0.93
   const modern = style === 1
@@ -240,7 +240,7 @@ export async function shophouses(city: Streetscape, next: () => Promise<void>) {
     rows.push(arcade(i).distanceMeshes(city.app, 108, 0.081))
     await next()
   }
-  const random = stream(campaignSeed, 'street frontages')
+  const random = stream(speedrunSeed, 'street frontages')
   for (let s = -210; s <= finishLine + 210; s += 60) {
     const district = Math.floor(s / sectorLength)
     for (const sign of [-1, 1]) {
@@ -342,7 +342,7 @@ function bundle(b: Fabric, x: number, z: number, random: () => number) {
 }
 
 export function wires(city: Streetscape) {
-  const random = stream(campaignSeed, 'utility poles')
+  const random = stream(speedrunSeed, 'utility poles')
   const b = new Fabric()
   for (const sign of [-1, 1]) for (let i = 0; i < 4; i++) bundle(b, sign * (kerb + 0.95), -i * 30, random)
   const mesh = b.distanceMeshes(city.app, 132, 0.125)

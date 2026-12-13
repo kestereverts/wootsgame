@@ -6,7 +6,7 @@ import {
   type StandardMaterial,
   Texture,
 } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { declarations, vehicleAmbient } from './daylight.ts'
 import { enabled } from './exposure.ts'
 
@@ -22,7 +22,7 @@ function weathering(app: Application) {
     addressV: ADDRESS_REPEAT,
   })
   const bytes = texture.lock() as Uint8Array
-  const random = stream(campaignSeed, 'deposits')
+  const random = stream(speedrunSeed, 'deposits')
   const noise = Float32Array.from({ length: size * size }, () => random() - 0.5)
   function sample(x: number, y: number, n: number) {
     const u = (x * n) / size,

@@ -1,6 +1,6 @@
 # woot's game
 
-Harvest in Gutland, unload into the red trailer, take the night shift home on Line 10 and ride through Bangkok on a Ducatij. The campaign cuts directly between Levels 1, 3 and 4. Each job has a practice mode. The play buttons beside [Line 10](../docs/LEVEL-3.md) and [Bangkok](../docs/LEVEL-4.md) run recorded inputs from start to finish.
+Harvest in Gutland, unload into the red trailer, take the night shift home on Line 10 and ride through Bangkok on a Ducatij. The speedrun cuts directly between Levels 1, 3 and 4. Each job has a practice mode. The play buttons beside [Line 10](../docs/LEVEL-3.md) and [Bangkok](../docs/LEVEL-4.md) run recorded inputs from start to finish.
 
 ## Run locally
 
@@ -8,18 +8,18 @@ From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run de
 
 ## Rules
 
-Choose Start campaign to play all three legs, or start a practice run from the title screen. The clock starts on your first driving or harvesting input. Lower the header, cut at least 95% of the field and stop with the extended pipe above the trailer. Allow the grain to finish pouring. A fast run should take about three minutes. The time target is for tuning and never ends a run.
+Choose Start speedrun to play all three legs, or start a practice run from the title screen. The clock starts on your first driving or harvesting input. Lower the header, cut at least 95% of the field and stop with the extended pipe above the trailer. Allow the grain to finish pouring. A fast run should take about three minutes. The time target is for tuning and never ends a run.
 
 In the field the chase camera is the default. Switch to the cab to see the cutting edge and mirrors, or look down from the high camera to plan the next pass. Collisions cost momentum and recovery keeps the timer running. Pausing freezes the run.
 
 ## Line 10
 
-It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In practice the first service or driving input starts the clock. In Campaign it’s already running. The city has a fixed layout and two ways to the bridge. Times depend on the line you drive, the kerb gap and where the second door lands.
+It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In practice the first service or driving input starts the clock. In the speedrun it’s already running. The city has a fixed layout and two ways to the bridge. Times depend on the line you drive, the kerb gap and where the second door lands.
 
 1. Press **E** to serve the stop. The bus kneels automatically where needed. Press **E** again to close when everyone is clear. **Q** lets you lower or raise the bus manually with the doors shut.
 2. Follow the parapet into **Ville Haute**. Brake before the shelter and pull into the amber bay. You can press **E** while coasting or braking at up to 7.2 km/h. The bus finishes stopping and checks the doors again. An amber ring means the bus will kneel first. A solid green light means that door can open at ride height. Hold **Shift** for the right mirror.
 3. Choose the shorter dogleg to the right or carry on along the boulevard past the orangerie. Both lead to **Pont Adolphe**. A driver coming the other way might recognise you. **F** sounds the horn.
-4. Steer into the bay at **Avenue de la Liberté** and press **E**. Obey the signal after the stop. Pass the parked coach on its left and pull back to the kerb at **Gare Centrale**. Stay upright at this high platform and press **E**. The last passenger’s step stops the bus clock. In Campaign the timer keeps running as you take the bike.
+4. Steer into the bay at **Avenue de la Liberté** and press **E**. Obey the signal after the stop. Pass the parked coach on its left and pull back to the kerb at **Gare Centrale**. Stay upright at this high platform and press **E**. The last passenger’s step stops the bus clock. In the speedrun the timer keeps running as you take the bike.
 
 | Platform | Kerb | Step upright / lowered | Service |
 | --- | ---: | ---: | --- |
@@ -72,7 +72,7 @@ The field is 48 × 88 m. The 10 m cutter leaves a little room for overlap on fiv
 
 The fastest recorded finish in each mode stays in this browser with its input trace. Use Personal bests to watch it. Watch the latest finish directly from Results or copy its split and total into chat. Replaying a run cannot replace a record. If browser storage is unavailable, the best run remains available during the session. A recording covers up to 30 minutes at 120 Hz. Longer runs still finish and can be timed and shared. The online leaderboard is a later milestone.
 
-Record format 1 keeps scores separate by rules version. Harvest practice and original campaigns use rules 1. The first connected campaign and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Rules 4 introduced Bangkok. Rules 5 use the new two-tyre simulation for the campaign and motorcycle practice. The [current ride](src/bangkok/night-v5.json) takes 22,019 ticks with a 15.304 m wheelie and no impacts. The [earlier ride](src/bangkok/night-v4.json) finishes at its original 22,035 ticks. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The campaign and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and sound. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
+Record format 1 keeps scores separate by rules version. Harvest practice and original speedruns use rules 1. The first connected speedrun and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Rules 4 introduced Bangkok. Rules 5 use the new two-tyre simulation for the speedrun and motorcycle practice. The [current ride](src/bangkok/night-v5.json) takes 22,019 ticks with a 15.304 m wheelie and no impacts. The [earlier ride](src/bangkok/night-v4.json) finishes at its original 22,035 ticks. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The speedrun and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and sound. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
 
 The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z south, positive heading turns clockwise. [Commands](src/simulation/commands.ts) encode signed throttle and steering in two bytes, then flags for brake, header, pipe and recovery. The bus uses the two implement flags for doors and kneeling. The bike uses the first flag as a held rider weight shift. The horn bit is available during the bus and motorcycle legs. Each [replay](src/simulation/replay.ts) stores alternating tick and command integers. Tick zero is the first active input. A command holds up to the next change. Discrete actions pulse for one tick. Positions, the 384 × 704 harvest mask and results are recomputed by the live simulation. A stored result is accepted only if its format, rules, mode, seed, finish tick, coverage and threshold tick match.
 
@@ -83,7 +83,7 @@ The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z
 | Unloading | Reach 95%, extend the pipe, position its outlet inside the trailer and stop. Lock driving and transfer for 1,440 ticks. |
 | Handover | On the last unloading tick transfer control to 317 and clear held controls. The following tick belongs to the city. |
 | Service | Drive, lower if needed, open, board, close and rise. Each stop unlocks the next one. At the terminus, finish or change to the bike according to the recording version. |
-| Riding | Run the street timetable from local tick zero. Each 1,200 m records one split. The last one finishes the campaign. |
+| Riding | Run the street timetable from local tick zero. Each 1,200 m records one split. The last one finishes the speedrun. |
 | Finished | Freeze the result. A new attempt or replay resets the simulation and reuses the loaded scene. |
 
 Pause and focus loss release controls and stop tick delivery. View changes and sound settings remain outside the recording. Keep incompatible rules separate when changing the course or physics.

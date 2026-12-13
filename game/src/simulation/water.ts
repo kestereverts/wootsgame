@@ -1,5 +1,5 @@
 import { divided, halfMedian, junctionOffset, kerb, laneWidth } from './avenue.ts'
-import { campaignSeed, stream } from './random.ts'
+import { speedrunSeed, stream } from './random.ts'
 
 export const expressway = [
   [2530, 2794],
@@ -12,7 +12,7 @@ export function covered(s: number) {
 }
 export const drainageSize = 128
 export const drainage = new Uint8Array(drainageSize ** 2)
-const patch = stream(campaignSeed, 'Avenue resurfacing')
+const patch = stream(speedrunSeed, 'Avenue resurfacing')
 for (let i = 0; i < drainage.length; i++) drainage[i] = Math.floor(patch() * 256)
 
 function sample(x: number, s: number) {

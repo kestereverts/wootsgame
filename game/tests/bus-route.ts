@@ -2,7 +2,7 @@ import { angle, brakeRate } from '../src/simulation/articulation.ts'
 import { Bus, signalState, signalZ } from '../src/simulation/bus.ts'
 import { Brake, command, Header, Pipe } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import { campaignSeed } from '../src/simulation/random.ts'
+import { speedrunSeed } from '../src/simulation/random.ts'
 import { type Replay, routeRules } from '../src/simulation/replay.ts'
 import { pointAt, roadLength, route, stops } from '../src/simulation/streets.ts'
 import { fieldRun } from './route.ts'
@@ -129,7 +129,7 @@ export function busReplay(long = false, cadence = 0): Replay {
     format: 1,
     rules: routeRules,
     mode: 'bus',
-    seed: campaignSeed,
+    seed: speedrunSeed,
     ticks: r.ticks,
     fieldTicks: 0,
     targetTick: 0,
@@ -138,7 +138,7 @@ export function busReplay(long = false, cadence = 0): Replay {
     stops: r.splits,
   }
 }
-export function campaignReplay(): Replay {
+export function speedrunReplay(): Replay {
   const field = fieldRun(true)
   const bus = busReplay()
   const commands = [...field.commands]

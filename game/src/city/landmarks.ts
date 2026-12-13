@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { bridgeEnd, bridgeStart, bridgeZ, elevation } from '../simulation/streets.ts'
 import { Batch, type Point, shade } from '../world/mesh.ts'
 import { roof } from './blocks.ts'
@@ -238,7 +238,7 @@ export function station(city: District, signs: Lettering) {
 }
 
 export function skyline(city: District) {
-  const rng = stream(campaignSeed, 'Luxembourg skyline')
+  const rng = stream(speedrunSeed, 'Luxembourg skyline')
   const b = new Batch()
   for (let row = 0; row < 5; row++)
     for (let j = 0; j < 32; j++) {

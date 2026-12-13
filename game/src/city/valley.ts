@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import {
   approach,
   avenue,
@@ -33,7 +33,7 @@ function valley(x: number, z: number) {
 }
 
 export function valleyFloor(city: District) {
-  const rng = stream(campaignSeed, 'Pétrusse')
+  const rng = stream(speedrunSeed, 'Pétrusse')
   const ground = new Batch()
   const xs: number[] = [],
     zs: number[] = []
@@ -83,7 +83,7 @@ export function valleyFloor(city: District) {
 }
 
 export function plant(city: District) {
-  const rng = stream(campaignSeed, 'Boulevard trees')
+  const rng = stream(speedrunSeed, 'Boulevard trees')
   const canopy = new Branches()
   for (let j = 0; j < 7; j++) {
     const a = j * 2.39

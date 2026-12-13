@@ -78,7 +78,7 @@ await inspect(
           JSON.stringify({ quality: 'high', sound: false, music: false }),
         )
       },
-      { key: recordKey('campaign', replay.seed, replay.rules), run: replay },
+      { key: recordKey('speedrun', replay.seed, replay.rules), run: replay },
     )
   },
   true,

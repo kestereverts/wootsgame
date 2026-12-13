@@ -1,5 +1,5 @@
 import type { Application } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation, farmBuildings, lane } from './layout.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, type Point, type Site, shade } from './mesh.ts'
@@ -102,7 +102,7 @@ function house(
 export function village(app: Application, m: Surfaces, layer: number) {
   parkingBay(app, m)
   const pallets = new Batch()
-  const boards = stream(campaignSeed, 'loading bay')
+  const boards = stream(speedrunSeed, 'loading bay')
   for (const [x, z, count] of [
     [-31, -67.6, 6],
     [-32.65, -67.4, 3],
@@ -129,7 +129,7 @@ export function village(app: Application, m: Surfaces, layer: number) {
   const b = new Batch(),
     farm = new Batch(),
     south = new Batch()
-  const rng = stream(campaignSeed, 'village')
+  const rng = stream(speedrunSeed, 'village')
   const x = -8,
     z = -117,
     y = elevation(x, z)

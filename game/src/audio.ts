@@ -3,7 +3,7 @@ import { angle } from './simulation/articulation.ts'
 import type { RideView } from './simulation/bangkok.ts'
 import { type BusView, revs } from './simulation/bus.ts'
 import { headerTime, hz, pipeTime, type View } from './simulation/harvest.ts'
-import { campaignSeed, stream } from './simulation/random.ts'
+import { speedrunSeed, stream } from './simulation/random.ts'
 import { covered, filmDepth } from './simulation/water.ts'
 
 function soundscape(context: AudioContext) {
@@ -22,7 +22,7 @@ function soundscape(context: AudioContext) {
     source.start()
     return source.frequency
   }
-  const random = stream(campaignSeed, 'wind')
+  const random = stream(speedrunSeed, 'wind')
   const noise = context.createBuffer(1, context.sampleRate * 3, context.sampleRate)
   const channel = noise.getChannelData(0)
   for (let i = 0; i < channel.length; i++) channel[i] = 2 * random() - 1

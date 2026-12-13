@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation } from '../simulation/streets.ts'
 import { Batch, draw, only, type Site, shade } from '../world/mesh.ts'
 import { tree } from '../world/trees.ts'
@@ -145,7 +145,7 @@ function monument(city: District, signs: Lettering) {
 }
 
 export function gardens(city: District, signs: Lettering) {
-  const rng = stream(campaignSeed, 'Jardin de la Liberté')
+  const rng = stream(speedrunSeed, 'Jardin de la Liberté')
   monument(city, signs)
   bandstand(city, 505, -71)
   fountain(city, 507, -105, 4.34)

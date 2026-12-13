@@ -1,6 +1,6 @@
 import { Brake, Header, Pipe, Recover, steering, throttle } from './commands.ts'
 import { cells, collides, cut, length, overTrailer, required, width } from './field.ts'
-import { campaignSeed, isSeed } from './random.ts'
+import { isSeed, speedrunSeed } from './random.ts'
 
 import { runningGear, type SuspensionView, suspend, wheelbase } from './suspension.ts'
 
@@ -39,7 +39,7 @@ export class Harvest {
   readonly suspension = runningGear()
   private readonly checkpoint = startingPoint()
   private readonly candidate = startingPoint()
-  seed = campaignSeed
+  seed = speedrunSeed
   phase: Phase = 'ready'
   ticks = 0
   cutCells = 0
@@ -60,7 +60,7 @@ export class Harvest {
   recoveries = 0
   lastCut = 0
 
-  constructor(seed = campaignSeed) {
+  constructor(seed = speedrunSeed) {
     this.reset(seed)
   }
 

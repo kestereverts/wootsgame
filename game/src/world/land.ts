@@ -1,6 +1,6 @@
 import type { Application } from 'playcanvas'
 import { fenceX, fenceZ } from '../simulation/field.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation, lane, planting } from './layout.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, shade } from './mesh.ts'
@@ -8,7 +8,7 @@ import { groves } from './trees.ts'
 
 const { abs, sin } = Math
 export function terrain(app: Application, m: Surfaces, layer: number, rear: number) {
-  const random = stream(campaignSeed, 'meadow')
+  const random = stream(speedrunSeed, 'meadow')
   const terrainMesh = new Batch()
   function axis(n: number) {
     const edge: number[] = []

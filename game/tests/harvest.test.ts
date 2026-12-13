@@ -22,7 +22,7 @@ import {
   trailerZ,
 } from '../src/simulation/field.ts'
 import { dischargeTime, Harvest, headerTime, hz, pipeTime, rules } from '../src/simulation/harvest.ts'
-import { campaignSeed, stream, xoshiro } from '../src/simulation/random.ts'
+import { speedrunSeed, stream, xoshiro } from '../src/simulation/random.ts'
 import { Playback, Recorder, readReplay } from '../src/simulation/replay.ts'
 import reference from './fixtures/harvest-v1.json'
 import { fieldRun } from './route.ts'
@@ -32,9 +32,9 @@ test('xoshiro128** known vector, domain separation and retry', () => {
   expect(Array.from({ length: 6 }, () => next() * 4294967296)).toEqual([
     11520, 0, 5927040, 70819200, 2031721883, 1637235492,
   ])
-  const field = stream(campaignSeed, 'field'),
-    retry = stream(campaignSeed, 'field'),
-    dust = stream(campaignSeed, 'dust')
+  const field = stream(speedrunSeed, 'field'),
+    retry = stream(speedrunSeed, 'field'),
+    dust = stream(speedrunSeed, 'dust')
   for (let i = 0; i < 32; i++) {
     const n = field()
     expect(n).not.toBe(dust())
@@ -172,7 +172,7 @@ test('recorded full route reaches the trailer near three minutes with identical 
       }
     }
     expect<Harvest['phase']>(run.phase).toBe('finished')
-    expect(recorder.result(run, 'campaign')).toEqual(record)
+    expect(recorder.result(run, 'speedrun')).toEqual(record)
   }
   for (const invalid of [
     { ticks: record.ticks - 1 },

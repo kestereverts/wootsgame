@@ -10,7 +10,7 @@ import { best, keep, preferences, savePreferences, time } from './records.ts'
 import { firstNightRules } from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import { hz } from './simulation/harvest.ts'
-import { campaignSeed } from './simulation/random.ts'
+import { speedrunSeed } from './simulation/random.ts'
 import { Journey, type Mode, Playback, Recorder, type Replay, readReplay } from './simulation/replay.ts'
 import { text } from './text.ts'
 import { landscape } from './world/index.ts'
@@ -37,7 +37,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     preparing = true
     failed = false
     scene
-      .prepare(journey.bus, mode === 'campaign')
+      .prepare(journey.bus, mode === 'speedrun')
       .then((result) => {
         city = result
       })
@@ -58,7 +58,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     nightLoading = true
     nightFailed = false
     scene
-      .prepareNight(mode === 'campaign')
+      .prepareNight(mode === 'speedrun')
       .then((result) => {
         night = result
       })
@@ -73,16 +73,16 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   }
   const recorder = new Recorder()
   const records = {
-    campaign: best('campaign'),
+    speedrun: best('speedrun'),
     practice: best('practice'),
     bus: best('bus'),
     bangkok: best('bangkok'),
-    legacy: best('campaign', campaignSeed, 1),
+    legacy: best('speedrun', speedrunSeed, 1),
   }
   let earlier: EarlierRuns | undefined
   let screen: Screen = 'home'
   let parent: 'home' | 'pause' | 'playing' = 'home'
-  let mode: Mode = 'campaign'
+  let mode: Mode = 'speedrun'
   let camera: BusCamera = 'chase'
   let manualCamera = false
   let playback: Playback | null = null
@@ -93,7 +93,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   const input = controls(signal, () => screen === 'playing', shortcut, sound.unlock)
   scene.quality(settings.quality)
   function busState() {
-    return journey.inCity || (mode === 'campaign' && journey.bus.finished) ? journey.bus : null
+    return journey.inCity || (mode === 'speedrun' && journey.bus.finished) ? journey.bus : null
   }
   function bikeState() {
     return journey.leg === 'bangkok' ? journey.ride : null
@@ -116,8 +116,8 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     playback = replay ? new Playback(replay) : null
     recorder.reset()
     scene.clearTracks()
-    journey.reset(next, replay?.seed ?? campaignSeed, replay?.rules)
-    if (next === 'bus' || (next === 'campaign' && replay?.rules !== 1)) prepare()
+    journey.reset(next, replay?.seed ?? speedrunSeed, replay?.rules)
+    if (next === 'bus' || (next === 'speedrun' && replay?.rules !== 1)) prepare()
     if (next === 'bangkok') prepareNight()
     show('playing')
   }
@@ -212,7 +212,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         playback = null
         show('home')
         break
-      case 'campaign':
+      case 'speedrun':
       case 'practice':
       case 'bus':
       case 'bangkok':
@@ -228,13 +228,13 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         break
       case 'records':
         earlier ??= {
-          fourth: best('campaign', campaignSeed, firstNightRules),
-          bangkok: best('bangkok', campaignSeed, firstNightRules),
-          third: best('campaign', campaignSeed, routeRules),
-          campaign: best('campaign', campaignSeed, originalRouteRules),
-          bus: best('bus', campaignSeed, originalRouteRules),
+          fourth: best('speedrun', speedrunSeed, firstNightRules),
+          bangkok: best('bangkok', speedrunSeed, firstNightRules),
+          third: best('speedrun', speedrunSeed, routeRules),
+          speedrun: best('speedrun', speedrunSeed, originalRouteRules),
+          bus: best('bus', speedrunSeed, originalRouteRules),
         }
-        ui.records(records.campaign, records.practice, records.bus, records.legacy, earlier, records.bangkok)
+        ui.records(records.speedrun, records.practice, records.bus, records.legacy, earlier, records.bangkok)
         show('records')
         break
       case 'controls':
@@ -242,17 +242,17 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         parent = screen === 'playing' ? 'playing' : screen === 'pause' ? 'pause' : 'home'
         show(name)
         break
-      case 'watchCampaign':
-        if (records.campaign) start('campaign', records.campaign)
+      case 'watchSpeedrun':
+        if (records.speedrun) start('speedrun', records.speedrun)
         break
-      case 'watchCampaign4':
-        if (earlier?.fourth) start('campaign', earlier.fourth)
+      case 'watchSpeedrun4':
+        if (earlier?.fourth) start('speedrun', earlier.fourth)
         break
       case 'watchBangkok4':
         if (earlier?.bangkok) start('bangkok', earlier.bangkok)
         break
-      case 'watchCampaign3':
-        if (earlier?.third) start('campaign', earlier.third)
+      case 'watchSpeedrun3':
+        if (earlier?.third) start('speedrun', earlier.third)
         break
       case 'watchBangkok':
         if (records.bangkok) start('bangkok', records.bangkok)
@@ -261,10 +261,10 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         if (records.bus) start('bus', records.bus)
         break
       case 'watchLegacy':
-        if (records.legacy) start('campaign', records.legacy)
+        if (records.legacy) start('speedrun', records.legacy)
         break
-      case 'watchCampaign2':
-        if (earlier?.campaign) start('campaign', earlier.campaign)
+      case 'watchSpeedrun2':
+        if (earlier?.speedrun) start('speedrun', earlier.speedrun)
         break
       case 'watchBus2':
         if (earlier?.bus) start('bus', earlier.bus)
@@ -321,7 +321,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     if (key === 'back') back()
     else if (key === 'pause') {
       if (screen === 'playing' || screen === 'pause') back()
-      else if (screen === 'home') start('campaign')
+      else if (screen === 'home') start('speedrun')
     } else if (key === 'sound') toggle('sound')
     else if (key === 'help' && (screen === 'playing' || screen === 'home' || screen === 'pause'))
       action('controls')
@@ -376,7 +376,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         if (leg === 'bangkok') night?.trace(journey.ride)
         if (
           leg === 'city' &&
-          mode === 'campaign' &&
+          mode === 'speedrun' &&
           journey.bus.ticks === 4 * hz &&
           (!playback || playback.replay.rules >= firstNightRules)
         )

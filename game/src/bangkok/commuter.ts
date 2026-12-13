@@ -1,5 +1,5 @@
 import { BLEND_NORMAL, SEMANTIC_POSITION, ShaderMaterial } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { face, type readHead, ring } from '../world/faces.ts'
 import type { Point } from '../world/mesh.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
@@ -119,7 +119,7 @@ function window(b: Fabric, pane: Fabric, x: number, s: number, door: boolean) {
 function coupe(city: Streetscape, head: Head, style: number) {
   const b = new Fabric(),
     glazing = new Fabric()
-  const rand = stream(campaignSeed, `Night coach ${style}`)
+  const rand = stream(speedrunSeed, `Night coach ${style}`)
   const accent = [0x19588b, 0x733738, 0xc83424][style] ?? 0x19588b
   const ribbon = [0xe99b38, 0xc6894a, 0xebedde][style] ?? 0xdddddd
   const cushions = seats[style] ?? 0x1c6961

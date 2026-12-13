@@ -1,5 +1,5 @@
 import { type Application, CULLFACE_NONE, Texture, Vec3 } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Site, shade } from './mesh.ts'
 
@@ -8,7 +8,7 @@ function foliageAtlas(app: Application, m: Surfaces) {
   canvas.width = canvas.height = 1024
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Leaf surface unavailable')
-  const rng = stream(campaignSeed, 'leaflets')
+  const rng = stream(speedrunSeed, 'leaflets')
   for (let patch = 0; patch < 4; patch++) {
     const dx = (patch % 2) * 512,
       dy = Math.floor(patch / 2) * 512
@@ -148,7 +148,7 @@ export class Branches {
 
 export function tree(tall: boolean, close: boolean) {
   const form = new Branches()
-  const rng = stream(campaignSeed, tall ? 'avenue' : 'oak')
+  const rng = stream(speedrunSeed, tall ? 'avenue' : 'oak')
   const height = tall ? 11.2 : 7.85
   let root = new Vec3(0, -0.24, 0)
   let radius = tall ? 0.303 : 0.442

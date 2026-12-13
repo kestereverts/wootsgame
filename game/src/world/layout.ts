@@ -1,5 +1,5 @@
 import { fenceX, fenceZ, trailerX } from '../simulation/field.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
 import type { Site } from './mesh.ts'
 
@@ -51,7 +51,7 @@ export function lane(z: number) {
 }
 
 export function planting() {
-  const random = stream(campaignSeed, 'woodland')
+  const random = stream(speedrunSeed, 'woodland')
   const poplars: Site[] = [],
     oaks: Site[] = []
   function tree(list: Site[], x: number, z: number, size: number) {

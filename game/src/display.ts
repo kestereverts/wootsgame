@@ -12,7 +12,7 @@ import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
 
-export type EarlierRuns = Record<'campaign' | 'bus' | 'third' | 'fourth' | 'bangkok', Replay | null>
+export type EarlierRuns = Record<'speedrun' | 'bus' | 'third' | 'fourth' | 'bangkok', Replay | null>
 export type Screen = 'home' | 'pause' | 'playing' | 'settings' | 'controls' | 'records' | 'results' | 'photo'
 
 export function element(id: string) {
@@ -145,7 +145,7 @@ export function display(settings: Settings) {
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
   }
   function records(
-    campaign: Replay | null,
+    speedrun: Replay | null,
     practice: Replay | null,
     bus: Replay | null,
     legacy: Replay | null,
@@ -153,10 +153,10 @@ export function display(settings: Settings) {
     bangkok: Replay | null,
   ) {
     for (const [key, mode, action] of [
-      ['campaign', 'campaign', 'watchCampaign2'],
+      ['speedrun', 'speedrun', 'watchSpeedrun2'],
       ['bus', 'bus', 'watchBus2'],
-      ['third', 'campaign', 'watchCampaign3'],
-      ['fourth', 'campaign', 'watchCampaign4'],
+      ['third', 'speedrun', 'watchSpeedrun3'],
+      ['fourth', 'speedrun', 'watchSpeedrun4'],
       ['bangkok', 'bangkok', 'watchBangkok4'],
     ] as const) {
       const replay = earlier[key]
@@ -171,9 +171,9 @@ export function display(settings: Settings) {
     if (legacy) write(element('legacyBest'), time(legacy.ticks))
     write(element('busBest'), bus ? time(bus.ticks) : t.noRuns)
     button('watchBus').hidden = !bus
-    write(element('campaignBest'), campaign ? time(campaign.ticks) : t.noRuns)
+    write(element('speedrunBest'), speedrun ? time(speedrun.ticks) : t.noRuns)
     write(element('practiceBest'), practice ? time(practice.ticks) : t.noRuns)
-    button('watchCampaign').hidden = !campaign
+    button('watchSpeedrun').hidden = !speedrun
     button('watchPractice').hidden = !practice
   }
   function results(
@@ -215,15 +215,15 @@ export function display(settings: Settings) {
     if (ride) splits(districts, ride.splitTicks, previous?.districts)
     write(
       element('resultTitle'),
-      replay ? t.finishReplay : ride ? (bus ? t.totalDone : t.rideDone) : bus ? t.campaignDone : t.complete,
+      replay ? t.finishReplay : ride ? (bus ? t.totalDone : t.rideDone) : bus ? t.speedrunDone : t.complete,
     )
     write(
       element('resultMode'),
       ride
-        ? `${bus ? `${t.campaign} · ` : ''}Bangkok  /  Ducatij 404 R`
+        ? `${bus ? `${t.speedrun} · ` : ''}Bangkok  /  Ducatij 404 R`
         : bus
-          ? mode === 'campaign'
-            ? `${t.campaign} · ${t.street}`
+          ? mode === 'speedrun'
+            ? `${t.speedrun} · ${t.street}`
             : `${t.bus} · Gare Centrale`
           : `${t[mode]} · ${t.harvest}`,
     )
@@ -339,7 +339,7 @@ export function display(settings: Settings) {
     if (playing.classList.contains('pouring') !== pouring) playing.classList.toggle('pouring', pouring)
     const fraction = pouring ? run.unloaded / dischargeTime : run.cutCells / cells
     write(timer, time(run.ticks))
-    write(objective, pouring ? t.transfer : mode === 'campaign' ? t.harvest : t.practice)
+    write(objective, pouring ? t.transfer : mode === 'speedrun' ? t.harvest : t.practice)
     write(percent, `${Math.floor(fraction * 100)}%`)
     fill.value = fraction
     const kmh = Math.abs(run.speed) * 3.6

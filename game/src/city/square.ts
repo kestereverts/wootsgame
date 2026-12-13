@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { boulevard, elevation, offset, pointAt, roadDistance, roadLength } from '../simulation/streets.ts'
 import { Batch, shade } from '../world/mesh.ts'
 import { type District, spire } from './district.ts'
@@ -56,7 +56,7 @@ function palmHouse(city: District, signs: Lettering) {
 
 export function cathedralSquare(city: District, signs: Lettering) {
   palmHouse(city, signs)
-  const rng = stream(campaignSeed, 'Cathédrale')
+  const rng = stream(speedrunSeed, 'Cathédrale')
   const b = city.lot(53, -341)
   b.box(0xb7a088, 8, 11.496, -358, 50, 1.16, 17.432)
   b.box(0x8e785b, 66.8, 11.475, -340, 33.48, 1.136, 43)

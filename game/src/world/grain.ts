@@ -10,7 +10,7 @@ import {
   ShaderMaterial,
   Vec3,
 } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { output } from './exposure.ts'
 
 export function discharge(app: Application) {
@@ -19,7 +19,7 @@ export function discharge(app: Application) {
   const seeds: number[] = [],
     uv: number[] = [],
     indices: number[] = []
-  const random = stream(campaignSeed, 'discharge')
+  const random = stream(speedrunSeed, 'discharge')
   for (let i = 0; i < n; i++) {
     const a = random(),
       b = random(),

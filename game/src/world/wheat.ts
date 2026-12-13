@@ -1,6 +1,6 @@
 import { type Application, type Entity, type StandardMaterial, Texture } from 'playcanvas'
 import { length, width } from '../simulation/field.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Site } from './mesh.ts'
@@ -19,7 +19,7 @@ function blade(ctx: CanvasRenderingContext2D, x: number, y: number, side: number
 }
 
 function plant(ctx: CanvasRenderingContext2D, variant: number) {
-  const rng = stream(campaignSeed, `ear${variant}`)
+  const rng = stream(speedrunSeed, `ear${variant}`)
   ctx.save()
   ctx.translate(256 * variant + 128, 0)
   const stem = ctx.createLinearGradient(-7, 0, 9, 0)
@@ -90,7 +90,7 @@ function fieldTextures(app: Application, m: Surfaces) {
   const ctx = texture.getContext('2d'),
     far = swath.getContext('2d')
   if (!ctx || !far) throw new Error('Missing grain surface')
-  const rng = stream(campaignSeed, 'sheaves')
+  const rng = stream(speedrunSeed, 'sheaves')
   for (let i = 0; i < 8; i++) plant(ctx, i)
   for (let i = 0; i < 8; i++) {
     far.save()
@@ -115,7 +115,7 @@ function fieldTextures(app: Application, m: Surfaces) {
 function stalks(app: Application, close: boolean) {
   const b = new Batch(),
     uv: number[] = []
-  const random = stream(campaignSeed, 'stalks')
+  const random = stream(speedrunSeed, 'stalks')
   const n = close ? 8 : 1
   for (let i = 0; i < n; i++) {
     const x = close ? ((i % 2) - 0.5) * 0.2 + 0.048 * (random() - 0.5) : 0
@@ -145,8 +145,8 @@ export function crops(app: Application, m: Surfaces, layer: number, rear: number
   fieldTextures(app, m)
   const close = stalks(app, true),
     canopy = stalks(app, false)
-  const random = stream(campaignSeed, 'placement'),
-    clumpRandom = stream(campaignSeed, 'mid distance')
+  const random = stream(speedrunSeed, 'placement'),
+    clumpRandom = stream(speedrunSeed, 'mid distance')
   const tiles: { x: number; z: number; entity: Entity }[] = []
   const clumps: Site[] = []
   for (let x = -width / 2; x < width / 2; x += 8)

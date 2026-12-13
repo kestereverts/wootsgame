@@ -21,7 +21,7 @@ import { Brake, Header, Horn, Recover, steering, throttle } from './commands.ts'
 import { hz } from './harvest.ts'
 import { Motorcycle } from './motorcycle.ts'
 import { MotorcycleV4 } from './motorcycle-v4.ts'
-import { campaignSeed } from './random.ts'
+import { speedrunSeed } from './random.ts'
 
 export const firstNightRules = 4
 export const nightRules = 5
@@ -41,8 +41,8 @@ export class NightRide {
   version = nightRules
   readonly crossings = railways()
   readonly splitTicks = new Array<number>(districts.length).fill(0)
-  seed = campaignSeed
-  traffic = traffic(campaignSeed)
+  seed = speedrunSeed
+  traffic = traffic(speedrunSeed)
   phase: RidePhase = 'ready'
   ticks = 0
   s = 0
@@ -68,7 +68,7 @@ export class NightRide {
     return null
   }
 
-  reset(seed = campaignSeed, version = nightRules) {
+  reset(seed = speedrunSeed, version = nightRules) {
     this.version = version === firstNightRules ? firstNightRules : nightRules
     if (this.version === firstNightRules && !(this.bike instanceof MotorcycleV4))
       this.bike = new MotorcycleV4()

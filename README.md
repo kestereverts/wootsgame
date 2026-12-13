@@ -6,7 +6,7 @@ A 3D driving game in the browser. How fast can you get from a wheat field in Lux
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — [Campaign](game/README.md) runs from Level 1 through [Line 10](docs/LEVEL-3.md) to [Level 4 · Bangkok](docs/LEVEL-4.md). Levels 2 and 5 are deferred. Practice any leg separately. Use the play button beside a city to watch a recorded trip. The prototypes remain independent.
+**Project status** — [Speedrun](game/README.md) runs from Level 1 through [Line 10](docs/LEVEL-3.md) to [Level 4 · Bangkok](docs/LEVEL-4.md). Levels 2 and 5 are deferred. Practice any leg separately. Use the play button beside a city to watch a recorded trip. The prototypes remain independent.
 
 ![Riding the Ducatij through the rain in Nana, captured in the main game.](docs/art-direction/bangkok-nana.webp)
 
@@ -73,7 +73,7 @@ You start behind the combine. Switch to the cab or the high view. From here you 
 
 Lower the header and cut a path through the wheat. Cut stalks stay cut, so every missed strip and every bit of overlap is visible in the stubble. Take the rows lengthways for fewer turns, or cut around the edges first to give yourself room to swing the combine around.
 
-Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The campaign currently cuts straight to the bus as soon as the load is in.
+Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The speedrun currently cuts straight to the bus as soon as the load is in.
 
 **Where you save time** — Plan the last pass as carefully as the first. Finish at the wrong end of the field and you'll spend precious seconds driving back over stubble.
 
@@ -97,7 +97,7 @@ The Luxembourg run ends when the last passenger steps off at the station.
 
 **Where you save time** — A straight stop lets people cross two thresholds in parallel. Catch only one door and some riders have to walk the length of the aisle.
 
-## Timing the campaign
+## Timing the speedrun
 
 The clock starts on your first driving or harvesting input. It continues through the cut from the field to the bakery. The game prepares Luxembourg while you harvest and Bangkok while you drive the bus.
 
@@ -109,7 +109,7 @@ The clock starts on your first driving or harvesting input. It continues through
 
 Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat.
 
-> **Campaign · 09:40.592**
+> **Speedrun · 09:40.592**
 >
 > Wheat harvest 02:48.458 · Line 10 03:48.642 · Bangkok 03:03.492 · Close passes 110
 
