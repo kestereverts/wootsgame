@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { dischargeTime, hz } from '../src/simulation/harvest.ts'
+import { night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
 import { inspect } from './preview.ts'
 import { profile } from './profile.ts'
@@ -11,8 +12,9 @@ declare global {
     submitted: number
   }
 }
-const city = process.argv.includes('bus')
-const replay = city ? busReplay(!!process.env.LONG) : fieldRun(true)
+const bike = process.argv.includes('bangkok')
+const city = process.argv.includes('bus') || bike
+const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
 await inspect(async (page) => {
@@ -29,8 +31,11 @@ await inspect(async (page) => {
     await page.evaluate(() => {
       window.landscape.timeScale = 0
     })
-    await page.locator('[data-do=watchBus]').click()
-    await page.waitForFunction(() => window.landscape.root.findByName('Luxembourg City')?.enabled)
+    await page.locator(bike ? '[data-do=watchBangkok]' : '[data-do=watchBus]').click()
+    await page.waitForFunction(
+      (name) => window.landscape.root.findByName(name)?.enabled,
+      bike ? 'Bangkok' : 'Luxembourg City',
+    )
   }
   await page.waitForTimeout(1000)
   // Instrument only this bench page. Count the submitted triangles of every
@@ -71,7 +76,7 @@ await inspect(async (page) => {
 
   if (process.env.PROFILE) await page.evaluate(profile)
   const result = await page.evaluate(
-    async ({ rate, cabOnly, transfer, city }) => {
+    async ({ rate, cabOnly, transfer, city, bike }) => {
       const app = window.landscape
       const clock = document.getElementById('clock')
       const results = document.getElementById('results')
@@ -79,20 +84,38 @@ await inspect(async (page) => {
       const frames: number[] = [],
         triangles: number[] = [],
         draws: number[] = []
-      const modes = city
-        ? cabOnly
-          ? ['cab']
-          : ['chase', 'cab', 'high', 'scenic', 'saloon', 'chase', 'cab', 'high', 'scenic', 'saloon', 'chase']
-        : cabOnly
-          ? ['cab', 'transfer']
-          : ['chase', 'cab', 'high', 'chase', 'cab', 'chase', 'transfer']
-      const timings = city
-        ? cabOnly
-          ? []
-          : [22, 47, 63, 86, 109, 122, 151, 179, 191, 205]
-        : cabOnly
-          ? [transfer, 180]
-          : [22, 58, 87, 119, 145, transfer, 180]
+      const modes =
+        bike && !cabOnly
+          ? ['chase', 'cab', 'high', 'scenic', 'chase', 'cab', 'high', 'scenic', 'chase']
+          : city
+            ? cabOnly
+              ? ['cab']
+              : [
+                  'chase',
+                  'cab',
+                  'high',
+                  'scenic',
+                  'saloon',
+                  'chase',
+                  'cab',
+                  'high',
+                  'scenic',
+                  'saloon',
+                  'chase',
+                ]
+            : cabOnly
+              ? ['cab', 'transfer']
+              : ['chase', 'cab', 'high', 'chase', 'cab', 'chase', 'transfer']
+      const timings =
+        bike && !cabOnly
+          ? [24, 43, 59, 72, 100, 123, 137, 156]
+          : city
+            ? cabOnly
+              ? []
+              : [22, 47, 63, 86, 109, 122, 151, 179, 191, 205]
+            : cabOnly
+              ? [transfer, 180]
+              : [22, 58, 87, 119, 145, transfer, 180]
       let mode = 0
       const peaks = modes.map((name) => ({
         name,
@@ -181,6 +204,7 @@ await inspect(async (page) => {
       transfer: (replay.ticks - dischargeTime) / hz,
       rate: Number(process.env.RATE ?? 1),
       city,
+      bike,
       cabOnly: process.argv.includes('cab'),
     },
   )

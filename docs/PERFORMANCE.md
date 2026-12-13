@@ -4,7 +4,7 @@ The goal is to open a link, start harvesting within three seconds and finish the
 
 These are working targets for the game. The [CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes, including browser behavior. Run the full Gutland benchmark separately on comparable hardware.
 
-The main game loads the field first and the city on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. Builds fail above 750,000 JavaScript bytes or 5,000,000 total bytes. The check currently includes the deferred city assets as well. Measure actual transfers and cold startup separately.
+The main game loads the field first, then Luxembourg and Bangkok on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. During Level 4 development, the main game checks all files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 75,000 and 5,000,000 bytes. The browser test checks that none of the six vehicle exports or thirteen Bangkok maps loads with the field. The checker still prints the total across all levels. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
 
 ## What the player should experience
 
@@ -34,7 +34,7 @@ Report intervals over 50 ms separately. A good average can hide a hitch just as 
 
 Use decimal kB and MB for downloads and binary MiB for memory. Gutland's full tour fails above 200 median draws, 300 peak draws, 1.5 million peak submitted triangles, 256 MiB of tracked textures or 512 MiB of tracked resources. Its frame-time warning flags p95 above 16.7 ms or any interval above 50 ms for review on matching hardware. The memory allowances are provisional.
 
-At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Check memory while both sides of each handover are resident.
+At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Prepare Bangkok during the first bus stop. Check memory while both sides of each handover are resident.
 
 ## Why these numbers
 
@@ -52,6 +52,44 @@ Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benc
 | [Original build](../prototypes/countryside/README.md#first-benchmark) | 16.7 ms | 130 | 1,497,932 | 32.4 MiB |
 
 The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
+
+## Main game Bangkok
+
+The [Ducatij reference run](LEVEL-4.md) takes 22,019 ticks under rules 5. Use the same input trace at 1920 × 1080 on High. The production benchmark counts instanced geometry and every rendering pass. That includes the main view, linear depth prepass, wet road reflection, both façade views, the rider’s headlight, the rear camera in helmet view and post-processing. Camera changes in the mixed run occur at 24, 43, 59, 72, 100, 123, 137 and 156 seconds.
+
+Measurements on 13 December 2026 used headless Chrome 159.0.8154.58 with ANGLE Metal on an Apple M5. Start from the built game and keep these runs separate.
+
+```sh
+bun run startup
+bun run handover
+bun run benchmark high bangkok
+bun run benchmark high bangkok cab
+```
+
+The 13 December build is based on `b3e726a` plus the Level 4 work in this checkout, including the [sign and plate fix](LEVEL-4.md#checking-signs-in-motion). The [input trace](../game/src/bangkok/night-v5.json) has SHA-256 `1695ee73e9fa2a2c9969320ccbd8dde99cff47bd32fa1d98ce78ed42fe1bb20b`. The two normal-speed runs each averaged **60.0 fps** over 11,010 frames. Neither had an interval over 16.8 ms.
+
+| Measure | Median | p95 | p99 | Peak |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Mixed draws | 187 | 225 | 237 | 250 |
+| Mixed submitted triangles | 1,644,351 | 2,057,442 | 2,265,775 | 2,445,911 |
+| Helmet interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Helmet draws | 193 | 233 | 241 | 254 |
+| Helmet submitted triangles | 1,643,140 | 2,099,998 | 2,276,962 | 2,460,448 |
+
+**Both separate benchmark commands fail the all-pass triangle check.** The 1.5 million triangle limit is unchanged. The largest submission in the mixed run was in the high camera section through Yaowarat. Keep the detailed close vehicles and illuminated interiors during development. The most useful future reduction would target geometry repeated in the reflection, light and depth views.
+
+Replacing flat sign backings with fitted frames added 0.24 MiB of tracked resources and 4,656 triangles to the mixed peak, with the same draw counts. Both runs peaked at **216.14 MiB** of textures and **335.93 MiB** of tracked resources with the field loaded. The connected [handover check](../game/tests/handover.ts) measured **241.52 MiB** of textures and **453.01 MiB** tracked in the first helmet view with Luxembourg also resident. These are engine counters and exclude other browser and driver allocations.
+
+The first version of the updated helmet run averaged 59.4 fps with three intervals above 50 ms, the longest at 100.1 ms. The current build keeps the full traffic meshes near the eye and uses [simplified meshes](../game/src/bangkok/vehicles.ts) for middle distance, shadows and wet-road reflections. The spray uses instanced quads and limits large areas of overlap at low speed. On the rider, grouping 57 primitives into three draws brought the 17.92 s close pass from 399 to 240 draws at that stage of the work. Across 14 matched frames at 1600 × 960 the largest normalized RMS image difference from the regrouping was 0.000189. That comparison covers the rider grouping alone.
+
+The game prepares the street during Line 10. Neither of the two handover runs showed a loader frame. Both linked 32 programs during preparation at the first bus stop, eight during the switch to Bangkok and none on entering the helmet view. The first check after changing the shaders recorded one 200 ms interval at the cut to the motorcycle and one 66.7 ms interval on the first helmet view. The repeat peaked at 33.4 ms and 16.8 ms respectively. The cause of the one-off stalls is unconfirmed.
+
+The production estimate is **9,303,625 bytes** overall including **765,827 bytes of JavaScript**. The six vehicle exports and thirteen maps account for 4,724,173 bytes, the deferred renderer for 63,147 bytes. The rest of the build is 4,516,305 bytes, including 702,680 bytes of scripts.
+
+With an empty browser cache and an emulated 20 Mbit/s connection at 20 ms latency, the first response to throttle in the field took **2.043 s** and 3,428,678 transferred bytes. No Bangkok art was requested during that start.
+
+The [Bangkok browser suite](../game/tests/bangkok-browser.ts) checks deferred requests, wheel contacts, axle assignment, a wheelie, a live keyboard run across the median and back at consecutive junctions, six restarts, saved games, photo export, controller and touch input, and teardown. The [campaign suite](../game/tests/line-browser.ts) covers handovers and earlier saved runs. Physical phones and lower-end hardware remain unmeasured.
 
 ## Main game Line 10
 

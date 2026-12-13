@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import type { CameraComponent, Entity } from 'playcanvas'
+import oldNight from '../src/bangkok/night-v4.json'
 import recording from '../src/city/line-10-v2.json'
 import { recordKey, time } from '../src/records.ts'
-import { Brake, Header, Horn, Pipe, Recover } from '../src/simulation/commands.ts'
+import { Brake, Header } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import type { Replay } from '../src/simulation/replay.ts'
+import { type Replay, readReplay } from '../src/simulation/replay.ts'
+import { fullCampaign, night } from './bangkok-route.ts'
 import { busReplay, campaignReplay } from './bus-route.ts'
+import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
 
-const campaign = campaignReplay(),
+const firstTwo = campaignReplay(),
+  campaign = fullCampaign(firstTwo),
+  earlier = fullCampaign(firstTwo, readReplay(oldNight)),
   bus = busReplay(),
   old = fieldRun(true)
 const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
-const bindings = { Brake, Header, Pipe, Recover, Horn }
 
 await inspect(
   async (page) => {
@@ -39,46 +43,7 @@ await inspect(
         { ticks, hz },
       )
     }
-    async function drive(run: Pick<Replay, 'ticks' | 'commands'>) {
-      // Deliver the digital trace as DOM transitions. Only the application's input adapter produces commands.
-      await page.evaluate(
-        ({ run, hz, keys }) => {
-          const held = new Set<string>()
-          function change(code: string, down: boolean) {
-            if (down === held.has(code)) return
-            if (down) held.add(code)
-            else held.delete(code)
-            window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
-          }
-          for (let i = 0; i < run.commands.length; i += 2) {
-            const value = run.commands[i + 1] ?? 0
-            const next = run.commands[i + 2] ?? run.ticks
-            const tick = run.commands[i] ?? 0
-            const longitudinal = (value << 24) >> 24,
-              lateral = (value << 16) >> 24
-            change('KeyW', longitudinal > 0)
-            change('KeyS', longitudinal < 0)
-            change('KeyA', lateral < 0)
-            change('KeyD', lateral > 0)
-            change('Space', !!(value & keys.Brake))
-            for (const [code, bit] of [
-              ['KeyE', keys.Header],
-              ['KeyQ', keys.Pipe],
-              ['KeyR', keys.Recover],
-              ['KeyF', keys.Horn],
-            ] as const) {
-              if (value & bit) {
-                change(code, true)
-                change(code, false)
-              }
-            }
-            for (let t = tick; t < next; t += 12) window.landscape.fire('update', Math.min(12, next - t) / hz)
-          }
-          for (const code of held) change(code, false)
-        },
-        { run, hz, keys: bindings },
-      )
-    }
+    const drive = (run: Pick<Replay, 'ticks' | 'commands'>) => keyboard(page, run)
     async function pose() {
       return page.evaluate(() => {
         const root = window.landscape.root
@@ -119,14 +84,26 @@ await inspect(
     assert.equal(await stored(old), null)
     await capture('handover')
     await drive(bus)
+    await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    assert.equal(await text('clock'), time(firstTwo.ticks))
+    assert.ok(await page.locator('#results').isHidden())
+    assert.equal(await stored(campaign), null)
+    assert.equal(await text('district'), 'Nana')
+    await capture('night-handover')
+    await keyboard(page, night, true)
     await capture('campaign-result')
     await page.locator('#splitSheet summary').click()
-    assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), bus.stops?.map(time))
+    assert.deepEqual(
+      await page.locator('#stopTimes time').allTextContents(),
+      [...(bus.stops ?? []), ...(night.districts ?? [])].map(time),
+    )
     await capture('campaign-splits')
     await page.locator('#splitSheet summary').click()
     assert.equal(await text('resultTime'), time(campaign.ticks))
     assert.equal(await text('cutTime'), time(old.ticks))
     assert.equal(await text('finishTime'), time(bus.ticks))
+    assert.equal(await text('rideTime'), time(night.ticks))
+    assert.equal(await stored(night), null)
     assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
     assert.equal(await stored(bus), null)
     await page.evaluate(() =>
@@ -147,7 +124,11 @@ await inspect(
         '\nWheat harvest ' +
         time(old.ticks) +
         ' · Line 10 ' +
-        time(bus.ticks),
+        time(bus.ticks) +
+        ' · Bangkok ' +
+        time(night.ticks) +
+        ' · Close passes ' +
+        night.passes,
     )
     await click('home')
     await click('ride')
@@ -313,6 +294,14 @@ await inspect(
       k: recordKey('bus', recording.seed, 2),
       r: recording,
     })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(firstTwo),
+      r: firstTwo,
+    })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(earlier),
+      r: earlier,
+    })
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
@@ -332,6 +321,26 @@ await inspect(
     assert.equal(await text('resultTime'), time(old.ticks))
     await click('home')
     await click('records')
+    await click('watchCampaign3')
+    await advance(old.ticks)
+    await waitForCity()
+    await advance(bus.ticks)
+    assert.equal(await text('resultTime'), time(firstTwo.ticks))
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    await click('home')
+    await click('records')
+    await click('watchCampaign4')
+    await advance(old.ticks)
+    await waitForCity()
+    await advance(bus.ticks)
+    await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    await advance(oldNight.ticks)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(earlier.ticks))
+    assert.deepEqual(JSON.parse((await stored(earlier)) ?? 'null'), earlier)
+    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    await click('home')
+    await click('records')
     await click('watchCampaign')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     await advance(old.ticks)
@@ -340,6 +349,8 @@ await inspect(
     await advance(20 * hz)
     await capture('replay-bend')
     await advance(bus.ticks - 20 * hz)
+    await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    await advance(night.ticks)
     assert.equal(await text('resultTitle'), 'Replay complete')
     assert.equal(await text('resultTime'), time(campaign.ticks))
     assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
@@ -377,7 +388,7 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard campaign, Line 10, saved traces, v1, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      'Keyboard campaign, Bangkok handover, Line 10, saved traces, v1 through v5, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
       { campaign: time(campaign.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
     )
   },

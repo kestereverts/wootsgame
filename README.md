@@ -1,12 +1,14 @@
 # woot's game
 
-*Harvest a field. Get the grain to Luxembourg City. Get the night shift home.*
+*Harvest a field. Get the night shift home. Beat the train to Talat Noi.*
 
-A 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? The combine and the articulated bus share a single stopwatch.
+A 3D driving game in the browser. How fast can you get from a wheat field in Luxembourg to a night market in Bangkok? The combine, articulated bus and Ducatij share a single stopwatch.
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — [Campaign](game/README.md) runs from Level 1 to [Level 3](docs/LEVEL-3.md). The last grain hits the trailer and the camera cuts to fleet 317 outside the bakery. Level 2 delivery stays on the drawing board. Practice either job separately, or choose **Ride along** to watch the Saturday morning service. The prototypes remain independent.
+**Project status** — [Campaign](game/README.md) runs from Level 1 through [Line 10](docs/LEVEL-3.md) to [Level 4 · Bangkok](docs/LEVEL-4.md). Levels 2 and 5 are deferred. Practice any leg separately. Use the play button beside a city to watch a recorded trip. The prototypes remain independent.
+
+![Riding the Ducatij through the rain in Nana, captured in the main game.](docs/art-direction/bangkok-nana.webp)
 
 ![Fleet 317 at the Corniche, with the bridge across the valley in the distance. Captured in the main game.](docs/art-direction/line10-corniche.webp)
 
@@ -27,7 +29,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. At the bakery, press **E** to kneel and open the doors. Press **E** again to close when clear. See [controls, records and replay](game/README.md).
+Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. At the bakery, press **E** to kneel and open the doors. Press **E** again to close when clear. In Bangkok, hold **W** to accelerate and tap **A** or **D** to pick a gap. Hold **E** under power for a wheelie. See [controls, records and replay](game/README.md).
 
 ## Run a prototype
 
@@ -95,38 +97,35 @@ The Luxembourg run ends when the last passenger steps off at the station.
 
 **Where you save time** — A straight stop lets people cross two thresholds in parallel. Catch only one door and some riders have to walk the length of the aisle.
 
-## Timing the Luxembourg run
+## Timing the campaign
 
-The clock starts on your first driving or harvesting input. It continues through the cut from the field to the bakery. The game prepares the city while you harvest.
+The clock starts on your first driving or harvesting input. It continues through the cut from the field to the bakery. The game prepares Luxembourg while you harvest and Bangkok while you drive the bus.
 
 | Split | Recorded when |
 | --- | --- |
 | Field | The last grain lands in the trailer |
 | Bus | The last passenger steps off at the station |
+| Bangkok | The rear wheel crosses the line at Talat Noi |
 
 Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat.
 
-> **Campaign · 06:37.100**
+> **Campaign · 09:40.592**
 >
-> Wheat harvest 02:48.458 · Line 10 03:48.642
+> Wheat harvest 02:48.458 · Line 10 03:48.642 · Bangkok 03:03.492 · Close passes 110
 
 Keep the field, traffic and passenger counts consistent between attempts. The first field uses a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
 
-## Two more level ideas for Thailand
+## Thailand
 
-woot once owned a motorcycle. On another occasion, a roof leak flooded his condo in Thailand. One way to tie those stories together in the game would be to put the ride first and give him a very good reason to hurry home.
+### 4. Bangkok in the rain
 
-As the last passenger steps off in Luxembourg, a message lights up on your phone. *“Is that water coming out from under your door?”* You look up from the screen. It's raining in Bangkok and you're sitting on a motorcycle. In the longer run, the station becomes a split and the clock keeps ticking.
+The last passenger steps off at Gare Centrale. The next sound is rain on a helmet. Ride the [Ducatij 404 R](game/assets/scripts/ducatij/) down a single 7.2 km avenue. Keep left, read the brake lights and watch for scooters filtering through the queues. The gaps in the median lead into oncoming traffic. Three commuter trains cross the road at street level.
 
-### Bangkok slalom
+**Where you save time** — Look two gaps ahead. A short countersteer starts a bank. Leave enough distance to stand the bike up again. At the flashing crossbucks, decide early whether you have room to clear the tracks. The finish is under the lanterns beside the fried chicken stall.
 
-Get to the condo as fast as possible. Weave through queues of taxis, tuk-tuks and buses as the lights change. A gap between two cars might close just as the next lane starts moving. Give traffic the same starting positions and signal timings on every attempt so players can learn the route.
+[See the route and model](docs/LEVEL-4.md). The ride and destination are fictional. The bike name and food tour come from two separate stories.
 
-**Where you save time** — Look two gaps ahead. Squeeze past a taxi on the wrong side and you could spend the next few seconds staring at the back of a bendy bus.
-
-Cross the entrance to the condo car park to record the motorcycle split. The lift doors slide shut behind you, then open upstairs onto a wet hallway.
-
-### The flooded condo
+### 5. The flooded condo · planned
 
 Water is dripping from the ceiling and spreading across the floor. There's a squeegee by the door and a drain in the bathroom. How quickly can you get the floor dry?
 
@@ -146,7 +145,7 @@ Let the jokes live in the world. One idea for the finish is a regular passenger 
 
 ## Still on the drawing board
 
-The continuous timed run and individual practice modes are settled. The bakery shift, route choices, exact split triggers, harvest threshold and order of the Thailand levels are proposals.
+The harvest, Saturday shift and Bangkok ride are playable. The delivery and flooded condo remain proposals.
 
 - Which bakery and bus stops would woot recognise? Is there a route he actually drove that we could work in?
 - What's the first thing one of us would say if we saw him pull up in that combine?

@@ -1,9 +1,13 @@
+import { firstNightRules, NightRide, nightRules } from './bangkok.ts'
 import { Bus, originalRouteRules, routeRules } from './bus.ts'
-import { Horn, validCommand } from './commands.ts'
+import { Horn, Pipe, validCommand } from './commands.ts'
 import { Harvest, hz, rules } from './harvest.ts'
 import { isSeed } from './random.ts'
 
-export type Mode = 'campaign' | 'practice' | 'bus'
+export type Mode = 'campaign' | 'practice' | 'bus' | 'bangkok'
+export function currentRules(mode: Mode) {
+  return mode === 'practice' ? rules : mode === 'bus' ? routeRules : nightRules
+}
 export { routeRules }
 export type Replay = {
   format: 1
@@ -16,6 +20,10 @@ export type Replay = {
   commands: number[]
   fieldTicks?: number
   stops?: number[]
+  districts?: number[]
+  strikes?: number
+  passes?: number
+  wheelieMm?: number
 }
 export const maxTicks = hz * 60 * 30
 
@@ -23,26 +31,37 @@ export class Journey {
   readonly field = new Harvest()
   readonly bus = new Bus()
   private mode: Mode = 'practice'
-  private legacy = false
+  readonly ride = new NightRide()
+  private version = rules
+  get leg() {
+    if (this.mode === 'bangkok') return 'bangkok'
+    if (this.mode === 'bus') return 'city'
+    if (this.version === rules || this.field.phase !== 'finished') return 'field'
+    return this.version >= firstNightRules && this.bus.finished ? 'bangkok' : 'city'
+  }
   get inCity() {
-    return (
-      this.mode === 'bus' || (this.mode === 'campaign' && !this.legacy && this.field.phase === 'finished')
-    )
+    return this.leg === 'city'
   }
   get finished() {
-    return this.inCity ? this.bus.finished : this.field.phase === 'finished'
+    return this.leg === 'bangkok'
+      ? this.ride.finished
+      : this.inCity
+        ? this.bus.finished
+        : this.field.phase === 'finished'
   }
   get ticks() {
-    return this.field.ticks + this.bus.ticks
+    return this.field.ticks + this.bus.ticks + this.ride.ticks
   }
-  reset(mode: Mode, seed: string, version = routeRules) {
+  reset(mode: Mode, seed: string, version = currentRules(mode)) {
     this.mode = mode
-    this.legacy = version === rules
+    this.version = version
+    this.ride.reset(seed, version)
     this.field.reset(seed)
     this.bus.reset(version === originalRouteRules ? originalRouteRules : routeRules)
   }
   step(data: number) {
-    if (this.inCity) this.bus.step(data, this.mode === 'campaign')
+    if (this.leg === 'bangkok') this.ride.step(data, this.mode === 'campaign')
+    else if (this.inCity) this.bus.step(data, this.mode === 'campaign')
     else this.field.step(data)
   }
 }
@@ -63,12 +82,21 @@ export class Recorder {
     this.previous = data
   }
 
-  result(run: Harvest, mode: Mode, bus?: Bus): Replay | null {
-    const ticks = run.ticks + (bus?.ticks ?? 0)
-    if ((bus ? !bus.finished : run.phase !== 'finished') || ticks > maxTicks) return null
+  result(run: Harvest, mode: Mode, bus?: Bus, ride?: NightRide): Replay | null {
+    const ticks = run.ticks + (bus?.ticks ?? 0) + (ride?.ticks ?? 0)
+    if ((ride ? !ride.finished : bus ? !bus.finished : run.phase !== 'finished') || ticks > maxTicks)
+      return null
     return {
       format: 1,
-      rules: bus?.version ?? rules,
+      rules: ride?.version ?? bus?.version ?? rules,
+      ...(ride
+        ? {
+            districts: [...ride.splitTicks],
+            strikes: ride.strikes,
+            passes: ride.passes,
+            wheelieMm: Math.round(1000 * ride.bestLift),
+          }
+        : {}),
       ...(bus ? { fieldTicks: run.ticks, stops: [...bus.splitTicks] } : {}),
       mode,
       seed: run.seed,
@@ -104,13 +132,25 @@ export function readReplay(value: unknown): Replay {
   if (
     !record(value) ||
     value.format !== 1 ||
-    (value.rules !== rules && value.rules !== originalRouteRules && value.rules !== routeRules)
+    (value.rules !== rules &&
+      value.rules !== originalRouteRules &&
+      value.rules !== routeRules &&
+      value.rules !== firstNightRules &&
+      value.rules !== nightRules)
   )
     throw new Error('Unsupported replay version')
   const { mode, seed, ticks, targetTick, cutCells, commands } = value
   if (
-    (mode !== 'campaign' && mode !== 'practice' && mode !== 'bus') ||
-    (value.rules === rules ? mode === 'bus' : mode === 'practice') ||
+    (mode !== 'campaign' && mode !== 'practice' && mode !== 'bus' && mode !== 'bangkok') ||
+    (mode === 'practice' && value.rules !== rules) ||
+    (mode === 'bus' && value.rules !== routeRules && value.rules !== originalRouteRules) ||
+    (mode === 'bangkok' &&
+      (value.rules < firstNightRules || value.stops !== undefined || value.fieldTicks !== undefined)) ||
+    (value.rules < firstNightRules &&
+      (value.districts !== undefined ||
+        value.strikes !== undefined ||
+        value.wheelieMm !== undefined ||
+        value.passes !== undefined)) ||
     !isSeed(seed) ||
     typeof ticks !== 'number' ||
     !Number.isInteger(ticks) ||
@@ -157,11 +197,29 @@ export function readReplay(value: unknown): Replay {
   run.reset(mode, seed, value.rules)
   for (let tick = 0; tick < ticks; tick++) {
     const data = player.input(tick)
-    if (!run.inCity && data & Horn) throw new Error('Invalid field command')
+    if (run.leg === 'field' && data & Horn) throw new Error('Invalid field command')
+    if (run.leg === 'bangkok' && data & Pipe) throw new Error('Invalid bike command')
     run.step(data)
     if (run.ticks !== tick + 1) throw new Error('Replay diverged')
   }
-  if (value.rules !== rules) {
+  if (value.rules >= firstNightRules) {
+    const stages: unknown = value.districts
+    const ride = run.ride
+    if (
+      !Array.isArray(stages) ||
+      stages.length !== ride.splitTicks.length ||
+      ride.splitTicks.some((tick, i) => tick !== stages[i]) ||
+      value.strikes !== ride.strikes ||
+      value.passes !== ride.passes ||
+      value.wheelieMm !== Math.round(1000 * ride.bestLift)
+    )
+      throw new Error('Bangkok result mismatch')
+    replay.districts = [...ride.splitTicks]
+    replay.strikes = ride.strikes
+    replay.passes = ride.passes
+    replay.wheelieMm = Math.round(1000 * ride.bestLift)
+  }
+  if (value.rules !== rules && mode !== 'bangkok') {
     const splits: unknown = value.stops
     if (
       value.fieldTicks !== run.field.ticks ||

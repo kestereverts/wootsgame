@@ -74,7 +74,8 @@ export function controls(
     },
     { signal },
   )
-  let padGlance = false
+  let padGlance = false,
+    padLift = false
   let queued = 0,
     padDrive = 0,
     padTurn = 0,
@@ -152,7 +153,7 @@ export function controls(
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
     queued = padDrive = padTurn = 0
     padBrake = false
-    padGlance = false
+    padGlance = padLift = false
     waitForRelease = true
   }
   function poll() {
@@ -167,7 +168,7 @@ export function controls(
     if (!pad) {
       previous = padDrive = padTurn = padLook = 0
       padBrake = false
-      padGlance = false
+      padGlance = padLift = false
       return
     }
     let buttons = 0
@@ -194,6 +195,7 @@ export function controls(
     padLook = axis(pad.axes[2] ?? 0) * Math.PI
     padBrake = Boolean(buttons & 2)
     padGlance = !!(buttons & 2048)
+    padLift = !!(buttons & 1)
     if (pressed & 1) queued |= Header
     if (pressed & 4) queued |= Pipe
     if (pressed & 16) queued |= Recover
@@ -206,13 +208,17 @@ export function controls(
     for (const value of pointers.values()) if (value === name) return 1
     return 0
   }
-  function sample(bus = false) {
+  function sample(leg: 'field' | 'city' | 'bangkok') {
     const drive = active('drive') - active('reverse') || padDrive
     const steer = active('right') - active('left') || padTurn
     const data = command(
       drive,
       steer,
-      (bus ? queued : queued & ~Horn) | (active('brake') || padBrake ? Brake : 0),
+      (leg === 'bangkok'
+        ? (queued & ~Pipe) | (active('header') || padLift ? Header : 0)
+        : leg === 'city'
+          ? queued
+          : queued & ~Horn) | (active('brake') || padBrake ? Brake : 0),
     )
     queued = 0
     return data

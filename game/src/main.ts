@@ -1,12 +1,14 @@
 import { Application } from 'playcanvas'
 import { audio } from './audio.ts'
+import nightTrace from './bangkok/night-v5.json'
 import type { BusCamera, Direction } from './city/cameras.ts'
 import service from './city/line-10-v2.json'
-import { display, element, type Screen } from './display.ts'
+import { display, type EarlierRuns, element, type Screen } from './display.ts'
 import { controls, type Shortcut } from './input.ts'
 import { photography } from './photo.ts'
 import { best, keep, preferences, savePreferences, time } from './records.ts'
-import { originalRouteRules } from './simulation/bus.ts'
+import { firstNightRules } from './simulation/bangkok.ts'
+import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import { hz } from './simulation/harvest.ts'
 import { campaignSeed } from './simulation/random.ts'
 import { Journey, type Mode, Playback, Recorder, type Replay, readReplay } from './simulation/replay.ts'
@@ -38,7 +40,6 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       .prepare(journey.bus, mode === 'campaign')
       .then((result) => {
         city = result
-        loader.hidden = true
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
@@ -49,14 +50,36 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         preparing = false
       })
   }
+  let night: Awaited<ReturnType<typeof scene.prepareNight>> | undefined
+  let nightLoading = false,
+    nightFailed = false
+  function prepareNight() {
+    if (night || nightLoading) return
+    nightLoading = true
+    nightFailed = false
+    scene
+      .prepareNight(mode === 'campaign')
+      .then((result) => {
+        night = result
+      })
+      .catch((e: unknown) => {
+        if (signal.aborted) return
+        nightFailed = true
+        console.error(e)
+      })
+      .finally(() => {
+        nightLoading = false
+      })
+  }
   const recorder = new Recorder()
   const records = {
     campaign: best('campaign'),
     practice: best('practice'),
     bus: best('bus'),
+    bangkok: best('bangkok'),
     legacy: best('campaign', campaignSeed, 1),
   }
-  let earlier: { campaign: Replay | null; bus: Replay | null } | undefined
+  let earlier: EarlierRuns | undefined
   let screen: Screen = 'home'
   let parent: 'home' | 'pause' | 'playing' = 'home'
   let mode: Mode = 'campaign'
@@ -64,17 +87,26 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   let manualCamera = false
   let playback: Playback | null = null
   let last: Replay | null = null
-  let demonstration: Replay | null = null
+  let demonstration: Replay | null = null,
+    nightDemo: Replay | null = null
   let accumulator = 0
   const input = controls(signal, () => screen === 'playing', shortcut, sound.unlock)
   scene.quality(settings.quality)
+  function busState() {
+    return journey.inCity || (mode === 'campaign' && journey.bus.finished) ? journey.bus : null
+  }
+  function bikeState() {
+    return journey.leg === 'bangkok' ? journey.ride : null
+  }
+  function hud() {
+    ui.update(run, mode, !!playback, busState(), input.device(), bikeState())
+  }
   function show(next: Screen) {
     screen = next
     input.clear()
     accumulator = 0
     ui.show(next, !!playback)
-    if (next === 'playing')
-      ui.update(run, mode, !!playback, journey.inCity ? journey.bus : null, input.device())
+    if (next === 'playing') hud()
   }
   function start(next: Mode, replay: Replay | null = null) {
     mode = next
@@ -86,21 +118,22 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     scene.clearTracks()
     journey.reset(next, replay?.seed ?? campaignSeed, replay?.rules)
     if (next === 'bus' || (next === 'campaign' && replay?.rules !== 1)) prepare()
+    if (next === 'bangkok') prepareNight()
     show('playing')
   }
   function finish() {
-    if (journey.inCity) {
+    if (journey.leg !== 'field') {
       camera = 'chase'
       manualCamera = false
     }
-    const previous = records[mode]
-    last = playback?.replay ?? recorder.result(run, mode, journey.inCity ? journey.bus : undefined)
+    const previous = playback && playback.replay.rules !== records[mode]?.rules ? null : records[mode]
+    last = playback?.replay ?? recorder.result(run, mode, busState() ?? undefined, bikeState() ?? undefined)
     let saved = true
     if (!playback && last && (!previous || last.ticks < previous.ticks)) {
       records[mode] = last
       saved = keep(last)
     }
-    ui.results(run, mode, previous, !!playback, !!last, saved, journey.inCity ? journey.bus : null)
+    ui.results(run, mode, previous, !!playback, !!last, saved, busState(), bikeState())
     show('results')
   }
   function direction(): Direction {
@@ -111,9 +144,9 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       ? 'cab'
       : value === 'cab'
         ? 'high'
-        : value === 'high' && journey.inCity
+        : value === 'high' && journey.leg !== 'field'
           ? 'scenic'
-          : value === 'scenic'
+          : value === 'scenic' && journey.inCity
             ? 'saloon'
             : 'chase'
   }
@@ -122,7 +155,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       photo.start(nextCamera(photo.view.camera), 'manual', 0)
       return
     }
-    if (journey.inCity) manualCamera = true
+    if (journey.leg !== 'field') manualCamera = true
     camera = nextCamera(camera)
   }
   function photograph() {
@@ -130,7 +163,10 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       show(photoParent)
       return
     }
-    if (!city || !journey.inCity || (screen !== 'playing' && screen !== 'pause' && screen !== 'results'))
+    if (
+      !(journey.inCity ? city : journey.leg === 'bangkok' && night) ||
+      (screen !== 'playing' && screen !== 'pause' && screen !== 'results')
+    )
       return
     photoParent = screen
     photo.start(input.glancing() ? 'kerb' : camera, direction(), input.viewAngle())
@@ -150,9 +186,11 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   }
   async function share() {
     const t = text(settings.language)
-    const result = journey.inCity
-      ? `woot's game · ${t[mode]} · ${time(journey.ticks)}\n${run.ticks ? `${t.harvest} ${time(run.ticks)} · ` : ''}${t.bus} ${time(journey.bus.ticks)}`
-      : `woot's game · ${t[mode]} · ${t.harvest} · ${time(run.ticks)}\n${t.target} · ${time(run.targetTick)}`
+    const result = bikeState()
+      ? `woot's game · ${t[mode]} · ${time(journey.ticks)}\n${run.ticks ? `${t.harvest} ${time(run.ticks)} · ${t.bus} ${time(journey.bus.ticks)} · ` : ''}${t.bangkok} ${time(journey.ride.ticks)} · ${t.closePass} ${journey.ride.passes}`
+      : journey.inCity
+        ? `woot's game · ${t[mode]} · ${time(journey.ticks)}\n${run.ticks ? `${t.harvest} ${time(run.ticks)} · ` : ''}${t.bus} ${time(journey.bus.ticks)}`
+        : `woot's game · ${t[mode]} · ${t.harvest} · ${time(run.ticks)}\n${t.target} · ${time(run.targetTick)}`
     try {
       await navigator.clipboard.writeText(result)
       if (!signal.aborted && screen === 'results') element('share').textContent = t.copied
@@ -177,7 +215,12 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       case 'campaign':
       case 'practice':
       case 'bus':
+      case 'bangkok':
         start(name)
+        break
+      case 'nightDemo':
+        nightDemo ??= readReplay(nightTrace)
+        start('bangkok', nightDemo)
         break
       case 'ride':
         demonstration ??= readReplay(service)
@@ -185,10 +228,13 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         break
       case 'records':
         earlier ??= {
+          fourth: best('campaign', campaignSeed, firstNightRules),
+          bangkok: best('bangkok', campaignSeed, firstNightRules),
+          third: best('campaign', campaignSeed, routeRules),
           campaign: best('campaign', campaignSeed, originalRouteRules),
           bus: best('bus', campaignSeed, originalRouteRules),
         }
-        ui.records(records.campaign, records.practice, records.bus, records.legacy, earlier)
+        ui.records(records.campaign, records.practice, records.bus, records.legacy, earlier, records.bangkok)
         show('records')
         break
       case 'controls':
@@ -198,6 +244,18 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         break
       case 'watchCampaign':
         if (records.campaign) start('campaign', records.campaign)
+        break
+      case 'watchCampaign4':
+        if (earlier?.fourth) start('campaign', earlier.fourth)
+        break
+      case 'watchBangkok4':
+        if (earlier?.bangkok) start('bangkok', earlier.bangkok)
+        break
+      case 'watchCampaign3':
+        if (earlier?.third) start('campaign', earlier.third)
+        break
+      case 'watchBangkok':
+        if (records.bangkok) start('bangkok', records.bangkok)
         break
       case 'watchBus':
         if (records.bus) start('bus', records.bus)
@@ -233,7 +291,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         photograph()
         break
       case 'savePhoto':
-        photo.save(journey.bus.ticks)
+        photo.save(bikeState()?.ticks ?? journey.bus.ticks, !!bikeState())
         break
       case 'zoomIn':
       case 'zoomOut':
@@ -306,16 +364,25 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       accumulator += dt * hz
       while (accumulator >= 1) {
         accumulator--
-        if (journey.inCity && !city) {
+        if ((journey.inCity && !city) || (journey.leg === 'bangkok' && !night)) {
           accumulator = 0
           break
         }
         const tick = journey.ticks
-        const field = !journey.inCity
-        const data = playback ? playback.input(tick) : input.sample(!field)
+        const leg = journey.leg
+        const data = playback ? playback.input(tick) : input.sample(leg)
         journey.step(data)
-        if (field) scene.trace(run)
-        if (field && journey.inCity) {
+        if (leg === 'field') scene.trace(run)
+        if (leg === 'bangkok') night?.trace(journey.ride)
+        if (
+          leg === 'city' &&
+          mode === 'campaign' &&
+          journey.bus.ticks === 4 * hz &&
+          (!playback || playback.replay.rules >= firstNightRules)
+        )
+          prepareNight()
+        if (leg !== journey.leg) {
+          manualCamera = false
           input.clear()
           camera = 'chase'
         }
@@ -325,7 +392,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
           break
         }
       }
-      ui.update(run, mode, !!playback, journey.inCity ? journey.bus : null, input.device())
+      hud()
     }
     const menu =
       screen === 'home' ||
@@ -334,13 +401,34 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     const transfer = run.phase === 'unloading' || run.phase === 'finished'
     const paused = !menu && screen !== 'playing'
     const drivingBus = !menu && journey.inCity
-    loader.hidden = !drivingBus || !!city || screen !== 'playing'
-    if (!loader.hidden)
-      loader.textContent = failed ? text(settings.language).cityFailed : text(settings.language).cityLoading
-    scene.farm.enabled = !drivingBus || !city
+    const riding = !menu && journey.leg === 'bangkok'
+    loader.hidden = screen !== 'playing' || !((drivingBus && !city) || (riding && !night))
+    if (!loader.hidden) {
+      const t = text(settings.language)
+      loader.textContent = (riding ? nightFailed : failed)
+        ? t.cityFailed
+        : riding
+          ? t.nightLoading
+          : t.cityLoading
+    }
+    scene.farm.enabled = !((drivingBus && city) || (riding && night))
     if (city) city.root.enabled = drivingBus
-    if (city && drivingBus) {
-      const picture = screen === 'photo' ? photo.view : null
+    if (night) night.root.enabled = riding
+    scene.night(riding && !!night)
+    const picture = screen === 'photo' ? photo.view : null
+    if (night && riding) {
+      night.update(
+        journey.ride,
+        picture?.camera ?? (input.glancing() ? 'kerb' : camera),
+        settings.quality,
+        picture?.look ?? input.viewAngle(),
+        picture?.direction ?? direction(),
+        picture?.yaw,
+        picture?.tilt,
+        picture?.zoom,
+        paused ? 0 : dt,
+      )
+    } else if (city && drivingBus) {
       city.update(
         journey.bus,
         picture?.camera ?? (input.glancing() ? 'kerb' : camera),
@@ -371,6 +459,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
       paused,
       drivingBus && city ? journey.bus : null,
       camera === 'cab' || input.glancing(),
+      riding && night ? journey.ride : null,
     )
   }
   app.on('update', update)

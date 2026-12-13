@@ -9,6 +9,7 @@ declare global {
   }
 }
 
+const bangkok = process.argv.includes('bangkok')
 const dest = process.env.MOVIE
 if (!dest) throw new Error('Provide MOVIE for the WebM output file')
 const stream = createWriteStream(dest, { flags: 'wx' })
@@ -23,8 +24,11 @@ try {
             stream.write(Buffer.from(base64, 'base64'), (e) => (e ? reject(e) : resolve()))
           }),
       )
-      await page.locator('#home [data-do=ride]').click()
-      await page.waitForFunction(() => window.landscape.root.findByName('Luxembourg City')?.enabled)
+      await page.locator(bangkok ? '#home [data-do=nightDemo]' : '#home [data-do=ride]').click()
+      await page.waitForFunction(
+        (name) => window.landscape.root.findByName(name)?.enabled,
+        bangkok ? 'Bangkok' : 'Luxembourg City',
+      )
       const report = await page.evaluate(async (seconds) => {
         const canvas = document.querySelector('#game')
         if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Game surface unavailable')

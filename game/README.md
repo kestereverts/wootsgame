@@ -1,6 +1,6 @@
 # woot's game
 
-Harvest in Gutland, unload into the red trailer and take the night shift home on Line 10. The campaign cuts directly from the field to the bus. Level 2 delivery is reserved for later. Both playable legs have their own practice mode. **Ride along** plays a complete recorded bus trip, including the view from the [Dreamlike bend](../docs/LEVEL-3.md).
+Harvest in Gutland, unload into the red trailer, take the night shift home on Line 10 and ride through Bangkok on a Ducatij. The campaign cuts directly between Levels 1, 3 and 4. Each job has a practice mode. The play buttons beside [Line 10](../docs/LEVEL-3.md) and [Bangkok](../docs/LEVEL-4.md) run recorded inputs from start to finish.
 
 ## Run locally
 
@@ -8,7 +8,7 @@ From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run de
 
 ## Rules
 
-Choose Start campaign, Practice harvest or Practice Line 10. The clock starts on your first driving or harvesting input. Lower the header, cut at least 95% of the field and stop with the extended pipe above the trailer. Allow the grain to finish pouring. A fast run should take about three minutes. The time target is for tuning and never ends a run.
+Choose Start campaign to play all three legs, or start a practice run from the title screen. The clock starts on your first driving or harvesting input. Lower the header, cut at least 95% of the field and stop with the extended pipe above the trailer. Allow the grain to finish pouring. A fast run should take about three minutes. The time target is for tuning and never ends a run.
 
 In the field the chase camera is the default. Switch to the cab to see the cutting edge and mirrors, or look down from the high camera to plan the next pass. Collisions cost momentum and recovery keeps the timer running. Pausing freezes the run.
 
@@ -19,7 +19,7 @@ It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In 
 1. Press **E** to serve the stop. The bus kneels automatically where needed. Press **E** again to close when everyone is clear. **Q** lets you lower or raise the bus manually with the doors shut.
 2. Follow the parapet into **Ville Haute**. Brake before the shelter and pull into the amber bay. You can press **E** while coasting or braking at up to 7.2 km/h. The bus finishes stopping and checks the doors again. An amber ring means the bus will kneel first. A solid green light means that door can open at ride height. Hold **Shift** for the right mirror.
 3. Choose the shorter dogleg to the right or carry on along the boulevard past the orangerie. Both lead to **Pont Adolphe**. A driver coming the other way might recognise you. **F** sounds the horn.
-4. Steer into the bay at **Avenue de la Liberté** and press **E**. Obey the signal after the stop. Pass the parked coach on its left and pull back to the kerb at **Gare Centrale**. Stay upright at this high platform and press **E**. The last passenger’s step stops the clock.
+4. Steer into the bay at **Avenue de la Liberté** and press **E**. Obey the signal after the stop. Pass the parked coach on its left and pull back to the kerb at **Gare Centrale**. Stay upright at this high platform and press **E**. The last passenger’s step stops the bus clock. In Campaign the timer keeps running as you take the bike.
 
 | Platform | Kerb | Step upright / lowered | Service |
 | --- | ---: | ---: | --- |
@@ -31,6 +31,14 @@ It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In 
 Aim to put the bus centreline inside the painted bay at either entrance. The game allows 1.5 m past either end of the paint and about 20° of angle. If both doors are within 1.2 m of the kerb, both can serve. If you stop wider, the closest usable entrance can still open. Touching the kerb counts. The bus stays where you parked and the passengers walk the extra distance. Back up gently or use **R** to recover a missed stop.
 
 Kneeling takes 144 ticks, opening or closing 96, and rising 180. Each available doorway has its own queue. Anyone getting off goes first. Riders take 60 ticks to cross a step up to 120 mm or 84 on a higher one, plus time to walk from their seat or waiting spot. At Ville Haute a well-placed bus can save the lowering and refill time. Review **Line 10 splits** on the results screen to compare stops.
+
+## Bangkok
+
+Start in Nana on the left of the median. **W** accelerates, **S** and **Space** brake. Lean with **A** and **D**. Start a turn before reaching the gap. A short countersteer rolls the bike into the turn. Release early to leave room for the bike to stand up and settle. The rear wheel drives the bike. Hold **E** under power in a low gear to shift back. With enough grip, the front lifts. Release **E** to land before you need to steer.
+
+The little map shows traffic ahead. Watch for scooters between cars. Cross to the right only through the openings at junctions. Traffic on that side is coming towards you. Side streets are closed to the rider. Red lamps and a bell announce a crossing train. Allow room for the traffic queue as well as your own braking distance. The clock keeps running during collisions, recovery and waits at the railway.
+
+The finish is the chequered line at the Talat Noi market, 7.2 km from the start. Six district times help compare approaches. Close passes and wheelies are statistics. Only the time decides the record. [The level guide](../docs/LEVEL-4.md) has the route and handling details.
 
 ## Controls
 
@@ -44,10 +52,11 @@ Kneeling takes 144 ticks, opening or closing 96, and rising 180. Each available 
 | Recover to the last safe checkpoint | R | Left bumper |
 | Open doors or request closure | E | A |
 | Kneel or return to ride height | Q | X |
+| Hold to lift the front under power on the bike | E | A |
 | Horn | F | Right bumper |
-| Hold the kerb mirror | Shift | Right stick click |
-| Cycle chase, cab and high views, plus scenic and saloon on the bus | C | Y |
-| Freeze a bus photo, then drag to compose or scroll to zoom | V | Pause menu |
+| Hold the kerb mirror or look back on the bike | Shift | Right stick click |
+| Cycle chase, cab and high views, plus tracking on the bike, scenic and saloon on the bus | C | Y |
+| Freeze a bus or motorcycle photo, then drag to compose or scroll to zoom | V | Pause menu |
 | Look around in an exterior view | Drag across the field | Right stick |
 | Pause and resume | Esc or P | Menu |
 | Select and confirm | ↑ / ↓ and Enter | D-pad and A |
@@ -61,11 +70,11 @@ The field is 48 × 88 m. The 10 m cutter leaves a little room for overlap on fiv
 
 ## Records and replay
 
-The fastest finish in each mode stays in this browser with its input trace. Use Personal bests to watch it. Watch the latest finish directly from Results or copy its split and total into chat. Replaying a run cannot replace a record. If browser storage is unavailable, the best run remains available during the session. A recording covers up to 30 minutes at 120 Hz. Longer runs still finish and can be timed and shared. The online leaderboard is a later milestone.
+The fastest recorded finish in each mode stays in this browser with its input trace. Use Personal bests to watch it. Watch the latest finish directly from Results or copy its split and total into chat. Replaying a run cannot replace a record. If browser storage is unavailable, the best run remains available during the session. A recording covers up to 30 minutes at 120 Hz. Longer runs still finish and can be timed and shared. The online leaderboard is a later milestone.
 
-Record format 1 keeps scores separate by rules version. Harvest practice and original campaigns use rules 1. The first connected campaign and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The campaign and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and sound. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
+Record format 1 keeps scores separate by rules version. Harvest practice and original campaigns use rules 1. The first connected campaign and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Rules 4 introduced Bangkok. Rules 5 use the new two-tyre simulation for the campaign and motorcycle practice. The [current ride](src/bangkok/night-v5.json) takes 22,019 ticks with a 15.304 m wheelie and no impacts. The [earlier ride](src/bangkok/night-v4.json) finishes at its original 22,035 ticks. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The campaign and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and sound. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
 
-The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z south, positive heading turns clockwise. [Commands](src/simulation/commands.ts) encode signed throttle and steering in two bytes, then flags for brake, header, pipe and recovery. The bus uses the two implement flags for doors and kneeling. Rules 2 and 3 support a horn bit during the city leg. Each [replay](src/simulation/replay.ts) stores alternating tick and command integers. Tick zero is the first active input. A command holds up to the next change. Actions pulse for one tick. Positions, the 384 × 704 harvest mask and results are recomputed by the live simulation. A stored result is accepted only if its format, rules, mode, seed, finish tick, coverage and threshold tick match.
+The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z south, positive heading turns clockwise. [Commands](src/simulation/commands.ts) encode signed throttle and steering in two bytes, then flags for brake, header, pipe and recovery. The bus uses the two implement flags for doors and kneeling. The bike uses the first flag as a held rider weight shift. The horn bit is available during the bus and motorcycle legs. Each [replay](src/simulation/replay.ts) stores alternating tick and command integers. Tick zero is the first active input. A command holds up to the next change. Discrete actions pulse for one tick. Positions, the 384 × 704 harvest mask and results are recomputed by the live simulation. A stored result is accepted only if its format, rules, mode, seed, finish tick, coverage and threshold tick match.
 
 | State | Entry and next step |
 | --- | --- |
@@ -73,7 +82,8 @@ The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z
 | Driving | Advance on the first driving or harvesting command. Only forward travel with the header fully lowered cuts fresh cells. Collisions stop the machine. Recovery returns to a previous straight stretch and preserves work and time. |
 | Unloading | Reach 95%, extend the pipe, position its outlet inside the trailer and stop. Lock driving and transfer for 1,440 ticks. |
 | Handover | On the last unloading tick transfer control to 317 and clear held controls. The following tick belongs to the city. |
-| Service | Drive, lower if needed, open, board, close and rise. Each stop unlocks the next one. At the terminus the final crossing completes the run. |
+| Service | Drive, lower if needed, open, board, close and rise. Each stop unlocks the next one. At the terminus, finish or change to the bike according to the recording version. |
+| Riding | Run the street timetable from local tick zero. Each 1,200 m records one split. The last one finishes the campaign. |
 | Finished | Freeze the result. A new attempt or replay resets the simulation and reuses the loaded scene. |
 
 Pause and focus loss release controls and stop tick delivery. View changes and sound settings remain outside the recording. Keep incompatible rules separate when changing the course or physics.
@@ -102,6 +112,12 @@ On the development server, compare one effect at a time with `?indirect=0`, `?re
 
 The [Blender bus](assets/scripts/bus/README.md) keeps the suspension, wheels, dial needles, steering, rocker switches, folding joint and four door leaves on their own frames. High and Medium use the engine's planar renderer for exterior reflections. Both the front and rear saloon have their own plane. The cab has three live mirrors, including the aisle. Reflections, flags, walking, sitting, sound, photos and replay cuts do not control the physics.
 
+## Night rendering
+
+[Bangkok](src/bangkok/index.ts) loads during the bus leg or on demand in practice. The [Ducatij](assets/scripts/ducatij/), [traffic fleet](assets/scripts/bangkok/) and thirteen surface and city maps load separately from the opening field. The [material scans](assets/textures/README.md) include aggregate, fractures, concrete and leather. Street cameras supply local reflections, and the headlamp casts shadows from its position on the sprung frame. On High, the HDR camera integrates scattering through the air and darkens contact edges. In helmet view the rear camera feeds the two stem mirrors and a lens effect refracts the street through droplets.
+
+The [tyre history](src/bangkok/wake.ts) records wheel motion and contact wetness on each simulation tick. The renderer uses these samples for splash, airborne droplets, mist and patches of displaced water. See the [level guide](../docs/LEVEL-4.md) for modelling choices, sources and limitations.
+
 ## Verification
 
 Run `bun run verify` here and at the repository root. Game checks include the asset manifest, TypeScript, replay, production build size and browser play. The root checks also typecheck the simulation without browser globals. See the [conventions](../docs/CONVENTIONS.md), [design decisions](../docs/DECISIONS.md) and [performance targets](../docs/PERFORMANCE.md).
@@ -115,8 +131,11 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input |
 | `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 with all-pass WebGL triangle counts |
 | `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
+| `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `cab` for the helmet view and live mirrors. |
+| `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
 | `bun run handover` | Sample frame times, shader links and loader visibility during city construction, the cut from the field, and first views |
 | `CAPTURES=/tmp/line10 HUD=1 bun tests/line-look.ts` | Fixed ticks in the production recording. Override with `SHOTS=0:0,20:0,24:1,84:3,90:4` for seconds and camera index |
+| `MOVIE=/tmp/bangkok.webm bun tests/line-film.ts bangkok` | Record the directed Bangkok replay from the canvas and game audio to a fresh WebM file |
 | `MOVIE=/tmp/line10.webm bun tests/line-film.ts` | Record the built-in ride from the WebGL canvas and game audio to a fresh WebM file |
 | `PROFILE=1 bun run benchmark high` | Separate diagnostic run with GPU timer queries when available, render passes, mirror triangles, target sizes, program links and camera cuts |
 | `CAPTURES=/tmp/harvest bun tests/look.ts` | Matching production frames at fixed ticks, clean and with the HUD, from the menu through unloading |

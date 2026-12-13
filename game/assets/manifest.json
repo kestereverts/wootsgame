@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "driver": {
     "origin": "https://github.com/makehumancommunity/makehuman",
     "revision": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
@@ -8,7 +8,12 @@
     "sourceSha256": "acd2542aa60e6ccc13fb750775a3c2617fcba5e9c36e62d19293a7d28b08d763"
   },
   "scripts": {
-    "build.py": "12a36fdd0cea23075af9d5b6a1653cca2d83e305ab1e70143aefec346567e146",
+    "bangkok/check.py": "bffed66ca83ecb616b561d588448f2d1f4551256b2a0f91eeb0d8ee7da6a6854",
+    "bangkok/coachwork.py": "78a736aa826e786e23a1c6507088a0c853506f86d3f4951f6adfbacd7e7c6cfa",
+    "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
+    "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
+    "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
+    "build.py": "9dd4ab08373d9b4c6b680033818471c3504bdd506b1a1591b19909fda2bc099d",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
@@ -21,14 +26,144 @@
     "bus/shell.py": "fe830c92622f03548c38a4e14ce7a9cf9f0e36a947e449e907f497943a32b273",
     "bus/studio.py": "5087c7b1b858f710a8777a73433aaed6b2402588f20870e585c5b57946cb0a4d",
     "driver.py": "04a8db38a03369d53e4aa86ed84cb47c00baef80db225627b98f108d858368c9",
+    "ducatij/bodywork.py": "3c70d8238e6997bd8a67b54f8c7f42e417c9a61f25d3fffc9f4245e4f7ea61c1",
+    "ducatij/chassis.py": "cd44e03a22c03d89a3319abb7bfd49dd5a1336fdb0965b15f17a0b35f6931c7a",
+    "ducatij/check.py": "e316343ffe9c061091f0b28023339703dfa8cddf8d838c955942fa5602c9ed50",
+    "ducatij/fabrication.py": "0ed9997b3749127db160cfa1fff3ee06f4dab65a201504b6ba498c13b8168439",
+    "ducatij/model.py": "6c24600a48d65d37a75f0f40834be32fe9644865b0fd1f87de0390e5919c4f39",
+    "ducatij/review.py": "5c517032ebe2bf155d25b341513e52478b7b1c01e8369f2a045dd6996544823e",
+    "ducatij/rider.py": "80cf02e39bd6cfafde7a8af3ef55b3a30e80363ed1d81beb724cce14784c21a1",
     "export.py": "2cf67fca030e842b8dd7a7c320e97f2376dc2faa6196b2206d7f7119a66914c0",
     "extract_head.py": "46b19d295108f0104716cf6ac383a07d16922d24614d5df1fe72b06a60d9c945",
     "geometry.py": "7df824b8fe19e5e2eafa9f380a59e72d674a24706a3f88c4e983cb737ce679e6",
     "machinery.py": "aa8305fc1943739b1eb5a87c8f1fcc8b218c50376f5adbe8aec650599c40ac60",
+    "occlusion.py": "0f02034912b129fb6cd753ea8ae634cdf131dc6e349ef9c62437147ec54182a7",
     "people.py": "84551f7648920e3b8147561b9649a680b09ddb693128e429145137744a52dd64",
     "vehicles.py": "1a44e14ac4c45a84b9254e4c80c0f36a0e6a001fd683f80f52f585dc0526db6a"
   },
   "assets": [
+    {
+      "source": "assets/blender/bangkok-scooter.blend",
+      "sourceSha256": "9b6790323ccd211c4dc492af1f2ea1a86bf80d6b657dd412e39d5670b9cb65de",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-scooter.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "bangkok-scooter"
+      ],
+      "triangles": 15764,
+      "glbBytes": 724644,
+      "glbSha256": "48266a2fa349683fa52eb2148a17562e41004b798f6dbccd10388380fc02367c",
+      "sha256": "43e8a6b3270456571e0808494808f9fa156ac81d95c0e6e54c2a3b0b0d7bc20b",
+      "bytes": 178407
+    },
+    {
+      "source": "assets/blender/bangkok-taxi.blend",
+      "sourceSha256": "d51e503455b46e56d23b7f223618e8d443b68b36edafd7def57dd3dc25bbdc55",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-taxi.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "bangkok-taxi"
+      ],
+      "triangles": 17449,
+      "glbBytes": 857104,
+      "glbSha256": "af97fcf5a38de2ee734417c8652efc21ebf23e7a15acda9ed874934c46b2b2c7",
+      "sha256": "817515d69336d612f84ddd18be591393aa87fd81240de138efcaca8d7a2fc70a",
+      "bytes": 175302
+    },
+    {
+      "source": "assets/blender/bangkok-compact.blend",
+      "sourceSha256": "57eadfb9f8bd8ebb543620608355e0bcc063a10f1331dfff7f999afdb484e6c6",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-compact.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "bangkok-compact"
+      ],
+      "triangles": 17080,
+      "glbBytes": 841500,
+      "glbSha256": "735c80d87a8684c296849a93e8c730fea82d2324ba4d591deb5e108e4f456cff",
+      "sha256": "0b62247176834f5a8172df6c5e6a478bf5a0e111ef54f29d11c55e7b0eb18262",
+      "bytes": 172329
+    },
+    {
+      "source": "assets/blender/bangkok-pickup.blend",
+      "sourceSha256": "69a4f52e4d28923195a5cd7b1139c67dd5dbba3560653ff9d2a04bebf7ae34ca",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-pickup.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "bangkok-pickup"
+      ],
+      "triangles": 19349,
+      "glbBytes": 925952,
+      "glbSha256": "741c372b80ffbbb803e9360370a5de85cdbdf1ad50e397fecaba305705a81f0f",
+      "sha256": "c36c9c6eb55a17840e49c82344407ccb644478ec2e2a448b0421a458b52c652f",
+      "bytes": 179123
+    },
+    {
+      "source": "assets/blender/bangkok-van.blend",
+      "sourceSha256": "b1e213c34dd0dc1c24030aaeeace3185244ca6d25d8897161f97d4a8a5ba5c32",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-van.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "bangkok-van"
+      ],
+      "triangles": 18048,
+      "glbBytes": 882576,
+      "glbSha256": "2452d8205ec1c9bd80c0fc08a3f8f0c4a5e8e2ff83272a3f364fe1323d3c2c32",
+      "sha256": "c417b87af4b1244299bfd32985fb14b6de0744f44679365fc1bf76efcf9b1829",
+      "bytes": 172050
+    },
+    {
+      "source": "assets/blender/ducatij.blend",
+      "sourceSha256": "b1411279d04df2c765c35611bd4f2f97e4e320c5eb5f1d8a90074afc9f47ecd8",
+      "origin": "Original for woot's game, Blender 5.3.1",
+      "usage": "Project-owned artwork",
+      "export": "public/models/ducatij.glb.gz",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": [
+        "Afterburners",
+        "Boot L",
+        "Boot R",
+        "Clip-ons",
+        "Daylight blades",
+        "Desmo twin",
+        "Flyscreen",
+        "Fork sliders",
+        "Front tyre",
+        "Front wheel",
+        "Fuel cell",
+        "Glove L",
+        "Glove R",
+        "Helmet",
+        "Iridium visor",
+        "Monoposto",
+        "Ram air",
+        "Rear tyre",
+        "Rear wheel",
+        "Riding trousers",
+        "Single-sided swingarm",
+        "Sleeve L",
+        "Sleeve R",
+        "Storm jacket",
+        "Tail fairing",
+        "Trellis",
+        "Winglets"
+      ],
+      "triangles": 62219,
+      "glbBytes": 2469252,
+      "glbSha256": "b6799e12c279a18ad092e9a0feaf64277ae24591a1ed87d5f6f4f753e18826bc",
+      "sha256": "f28eb20902241f228eda0528706e31e339671da08406ea57eb5bbb8d257769ae",
+      "bytes": 714344
+    },
     {
       "source": "assets/blender/bus.blend",
       "sourceSha256": "35508a7679ba39bac5ea76df0b6f7eeda8153fa842bc0d762912718f8a855c34",
@@ -160,6 +295,114 @@
       "glbSha256": "0b49d7c9f36ec4021a2a3ed724992b79040c9c3e4658c20d702953a42b39ad5d",
       "sha256": "30d95274e0288076630e2c87521f1808ab6fcc049fde28cdbe25093778d88283",
       "bytes": 136956
+    },
+    {
+      "source": "assets/textures/asphalt_02_diff_1k.jpg",
+      "sourceSha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+      "origin": "https://polyhaven.com/a/asphalt_02",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 86,
+      "export": "public/textures/bangkok-fracture.webp",
+      "sha256": "01f6ab431794d8e2f0a7d5cc0295b590d1d968fbe9ca5a0940dd3b8d57df456c",
+      "bytes": 213108
+    },
+    {
+      "source": "assets/textures/asphalt_04_diff_1k.jpg",
+      "sourceSha256": "837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e",
+      "origin": "https://polyhaven.com/a/asphalt_04",
+      "author": "Sergej Majboroda and Jenelle van Heerden",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 88,
+      "export": "public/textures/bangkok-aggregate.webp",
+      "sha256": "edc35d48fdeb29c596f4acb27509572fdf71dc1d387d094c85ac9adab76ea48d",
+      "bytes": 365946
+    },
+    {
+      "source": "assets/textures/asphalt_04_nor_gl_1k.jpg",
+      "sourceSha256": "18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912",
+      "origin": "https://polyhaven.com/a/asphalt_04",
+      "author": "Sergej Majboroda and Jenelle van Heerden",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 91,
+      "export": "public/textures/bangkok-aggregate-normal.webp",
+      "sha256": "a677159061c2a6e7c2964c6705d92949518b73f539e16f783df8b8d756db170a",
+      "bytes": 382492
+    },
+    {
+      "source": "assets/textures/asphalt_04_disp_1k.jpg",
+      "sourceSha256": "e66308d69d3e32275c7d37f45ebfc672482617306327af8b43c9f90131a299d0",
+      "origin": "https://polyhaven.com/a/asphalt_04",
+      "author": "Sergej Majboroda and Jenelle van Heerden",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 82,
+      "export": "public/textures/bangkok-aggregate-height.webp",
+      "sha256": "ef446256ae5efcc39e885aef234fe2828b50b67656153389cb18659a962479a1",
+      "bytes": 56934
+    },
+    {
+      "source": "assets/textures/concrete_wall_006_diff_1k.jpg",
+      "sourceSha256": "fea247dd085cd05d8deb335234c834764d622029da351f8bcc8913935316bacd",
+      "origin": "https://polyhaven.com/a/concrete_wall_006",
+      "author": "Charlotte Baglioni and Dario Barresi",
+      "usage": "CC0-1.0",
+      "pixels": 1024,
+      "quality": 86,
+      "export": "public/textures/bangkok-concrete.webp",
+      "sha256": "78983e49e18400aa63ae850b837ae7f7aa3d1da97f592d3741a73e3a1b5e2e03",
+      "bytes": 169636
+    },
+    {
+      "source": "assets/textures/concrete_wall_006_nor_gl_1k.jpg",
+      "sourceSha256": "4ff16bb96fc2df3ef71d22007151aff1d8bf7cb10a493d3f8e973213a99dd428",
+      "origin": "https://polyhaven.com/a/concrete_wall_006",
+      "author": "Charlotte Baglioni and Dario Barresi",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 87,
+      "export": "public/textures/bangkok-concrete-normal.webp",
+      "sha256": "8e7a5e4ee8fd1bce32271b1fdcb41eceb0ccc549bbf61fd16a4b431d25117e30",
+      "bytes": 188566
+    },
+    {
+      "source": "assets/textures/cracked_concrete_wall_diff_1k.jpg",
+      "sourceSha256": "f910cbaff5a0fbd778a8c41947ac826f2313e70e9b4077bc39221a417fa8d5b4",
+      "origin": "https://polyhaven.com/a/cracked_concrete_wall",
+      "author": "Dimitrios Savva and Rico Cilliers",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 83,
+      "export": "public/textures/bangkok-plaster.webp",
+      "sha256": "05f9fdb6a54f14ba3280f6a0ab58e0d749496236b6cc22b65ed107b228fe79bd",
+      "bytes": 150472
+    },
+    {
+      "source": "assets/textures/fabric_leather_01_nor_gl_1k.jpg",
+      "sourceSha256": "a6ce4658c551d6c1576b9e0253791322ac02fc1ccf5c836d7e7e8d168ea30e51",
+      "origin": "https://polyhaven.com/a/fabric_leather_01",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 90,
+      "export": "public/textures/bangkok-leather-normal.webp",
+      "sha256": "5de6143b5aef02b78ff98ebd35d52b7b3e08dd6b9a3be2bcde4a5a1a558c87da",
+      "bytes": 88458
+    },
+    {
+      "source": "assets/textures/fabric_leather_01_rough_1k.jpg",
+      "sourceSha256": "e86b189a48f0de9ea7e6abb6a0a45220ee199b1228335952e1e130a16778d1e4",
+      "origin": "https://polyhaven.com/a/fabric_leather_01",
+      "author": "Rob Tuytel",
+      "usage": "CC0-1.0",
+      "pixels": 768,
+      "quality": 83,
+      "export": "public/textures/bangkok-leather-roughness.webp",
+      "sha256": "a9143c14d65edc66b139ea61bda2a770af5364215d1af7f0edcca6c10e5976f3",
+      "bytes": 152400
     },
     {
       "source": "assets/textures/worn_asphalt_diff_1k.jpg",
@@ -316,6 +559,46 @@
       "export": "public/textures/straw.webp",
       "sha256": "28d330d612ed6e32967e80ca78e429fd3bad6669a3286ac2c30719df899e2a01",
       "bytes": 160568
+    },
+    {
+      "source": "assets/textures/bangkok-sky.png",
+      "sourceSha256": "5f64bde9ee3ffcb89ff95cdc939ab9b0d433907c96f2003ae23d8a8212a693df",
+      "origin": "OpenAI image generator, see assets/textures/bangkok.md",
+      "usage": "Original game artwork",
+      "quality": 87,
+      "export": "public/textures/bangkok-sky.webp",
+      "sha256": "4f08fddb277c5faf65fa828dd438b4a523e1feb5573d2ae5131134f3c04a20a0",
+      "bytes": 143286
+    },
+    {
+      "source": "assets/textures/bangkok-shops.png",
+      "sourceSha256": "e1bff41a76ea340cd587c2d4edd46d5fba5534ca5488ad274535a03269c000a0",
+      "origin": "OpenAI image generator, see assets/textures/bangkok.md",
+      "usage": "Original game artwork",
+      "quality": 87,
+      "export": "public/textures/bangkok-shops.webp",
+      "sha256": "1e0dce1508d02c546483b8d3a14715c2b982375496a3b063736c1a4297138dc2",
+      "bytes": 440660
+    },
+    {
+      "source": "assets/textures/bangkok-flats.png",
+      "sourceSha256": "4531b349e4f8d94dd2290da8d6773e0dbbfa74d00f7c5ee9b68bd88bb02b7dd9",
+      "origin": "OpenAI image generator, see assets/textures/bangkok.md",
+      "usage": "Original game artwork",
+      "quality": 87,
+      "export": "public/textures/bangkok-flats.webp",
+      "sha256": "779100fa69781c21a2c42bf93076e496d7c1182cebbc7bf084eff3908b46b766",
+      "bytes": 374224
+    },
+    {
+      "source": "assets/textures/bangkok-posters.png",
+      "sourceSha256": "a5323efbaa00d9df0605a9f35eccb655da42a9b3cb3a6acb5b10c395c254bd4d",
+      "origin": "OpenAI image generator, see assets/textures/bangkok.md",
+      "usage": "Original game artwork",
+      "quality": 87,
+      "export": "public/textures/bangkok-posters.webp",
+      "sha256": "09ab1c7d19b8e6cfe932faaaa5af59c6091aff54d3478a50b7bbde12800c370c",
+      "bytes": 522440
     },
     {
       "source": "assets/sources/head.mesh",

@@ -1,7 +1,10 @@
+import { guidance, radar } from './bangkok/instruments.ts'
 import { instruction, metres, navigation } from './city/navigation.ts'
 import type { Device } from './input.ts'
 import { fieldMap } from './map.ts'
 import { type Settings, time } from './records.ts'
+import { districts, finishLine } from './simulation/avenue.ts'
+import type { RideView } from './simulation/bangkok.ts'
 import { type BusView, revs } from './simulation/bus.ts'
 import { cells, trailerX, trailerZ } from './simulation/field.ts'
 import { dischargeTime, type View } from './simulation/harvest.ts'
@@ -9,6 +12,7 @@ import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
 
+export type EarlierRuns = Record<'campaign' | 'bus' | 'third' | 'fourth' | 'bangkok', Replay | null>
 export type Screen = 'home' | 'pause' | 'playing' | 'settings' | 'controls' | 'records' | 'results' | 'photo'
 
 export function element(id: string) {
@@ -55,6 +59,12 @@ export function display(settings: Settings) {
   const route = element('navigation')
   if (!(route instanceof HTMLCanvasElement)) throw new Error('Missing line map')
   const drawLine = navigation(route)
+  const screen = element('radar')
+  if (!(screen instanceof HTMLCanvasElement)) throw new Error('Missing traffic radar')
+  const drawRadar = radar(screen)
+  const district = element('district'),
+    rideLeft = element('rideLeft'),
+    strip = element('rideProgress')
   const title = element('routeTitle'),
     station = element('nextStop'),
     remaining = element('remaining')
@@ -121,12 +131,12 @@ export function display(settings: Settings) {
   function show(next: Screen, isReplay: boolean) {
     element('photo').hidden = next !== 'photo'
     for (const action of document.querySelectorAll<HTMLButtonElement>('.sheet [data-do=photo]'))
-      action.hidden = !playing.classList.contains('city')
+      action.hidden = !playing.matches('.city,.night')
     home.hidden = next !== 'home'
     playing.hidden = next !== 'playing'
     playing.classList.toggle('replaying', isReplay)
     label.hidden = !isReplay
-    overlay.classList.toggle('arrival', next === 'results' && playing.classList.contains('city'))
+    overlay.classList.toggle('arrival', next === 'results' && playing.matches('.city,.night'))
     overlay.hidden = next === 'playing' || next === 'home' || next === 'photo'
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== next
     panel = element(next)
@@ -139,17 +149,23 @@ export function display(settings: Settings) {
     practice: Replay | null,
     bus: Replay | null,
     legacy: Replay | null,
-    earlier: { campaign: Replay | null; bus: Replay | null },
+    earlier: EarlierRuns,
+    bangkok: Replay | null,
   ) {
-    for (const [mode, action] of [
-      ['campaign', 'watchCampaign2'],
-      ['bus', 'watchBus2'],
+    for (const [key, mode, action] of [
+      ['campaign', 'campaign', 'watchCampaign2'],
+      ['bus', 'bus', 'watchBus2'],
+      ['third', 'campaign', 'watchCampaign3'],
+      ['fourth', 'campaign', 'watchCampaign4'],
+      ['bangkok', 'bangkok', 'watchBangkok4'],
     ] as const) {
-      const replay = earlier[mode]
+      const replay = earlier[key]
       const watch = button(action)
       watch.hidden = !replay
-      if (replay) write(watch, `${t.watch} · ${t[mode]} v2 · ${time(replay.ticks)}`)
+      if (replay) write(watch, `${t.watch} · ${t[mode]} v${replay.rules} · ${time(replay.ticks)}`)
     }
+    write(element('bangkokBest'), bangkok ? time(bangkok.ticks) : t.noRuns)
+    button('watchBangkok').hidden = !bangkok
     element('legacyRow').hidden = !legacy
     button('watchLegacy').hidden = !legacy
     if (legacy) write(element('legacyBest'), time(legacy.ticks))
@@ -168,22 +184,24 @@ export function display(settings: Settings) {
     available: boolean,
     saved: boolean,
     bus: BusView | null,
+    ride: RideView | null,
   ) {
-    const total = run.ticks + (bus?.ticks ?? 0)
+    const total = run.ticks + (bus?.ticks ?? 0) + (ride?.ticks ?? 0)
     const schedule = element('splitSheet')
-    schedule.hidden = !bus
+    schedule.hidden = !bus && !ride
+    write(element('splitTitle'), ride ? (bus ? `${t.splits} / ${t.nightSplits}` : t.nightSplits) : t.splits)
     if (schedule instanceof HTMLDetailsElement) schedule.open = false
     const list = element('stopTimes')
     list.replaceChildren()
-    if (bus)
-      for (let i = 0; i < stopNames.length; i++) {
+    function splits(names: readonly string[], ticks: readonly number[], reference?: number[]) {
+      for (let i = 0; i < names.length; i++) {
         const name = document.createElement('span')
         const duration = document.createElement('time')
         const delta = document.createElement('b')
-        const split = bus.splitTicks[i] ?? 0
-        const best = previous?.stops?.[i]
+        const split = ticks[i] ?? 0
+        const best = reference?.[i]
         const row = document.createElement('div')
-        name.textContent = stopNames[i] ?? ''
+        name.textContent = names[i] ?? ''
         duration.textContent = time(split)
         if (!replay && best !== undefined) {
           delta.textContent = (split < best ? '−' : '+') + time(Math.abs(split - best))
@@ -192,20 +210,40 @@ export function display(settings: Settings) {
         row.append(name, delta, duration)
         list.append(row)
       }
-    write(element('resultTitle'), replay ? t.finishReplay : bus ? t.campaignDone : t.complete)
+    }
+    if (bus) splits(stopNames, bus.splitTicks, previous?.stops)
+    if (ride) splits(districts, ride.splitTicks, previous?.districts)
+    write(
+      element('resultTitle'),
+      replay ? t.finishReplay : ride ? (bus ? t.totalDone : t.rideDone) : bus ? t.campaignDone : t.complete,
+    )
     write(
       element('resultMode'),
-      bus
-        ? mode === 'campaign'
-          ? `${t.campaign} · ${t.street}`
-          : `${t.bus} · Gare Centrale`
-        : `${t[mode]} · ${t.harvest}`,
+      ride
+        ? `${bus ? `${t.campaign} · ` : ''}Bangkok  /  Ducatij 404 R`
+        : bus
+          ? mode === 'campaign'
+            ? `${t.campaign} · ${t.street}`
+            : `${t.bus} · Gare Centrale`
+          : `${t[mode]} · ${t.harvest}`,
     )
     write(element('resultTime'), time(total))
     write(element('firstLabel'), bus ? (run.ticks ? t.harvest : 'Ville Haute') : t.target)
     write(element('secondLabel'), bus ? (run.ticks ? t.bus : 'Gare Centrale') : t.finish)
     write(element('cutTime'), time(bus ? run.ticks || bus.splitTicks[1] || 0 : run.targetTick))
     write(element('finishTime'), time(bus ? bus.ticks : run.ticks))
+    element('rideRecord').hidden = !ride || !bus
+    element('rideStats').hidden = !ride
+    if (ride) {
+      write(element('rideTime'), time(ride.ticks))
+      if (!bus) {
+        write(element('firstLabel'), t.topSpeed)
+        write(element('cutTime'), `${Math.round(ride.topSpeed * 3.6)} km/h`)
+        write(element('secondLabel'), t.lift)
+        write(element('finishTime'), `${ride.bestLift.toFixed(1)} m`)
+      }
+      write(element('rideStats'), `${t.closePass} ${ride.passes} · ${t.strikes} ${ride.strikes}`)
+    }
     write(element('share'), t.share)
     const delta = previous ? total - previous.ticks : 0
     write(
@@ -225,8 +263,41 @@ export function display(settings: Settings) {
     replay: boolean,
     bus: BusView | null = null,
     device: Device = 'keyboard',
+    ride: RideView | null = null,
   ) {
-    playing.classList.toggle('city', !!bus)
+    playing.classList.toggle('city', !!bus && !ride)
+    playing.classList.toggle('night', !!ride)
+    if (ride) {
+      const b = ride.bike
+      playing.classList.remove('pouring')
+      playing.classList.toggle('atSpeed', ride.ticks > 900)
+      playing.classList.toggle(
+        'warning',
+        ride.x > 0 || !!(ride.nextCrossing?.lights && ride.nextCrossing.s - ride.s < 315),
+      )
+      write(timer, time(run.ticks + (bus?.ticks ?? 0) + ride.ticks))
+      write(speed, String(Math.round(b.speed * 3.6)))
+      write(gear, b.speed < 0.05 ? 'N' : String(b.gear))
+      rpm.style.transform = `scaleX(${Math.min(1, b.rpm / 10200)})`
+      write(district, districts[ride.sector] ?? t.bangkok)
+      const left = finishLine - ride.s
+      write(rideLeft, left > 1000 ? `${(left / 1000).toFixed(2)} km` : `${Math.round(left)} m`)
+      strip.style.transform = `scaleX(${ride.s / finishLine})`
+      write(headerName, b.pitch > 0.06 ? t.lift : t.lean)
+      write(
+        header,
+        b.pitch > 0.06
+          ? `${ride.liftDistance.toFixed(1)} m`
+          : `${Math.round(Math.abs((b.lean * 180) / Math.PI))}°`,
+      )
+      write(pipeName, t.closePass)
+      write(pipe, String(ride.passes))
+      write(harvester, t.lift)
+      if (touchE) write(touchE, t.lift)
+      write(tip, guidance(ride, t, replay))
+      drawRadar(ride)
+      return
+    }
     write(headerName, bus ? t.doors : t.header)
     write(pipeName, bus ? t.kneel : t.pipe)
     write(secondary, bus ? (bus.kneel ? t.raiseBus : t.lowerBus) : t.pipe)
