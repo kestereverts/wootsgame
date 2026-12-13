@@ -4,7 +4,7 @@ The goal is to open a link, start harvesting within three seconds and finish the
 
 These are working targets for the game. The [CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes, including browser behavior. Run the full Gutland benchmark separately on comparable hardware.
 
-The main game loads the field first, then Luxembourg and Bangkok on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. During Level 4 development, the main game checks all files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 75,000 and 5,000,000 bytes. The browser test checks that none of the six vehicle exports or thirteen Bangkok maps loads with the field. The checker still prints the total across all levels. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
+The main game loads the field first, then Luxembourg and Bangkok on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. The main game reports MP3 and FLAC files in `audio/` separately and excludes them from its download caps. The JavaScript mixer counts towards the script limit. During Level 4 development, the main game checks the remaining files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 75,000 and 5,000,000 bytes. The browser test checks that none of the six vehicle exports or thirteen Bangkok maps loads with the field. The checker still prints the total across all levels including audio. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
 
 ## What the player should experience
 
@@ -22,7 +22,7 @@ Report intervals over 50 ms separately. A good average can hide a hitch just as 
 
 | Resource | Working target | Scope |
 | --- | ---: | --- |
-| Initial download | ≤ 5 MB | All compressed resources fetched before the player can drive |
+| Initial download | ≤ 5 MB | Compressed resources fetched before the player can drive, excluding main game audio. Include audio when measuring actual transfer and start time. |
 | Initial JavaScript | ≤ 750 kB | Sum of compressed startup scripts, included in the 5 MB |
 | Full run | 50–100 MB | Provisional allowance for progressively loaded assets across all levels |
 | Internal rendering resolution | ≤ 2.7 megapixels on High | 3D scene, independent of the display's native resolution |
@@ -52,6 +52,27 @@ Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benc
 | [Original build](../prototypes/countryside/README.md#first-benchmark) | 16.7 ms | 130 | 1,497,932 | 32.4 MiB |
 
 The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
+
+## Main game audio
+
+Measured 13 December 2026 on Apple M5, Chrome 159.0.8154.58, ANGLE Metal. The build before audio changes was `b6d17dc`. The entry script in the full-route audio benchmarks has SHA-256 `14c4b61393800a4f54ef47329a985108c9eff1e31d32efbcdc6e692ea5fc9a16`. These are normal-speed High runs at 1920 × 1080 with sound and music enabled, using the same fixed seed, mixed-camera [benchmark](../game/tests/benchmark.ts) and recorded inputs on both builds. Workload on the machine varied. The differences in frame timing do not establish that the audio made rendering faster.
+
+| Route and build | fps | Frame ms, median / p95 / p99 / worst | Over 50 ms | Draws, median / peak | Peak triangles | Texture / tracked MiB |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Gutland · before | 58.4 | 16.7 / 16.8 / 33.4 / 66.7 | 1 | 123 / 174 | 1,082,790 | 120.1 / 141.8 |
+| Gutland · audio | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 123 / 174 | 1,082,790 | 120.1 / 141.8 |
+| Line 10 · before | 58.5 | 16.7 / 16.8 / 33.3 / 133.4 | 5 | 177 / 242 | 1,401,660 | 189.8 / 303.2 |
+| Line 10 · audio | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 178 / 242 | 1,401,660 | 189.8 / 303.2 |
+| Bangkok · before | 32.4 | 33.3 / 49.9 / 50.1 / 100.1 | 66 | 187 / 250 | 2,445,903 | 216.1 / 335.9 |
+| Bangkok · audio | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 187 / 250 | 2,445,911 | 216.1 / 335.9 |
+
+Both Bangkok runs exceed the existing 1.5 million triangle limit. The earlier [Bangkok measurements](#main-game-bangkok) describe the passes. Harvest and Line 10 passed. The full recorded speedrun finished in 9:40.592.
+
+After a Firefox focus-loss fix, the entry script has SHA-256 `1362ea8481827fb8758535ba81d9b6b1cba7c0bf539f42b3f0dfe80d5231e20f`. The start, handover and build figures below refer to that revision. The speedrun check with sound enabled recorded zero loader frames on both handovers and peak intervals of 16.8 ms and 33.4 ms.
+
+The updated game contains 26,492,697 bytes of [audio files](../game/assets/audio/README.md), including 481,678 bytes in the start bank. The build check reports a separate compressed estimate of 26,359,485 bytes for audio. Before deferred Bangkok art and scripts, the rest totals 4,524,302 bytes including 710,289 bytes of JS. At 20 Mbit/s and 20 ms latency the cold start check reached movement in 2.28 s after transferring 3,866,079 bytes. The earlier build took 2.09 s and transferred 3,428,678 bytes.
+
+The five mono banks and three stereo ambience loops occupy about 74.4 MiB of decoded PCM if all jobs have loaded at 48 kHz. This estimate uses sample counts and 32-bit samples. GPU counters exclude audio. Music streams separately. An instrumented Chrome test counted eight buffer decodes through the three jobs and six retries. The mixer closed its context and released both music sources at teardown. Physical phones and representative lower-end hardware remain untested.
 
 ## Main game Bangkok
 

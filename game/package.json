@@ -13,8 +13,10 @@
     "handover": "bun run tests/handover.ts",
     "startup": "bun run tests/startup.ts",
     "benchmark": "bun run tests/benchmark.ts",
-    "test:browser": "bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts",
+    "test:browser": "bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts && bun run tests/audio-browser.ts",
     "assets": "python3 assets/scripts/build.py",
+    "assets:audio": "python3 assets/scripts/build.py --audio",
+    "listen": "bun tests/listen.ts",
     "assets:check": "python3 assets/scripts/build.py --check",
     "verify": "bun run assets:check && bun run lint && bun run typecheck && bun test && bun run build && bun run test:browser"
   },

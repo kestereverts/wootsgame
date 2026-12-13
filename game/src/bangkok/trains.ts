@@ -4,7 +4,7 @@ import type { RideView } from '../simulation/bangkok.ts'
 import type { readHead } from '../world/faces.ts'
 import { commuters } from './commuter.ts'
 import { Fabric, finish as f, instance, type Streetscape } from './geometry.ts'
-import { alignment, elevated } from './guideway.ts'
+import { alignment, approach, elevated, metroOffset, transverse } from './guideway.ts'
 import type { Lights } from './light.ts'
 import { panel } from './signs.ts'
 
@@ -147,15 +147,6 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
   }
 }
 
-export const transverse = [
-  { s: 1050, pass: 24.7, dir: 1 },
-  { s: 3190, pass: 79, dir: -1 },
-  { s: 4650, pass: 119.3, dir: 1 },
-  { s: 6150, pass: 158.5, dir: -1 },
-]
-function wrap(value: number, length: number) {
-  return ((value % length) + length) % length
-}
 export function skytrains(city: Streetscape) {
   const mesh = carriage().bake(city.app)
   const crossTown = transverse.map((route) => {
@@ -173,20 +164,19 @@ export function skytrains(city: Streetscape) {
       const root = new Entity('Skytrain')
       city.root.addChild(root)
       const cars = Array.from({ length: 4 }, () => instance(root, 'Metro coach', mesh, city.surface))
-      return { line, dir, cars, root, offset: index * 215 + (dir > 0 ? 610 : 190) }
+      return { line, dir, cars, root, index }
     }),
   )
   return (s: number, time: number) => {
     for (const { train, route } of crossTown) {
-      const offset = wrap(time - route.pass + 10, 20) - 10
+      const offset = metroOffset(time, route.pass)
       train.enabled = Math.abs(s - route.s) < 410 && Math.abs(offset) < 7
       if (train.enabled)
         train.setLocalPosition(route.dir * (40 + offset * 19), 12.087, -route.s + route.dir * 2.08)
     }
     for (const train of fleet) {
       const { line, dir, root } = train
-      const length = line.end - line.start
-      const nose = line.start + wrap(train.offset + dir * time * 21.6, length)
+      const nose = approach(line, train.index, dir, time)
       root.enabled = Math.abs(nose - s) < 457
       if (!root.enabled) continue
       for (let i = 0; i < train.cars.length; i++) {

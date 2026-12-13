@@ -4,7 +4,15 @@ import { currentRules, type Mode, type Replay, readReplay, storedMode } from './
 import type { Quality } from './world/light.ts'
 
 export type Language = 'en' | 'lb'
-export type Settings = { language: Language; quality: Quality; sound: boolean; music: boolean }
+export const channels = ['vehicles', 'ambience', 'music'] as const
+export type Channel = (typeof channels)[number]
+export const defaultLevels = { vehiclesLevel: 80, ambienceLevel: 70, musicLevel: 70 }
+export type Settings = {
+  language: Language
+  quality: Quality
+  sound: boolean
+} & Record<Channel, boolean> &
+  typeof defaultLevels
 const prefix = 'woot.settings.1'
 export function recordKey(mode: Mode, seed: string, version = currentRules(mode)) {
   return `woot.best.1.${version}.${storedMode(mode)}.${seed}`
@@ -34,14 +42,24 @@ export function preferences(): Settings {
     language: 'en',
     quality: matchMedia('(pointer:coarse)').matches ? 'medium' : 'high',
     sound: true,
+    vehicles: true,
+    ambience: true,
     music: true,
+    ...defaultLevels,
   }
   if (!data || typeof data !== 'object') return settings
   if ('language' in data && data.language === 'lb') settings.language = 'lb'
   if ('quality' in data && (data.quality === 'high' || data.quality === 'medium' || data.quality === 'low'))
     settings.quality = data.quality
   if ('sound' in data && typeof data.sound === 'boolean') settings.sound = data.sound
-  if ('music' in data && typeof data.music === 'boolean') settings.music = data.music
+  for (const channel of channels) {
+    const enabled: unknown = Reflect.get(data, channel)
+    if (typeof enabled === 'boolean') settings[channel] = enabled
+    const key = `${channel}Level` as const
+    const level: unknown = Reflect.get(data, key)
+    if (typeof level === 'number' && Number.isFinite(level) && level >= 0 && level <= 100)
+      settings[key] = Math.round(level / 5) * 5
+  }
   return settings
 }
 

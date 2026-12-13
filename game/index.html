@@ -128,7 +128,23 @@
         <button type="button" class="row" data-do="language"><span data-i="language"></span><b id="language"></b></button>
         <button type="button" class="row" data-do="quality"><span data-i="quality"></span><b id="quality"></b></button>
         <button type="button" class="row" data-do="sound"><span data-i="sound"></span><b id="effects"></b></button>
-        <button type="button" class="row" data-do="music"><span data-i="music"></span><b id="music"></b></button>
+        <div id="mix">
+          <div class="channel">
+            <button type="button" data-do="vehicles"><svg aria-hidden="true"><use href="#sound"/></svg><span data-i="vehicles" id="vehiclesLabel"></span></button>
+            <input id="vehiclesLevel" type="range" min="0" max="100" step="5" aria-labelledby="vehiclesLabel">
+            <output id="vehicles" for="vehiclesLevel"></output>
+          </div>
+          <div class="channel">
+            <button type="button" data-do="ambience"><svg aria-hidden="true"><use href="#sound"/></svg><span data-i="ambience" id="ambienceLabel"></span></button>
+            <input id="ambienceLevel" type="range" min="0" max="100" step="5" aria-labelledby="ambienceLabel">
+            <output id="ambience" for="ambienceLevel"></output>
+          </div>
+          <div class="channel">
+            <button type="button" data-do="music"><svg aria-hidden="true"><use href="#sound"/></svg><span data-i="music" id="musicLabel"></span></button>
+            <input id="musicLevel" type="range" min="0" max="100" step="5" aria-labelledby="musicLabel">
+            <output id="music" for="musicLevel"></output>
+          </div>
+        </div>
         <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
       </section>
       <section id="controls" class="sheet" hidden>

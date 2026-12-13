@@ -6,7 +6,7 @@ import service from './city/line-10-v2.json'
 import { display, type EarlierRuns, element, type Screen } from './display.ts'
 import { controls, type Shortcut } from './input.ts'
 import { photography } from './photo.ts'
-import { best, keep, preferences, savePreferences, time } from './records.ts'
+import { best, channels, keep, preferences, savePreferences, time } from './records.ts'
 import { firstNightRules } from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import { hz } from './simulation/harvest.ts'
@@ -19,10 +19,13 @@ const settings = preferences()
 const canvas = element('game')
 const loading = element('loading')
 
-function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
+function game(
+  app: Application,
+  scene: Awaited<ReturnType<typeof landscape>>,
+  sound: ReturnType<typeof audio>,
+) {
   const events = new AbortController()
   const { signal } = events
-  const sound = audio()
   const ui = display(settings)
   const photo = photography(app, signal)
   let photoParent: 'pause' | 'playing' | 'results' = 'playing'
@@ -89,8 +92,14 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   let last: Replay | null = null
   let demonstration: Replay | null = null,
     nightDemo: Replay | null = null
-  let accumulator = 0
-  const input = controls(signal, () => screen === 'playing', shortcut, sound.unlock)
+  let accumulator = 0,
+    lastCommand = 0
+  const input = controls(
+    signal,
+    () => screen === 'playing',
+    shortcut,
+    () => sound.unlock(scene.camera),
+  )
   scene.quality(settings.quality)
   function busState() {
     return journey.inCity || (mode === 'speedrun' && journey.bus.finished) ? journey.bus : null
@@ -110,6 +119,8 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   }
   function start(next: Mode, replay: Replay | null = null) {
     mode = next
+    lastCommand = 0
+    sound.start()
     camera = 'chase'
     manualCamera = false
     parent = 'playing'
@@ -175,7 +186,8 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
   function toggle(setting: string) {
     if (setting === 'language') settings.language = settings.language === 'en' ? 'lb' : 'en'
     else if (setting === 'sound') settings.sound = !settings.sound
-    else if (setting === 'music') settings.music = !settings.music
+    else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
+      settings[setting] = !settings[setting]
     else if (setting === 'quality') {
       settings.quality =
         settings.quality === 'high' ? 'medium' : settings.quality === 'medium' ? 'low' : 'high'
@@ -206,6 +218,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     else if (screen !== 'home') action('home')
   }
   function action(name: string) {
+    if (name !== 'sound') sound.press(name === 'back' || name === 'home')
     switch (name) {
       case 'home':
         parent = 'home'
@@ -304,6 +317,8 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         cycle()
         break
       case 'sound':
+      case 'vehicles':
+      case 'ambience':
       case 'music':
       case 'language':
       case 'quality':
@@ -334,6 +349,21 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     if (screen === 'playing') show('pause')
     else input.clear()
     sound.suspend()
+  }
+  for (const channel of channels) {
+    const key = `${channel}Level` as const
+    const slider = element(key)
+    if (!(slider instanceof HTMLInputElement)) throw new Error('Missing level control')
+    slider.addEventListener(
+      'input',
+      () => {
+        settings[key] = slider.valueAsNumber
+        element(channel).textContent = `${slider.value}%`
+        if (channel === 'vehicles') sound.preview()
+        savePreferences(settings)
+      },
+      { signal },
+    )
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-do]')) {
     button.addEventListener(
@@ -372,6 +402,16 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         const leg = journey.leg
         const data = playback ? playback.input(tick) : input.sample(leg)
         journey.step(data)
+        lastCommand = data
+        if (settings.sound && mode === 'speedrun') {
+          if (leg === 'field' && run.ticks === 12 * hz && playback?.replay.rules !== 1) sound.prepare('city')
+          if (
+            leg === 'city' &&
+            journey.bus.ticks === 10 * hz &&
+            (!playback || playback.replay.rules >= firstNightRules)
+          )
+            sound.prepare('bangkok')
+        }
         if (leg === 'field') scene.trace(run)
         if (leg === 'bangkok') night?.trace(journey.ride)
         if (
@@ -382,6 +422,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
         )
           prepareNight()
         if (leg !== journey.leg) {
+          lastCommand = 0
           manualCamera = false
           input.clear()
           camera = 'chase'
@@ -416,10 +457,11 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     if (night) night.root.enabled = riding
     scene.night(riding && !!night)
     const picture = screen === 'photo' ? photo.view : null
+    let listening: BusCamera = picture?.camera ?? (input.glancing() ? 'kerb' : camera)
     if (night && riding) {
-      night.update(
+      listening = night.update(
         journey.ride,
-        picture?.camera ?? (input.glancing() ? 'kerb' : camera),
+        listening,
         settings.quality,
         picture?.look ?? input.viewAngle(),
         picture?.direction ?? direction(),
@@ -431,7 +473,7 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     } else if (city && drivingBus) {
       city.update(
         journey.bus,
-        picture?.camera ?? (input.glancing() ? 'kerb' : camera),
+        listening,
         settings.quality,
         picture?.look ?? input.viewAngle(),
         picture?.direction ?? direction(),
@@ -455,17 +497,16 @@ function game(app: Application, scene: Awaited<ReturnType<typeof landscape>>) {
     sound.update(
       run,
       settings,
-      menu,
-      paused,
-      drivingBus && city ? journey.bus : null,
-      camera === 'cab' || input.glancing(),
-      riding && night ? journey.ride : null,
+      menu ? 'menu' : screen === 'results' ? 'results' : paused || !loader.hidden ? 'paused' : 'playing',
+      drivingBus ? journey.bus : null,
+      menu || (transfer && !drivingBus && !riding) ? 'chase' : listening,
+      riding ? journey.ride : null,
+      lastCommand,
     )
   }
   app.on('update', update)
   app.on('destroy', () => {
     events.abort()
-    sound.destroy()
     app.off('update', update)
   })
   app.once('frameend', () => {
@@ -484,8 +525,10 @@ try {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas not found')
   app = new Application(canvas, { graphicsDeviceOptions: { antialias: true } })
   import.meta.hot?.dispose(() => app?.destroy())
+  const sound = audio(settings.sound)
+  app.once('destroy', sound.destroy)
   const scene = await landscape(app)
-  game(app, scene)
+  game(app, scene, sound)
 } catch (error) {
   app?.destroy()
   loading.textContent = text(settings.language).error
