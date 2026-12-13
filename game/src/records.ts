@@ -6,7 +6,8 @@ import type { Quality } from './world/light.ts'
 export type Language = 'en' | 'lb'
 export const channels = ['vehicles', 'ambience', 'music'] as const
 export type Channel = (typeof channels)[number]
-export const defaultLevels = { vehiclesLevel: 80, ambienceLevel: 70, musicLevel: 70 }
+export const mixLevels = { vehiclesLevel: 80, ambienceLevel: 70, musicLevel: 70 }
+export const defaultLevels = { ...mixLevels, musicLevel: 50 }
 export type Settings = {
   language: Language
   quality: Quality

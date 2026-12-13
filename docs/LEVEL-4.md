@@ -1,6 +1,6 @@
 # Level 4 · Bangkok in the rain
 
-Choose **Practice Bangkok** to ride now, or the play icon beside it to watch the 3:03.492 reference run. The [speedrun](../game/README.md) cuts here as the last passenger steps off Line 10 at Gare Centrale. The clock keeps moving.
+Open **Practice** and select **Bangkok** to ride, or choose **Watch** for the 3:03.492 reference run. The [speedrun](../game/README.md) cuts here as the last passenger steps off Line 10 at Gare Centrale. The clock keeps moving.
 
 ![The Ducatij in Nana, with the tuk-tuk at the kerb, a scooter between lanes and a green and yellow taxi by the median.](art-direction/bangkok-nana.webp)
 
@@ -8,7 +8,7 @@ Choose **Practice Bangkok** to ride now, or the play icon beside it to watch the
 
 Ride 7.2 km from Nana to the Talat Noi night market. The road is an invented compression of Bangkok. Traffic keeps left. The median opens at junctions, where the rider can cross into oncoming traffic and back. The side streets have invisible walls. The river bridge has a continuous divider. A [short driving trace](../game/tests/fixtures/bangkok-return-v5.json) tests both directions in live traffic. The rider crosses the centre at 139.0 m and comes back at 456.4 m with no impact or recovery.
 
-**W** opens the throttle. Steer with **A** and **D**. Release to straighten on the new line. **S** and **Space** brake. **E** held under power shifts the rider back. The front can lift at low speed. Let go to settle it before you need to turn. A standard gamepad uses the triggers, left stick, **B** for the brake and **A** to lean back. Touch offers the same actions. **R** recovers on the left without stopping the clock.
+**W** opens the throttle. Steer with **A** and **D**. Release to straighten on the new line. Hold **S**, **↓**, the left trigger or **▼** on touch to brake, then walk the bike backwards. Steer to reverse out of a tight gap. The dash shows **R**. Release to stop, or use **Space** or gamepad **B** to keep the bike still. **E** held under power shifts the rider back. The front can lift at low speed. Let go to settle it before you need to turn. A standard gamepad uses the triggers, left stick, **B** for the brake and **A** to lean back. Touch offers the same actions. **R** recovers on the left without stopping the clock.
 
 | Nana and Asok | Makkasan and Pratunam |
 | --- | --- |
@@ -25,7 +25,7 @@ The elevated railway peels away. Watch for the gold cable fan beyond the traffic
 
 ## Cameras
 
-**C** cycles chase, helmet, high and low tracking. Hold **Shift** to glance back. Drag to look round in exterior views. **V** freezes the shot, including the traffic and rain. Drag to compose, zoom with the wheel and choose **Save photo** for a clean PNG. In a replay, changing the camera takes over from the automatic cuts.
+**C** cycles chase, helmet, high and low tracking. Hold **Shift** to glance back. Click the scene once to look around and again to keep that angle. Press **X** to centre the view. **V** freezes the shot, including the traffic and rain. Drag to compose, zoom with the wheel and choose **Save photo** for a clean PNG. In a replay, changing the camera takes over from the automatic cuts.
 
 ![Live rev bar, speed and gear, with a view behind in the two stem mirrors.](art-direction/bangkok-helmet.webp)
 
@@ -49,7 +49,9 @@ These are game measurements. The bike uses a balance assist, low-speed steering 
 
 ## Timing and replay
 
-The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) still run with their original handling in both practice and the full speedrun.
+The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. New runs use rules 6. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) and rules 5 still play with the original controls and traffic in both practice and the full speedrun.
+
+The [keyboard regression](../game/tests/bangkok-browser.ts) starts from rest on the speedrun seed. Hold W and E at tick 0, release E at 120 and hold D from 575 to 743. At 1,180 the rider is pinned against the median at 179.238 m. Switch to S and A for 600 ticks and then W for 500. The rider passes 220 m without a recovery. With rules 5, S only applied the brakes. A [second trace](../game/tests/bangkok.test.ts) backs up in Talat Noi and finishes in 23,179 ticks under three render schedules.
 
 | End of district | Distance | Local tick | Elapsed |
 | --- | ---: | ---: | ---: |
@@ -78,9 +80,9 @@ The shot pairs are elapsed seconds and camera index. **0** is chase, **1** helme
 
 ### Checking signs in motion
 
-The [Chrome visibility check](../game/tests/bangkok-visibility.ts) uses the [rules 5 input trace](../game/src/bangkok/night-v5.json) from rest, with the chase camera locked at 1280 × 768. On the build based on `b3e726a` with renderer `bangkok-Bss1KiU1.js`, Chrome 159 on Apple M5 showed pieces of the sign cases through the print. Look at the hanging signs at tick 2, the missing Nana arrow at tick 1,432 and the dark triangle across the registration plate at tick 21,614. Run `bun run build && bun tests/bangkok-browser.ts` from `game/` to replay the checks.
+The [Chrome visibility check](../game/tests/visibility.ts) uses the [rules 5 input trace](../game/src/bangkok/night-v5.json) from rest, with the chase camera locked at 1280 × 768. On the build based on `b3e726a` with renderer `bangkok-Bss1KiU1.js`, Chrome 159 on Apple M5 showed pieces of the sign cases through the print. Look at the hanging signs at tick 2, the missing Nana arrow at tick 1,432 and the dark triangle across the registration plate at tick 21,614. Run `bun run build && bun tests/bangkok-browser.ts` from `game/` to replay the checks.
 
-The [vertex shaders](../game/src/bangkok/projection.ts) subtract the camera position before adding local detail and projecting it. This keeps millimetre gaps distinct even in the last kilometre. The [sign cases](../game/src/bangkok/geometry.ts) have an open rim around the print, and adjacent awning strips share an edge. At each checkpoint the test holds the scene still and changes the near clipping distance from 9 to 55 cm. Both settings leave the subjects entirely in view, so changing depth precision should leave the same surfaces visible. The test samples the game canvas before the HUD and restores the camera afterwards.
+The [vertex shaders](../game/src/world/projection.ts) subtract the camera position before adding local detail and projecting it. This keeps millimetre gaps distinct even in the last kilometre. The [sign cases](../game/src/world/signs.ts) have an open rim around the print, and adjacent awning strips share an edge. At each checkpoint the test holds the scene still and changes the near clipping distance from 9 to 55 cm. Both settings leave the subjects entirely in view, so changing depth precision should leave the same surfaces visible. The test samples the game canvas before the HUD and restores the camera afterwards.
 
 ## Water, metal and light
 

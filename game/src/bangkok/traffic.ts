@@ -13,10 +13,10 @@ import {
 } from 'playcanvas'
 import type { BodyStyle, Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
+import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { attributes, paintResponse, varying } from './materials.ts'
-import { projection } from './projection.ts'
 import { fleetGraphics } from './registration.ts'
 import { distant, middleDistance } from './vehicles.ts'
 

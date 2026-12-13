@@ -1,6 +1,6 @@
 import { hz } from '../simulation/harvest.ts'
+import { projection } from '../world/projection.ts'
 import { coverGLSL } from './canopies.ts'
-import { projection } from './projection.ts'
 import { history, slots } from './wake.ts'
 
 export const streaks = `

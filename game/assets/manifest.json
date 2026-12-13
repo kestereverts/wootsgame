@@ -27,7 +27,7 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "6a4bba58eba1c1fbddcde43e4ab507490e5825bff759392b6afd369c0dad56a7",
+    "build.py": "332ab1bce7cd6572e2f7f4af37c6713becadf580949f75651249d9709c85b6e0",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
@@ -50,7 +50,7 @@
     "export.py": "2cf67fca030e842b8dd7a7c320e97f2376dc2faa6196b2206d7f7119a66914c0",
     "extract_head.py": "46b19d295108f0104716cf6ac383a07d16922d24614d5df1fe72b06a60d9c945",
     "geometry.py": "7df824b8fe19e5e2eafa9f380a59e72d674a24706a3f88c4e983cb737ce679e6",
-    "machinery.py": "aa8305fc1943739b1eb5a87c8f1fcc8b218c50376f5adbe8aec650599c40ac60",
+    "machinery.py": "3763b8992862adf638221d5ef7a4109fb5ab57f19155d77cd0db04ab24c147fa",
     "occlusion.py": "0f02034912b129fb6cd753ea8ae634cdf131dc6e349ef9c62437147ec54182a7",
     "people.py": "84551f7648920e3b8147561b9649a680b09ddb693128e429145137744a52dd64",
     "vehicles.py": "1a44e14ac4c45a84b9254e4c80c0f36a0e6a001fd683f80f52f585dc0526db6a"
@@ -262,7 +262,7 @@
     },
     {
       "source": "assets/blender/combine.blend",
-      "sourceSha256": "72058ffde599ff93c3c9ce7f15f707b2633bd4504db9bc4ebab4e79e8d0dbe1e",
+      "sourceSha256": "951d0803d85aa11f16ec43acbe2f7125d91283830d766906a8f9e4fb8fcd26f3",
       "origin": "Original for woot's game, Blender 5.3.1",
       "usage": "Original with CC0 head",
       "export": "public/models/combine.glb.gz",
@@ -286,11 +286,11 @@
         "Steering",
         "Tank frame"
       ],
-      "triangles": 62070,
-      "glbBytes": 2519224,
-      "glbSha256": "835112404f88d7a7f2793b745239f96898f989ef1b5b416576cf7ca4c2bda0a7",
-      "sha256": "ee9b26f5800c5e42f873bee3ddadac4d0429c424a3337057860d68d7a592fbbb",
-      "bytes": 742200
+      "triangles": 61750,
+      "glbBytes": 2492920,
+      "glbSha256": "3cd982876cbda8b9964af956b2806138b7635782c585f2c068f925872b522c5c",
+      "sha256": "4afd5a640889f7638ff37aa476a092917d11b9f02d0462735cd333e84f271532",
+      "bytes": 739786
     },
     {
       "source": "assets/blender/truck.blend",
@@ -573,6 +573,66 @@
       "export": "public/textures/straw.webp",
       "sha256": "28d330d612ed6e32967e80ca78e429fd3bad6669a3286ac2c30719df899e2a01",
       "bytes": 160568
+    },
+    {
+      "source": "../docs/art-direction/gutland-harvest.webp",
+      "sourceSha256": "3d1394a8b221376ce68007e3782702a5b6e40d506cff317ce9e01782f8ec60d0",
+      "origin": "In-game capture from the player camera",
+      "usage": "Existing project artwork",
+      "crop": [
+        508,
+        0,
+        1404,
+        1080
+      ],
+      "pixels": [
+        832,
+        640
+      ],
+      "quality": 81,
+      "export": "public/textures/practice-harvest.webp",
+      "sha256": "1dbf5fd11104b12e25e94f7d3dd167bb141ba5d768a32e8b49cb6b960e2c467a",
+      "bytes": 72714
+    },
+    {
+      "source": "../docs/art-direction/line10-corniche.webp",
+      "sourceSha256": "51df08bbfd22e01decb4823d6a7caf25be6b5450bee9ab3321ddcf60f93580d2",
+      "origin": "In-game capture from the player camera",
+      "usage": "Existing project artwork",
+      "crop": [
+        386,
+        0,
+        1248,
+        960
+      ],
+      "pixels": [
+        832,
+        640
+      ],
+      "quality": 81,
+      "export": "public/textures/practice-city.webp",
+      "sha256": "218236295900c25221c64a4b3dc5e0058e37ae9aa56cd83386129a8d26c4a79c",
+      "bytes": 53202
+    },
+    {
+      "source": "../docs/art-direction/bangkok-nana.webp",
+      "sourceSha256": "cb7a7db3000660e5a8b7c48b43f77d715d9adf4ae76043db0f9e7899cb28e137",
+      "origin": "In-game capture from the player camera",
+      "usage": "Existing project artwork",
+      "crop": [
+        176,
+        0,
+        1248,
+        960
+      ],
+      "pixels": [
+        832,
+        640
+      ],
+      "quality": 81,
+      "export": "public/textures/practice-night.webp",
+      "sha256": "de05014e83b8f67cfe654605535d4149b73ab70774b332338083cb4d945cae18",
+      "bytes": 73702
     },
     {
       "source": "assets/textures/bangkok-sky.png",

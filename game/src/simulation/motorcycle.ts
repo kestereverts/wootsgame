@@ -157,6 +157,34 @@ export class Motorcycle {
       ((this.gas * limiter * torque * ratio * 0.938) / rearRadius - engineBrake) * (this.shift ? 0.113 : 1)
   }
 
+  walkBack(data: number) {
+    const drive = throttle(data)
+    if (this.speed === 0) {
+      const { heading, steer } = this
+      this.upright(0)
+      this.heading = heading
+      this.steer = steer
+      this.gear = 1
+      this.shift = 0
+      this.rpm = 1450
+    }
+    this.braking = !!(data & Brake) || drive >= 0
+    const target = this.braking ? 0 : drive * 1.65
+    const change = clamp(target - this.speed, (this.braking ? 6 : 2.4) * tick)
+    this.speed += change
+    this.acceleration = change * hz
+    this.steer += clamp(steering(data) * 0.47 - this.steer, 1.88 * tick)
+    const yaw = (this.speed * Math.tan(this.steer)) / axleSpan
+    const heading = clamp(this.heading + yaw * tick, 0.58)
+    this.yawRate = (heading - this.heading) * hz
+    this.heading = heading
+    this.sideSpeed = staticArm * this.yawRate
+    this.rearSpeed = this.speed
+    this.frontSpeed = this.speed / Math.cos(this.steer)
+    this.frontTravel += this.frontSpeed * tick
+    this.rearTravel += this.rearSpeed * tick
+  }
+
   onRoad(data: number, x: number, s: number) {
     const frontX = x + axleSpan * Math.sin(this.heading)
     const frontS = s + axleSpan * Math.cos(this.heading)

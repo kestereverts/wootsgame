@@ -2,6 +2,37 @@ import { type Application, Color, Entity, PIXELFORMAT_SRGBA8, StandardMaterial, 
 import { cells } from '../simulation/field.ts'
 import type { View } from '../simulation/harvest.ts'
 
+function permit(c: CanvasRenderingContext2D) {
+  c.save()
+  c.fillStyle = '#ede0b7'
+  c.fillRect(16, 16, 480, 288)
+  c.fillStyle = '#22483d'
+  c.fillRect(16, 16, 480, 64)
+  c.fillStyle = '#fff7dd'
+  c.font = 'bold 36px system-ui'
+  c.fillText('FARM PERMIT', 34, 60)
+  c.textAlign = 'right'
+  c.fillText('WOOT', 469, 60)
+  c.fillStyle = '#192c23'
+  c.font = 'bold 37px system-ui'
+  c.textAlign = 'left'
+  c.fillText('Farm experience?', 34, 138)
+  c.fillText('Are you sure?', 34, 196)
+  c.fillStyle = '#203b76'
+  c.font = 'italic bold 49px Georgia, serif'
+  c.fillText('nah', 378, 138)
+  c.fillText('nah', 378, 196)
+  c.translate(253, 256)
+  c.rotate(-0.06)
+  c.lineWidth = 6
+  c.strokeStyle = c.fillStyle = '#9b331d'
+  c.strokeRect(-152, -30, 304, 60)
+  c.font = '900 45px system-ui'
+  c.textAlign = 'center'
+  c.fillText('APPROVED', 0, 16)
+  c.restore()
+}
+
 export function instrument(app: Application, vehicle: Entity, layer: number) {
   const panel = new Entity('Grain monitor')
   const display = document.createElement('canvas')
@@ -43,11 +74,16 @@ export function instrument(app: Application, vehicle: Entity, layer: number) {
     panel.enabled = cab
     const speed = Math.round(Math.abs(run.speed) * 3.6)
     const percent = Math.floor((100 * run.cutCells) / cells)
-    const reading = speed * 101 + percent
+    const reading = run.phase === 'ready' ? -2 : speed * 101 + percent
     if (!cab || reading === previous) return
     previous = reading
     screen.fillStyle = '#14191b'
     screen.fillRect(0, 0, 512, 320)
+    if (run.phase === 'ready') {
+      permit(screen)
+      texture.upload()
+      return
+    }
     screen.fillStyle = '#263633'
     screen.fillRect(16, 16, 480, 288)
     screen.fillStyle = '#fff9db'
@@ -64,10 +100,10 @@ export function instrument(app: Application, vehicle: Entity, layer: number) {
     screen.fillRect(38, 134, (436 * percent) / 100, 10)
     screen.fillStyle = '#bfd6c3'
     screen.font = 'bold 33px sans-serif'
-    screen.fillText('LUX    10 °C    ☂', 39, 202)
+    screen.fillText(run.targetTick ? 'GRAIN   →   BAKERY' : 'LUX    10 °C    ☂', 39, 202)
     screen.fillStyle = '#fff5cf'
     screen.font = 'bold 40px monospace'
-    screen.fillText('pls remove rain', 39, 264)
+    screen.fillText(run.targetTick ? 'when truck' : 'pls remove rain', 39, 264)
     texture.upload()
   }
 }

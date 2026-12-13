@@ -153,7 +153,7 @@ function steeple(b: Batch, x: number, y: number, z: number, w: number, h: number
 
 export function cathedral(city: District) {
   const b = new Batch()
-  b.box(0xb7a182, 0, 13, -27, 22, 26, 54)
+  b.box(0xb7a182, 0, 13, -40.75, 22, 26, 26.5)
   roof(b, 23, 26, 56, 14, slate)
   for (const side of [-1, 1]) {
     steeple(b, side * 7.4, 0, 1, 7.9, 37, 0x35384a)

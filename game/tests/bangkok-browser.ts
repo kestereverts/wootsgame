@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import type { Entity } from 'playcanvas'
 import previous from '../src/bangkok/night-v4.json'
+import forward from '../src/bangkok/night-v5.json'
 import { recordKey, time } from '../src/records.ts'
+import { command, Header } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { night } from './bangkok-route.ts'
-import { checkPanelDepth } from './bangkok-visibility.ts'
 import weave from './fixtures/bangkok-return-v5.json'
 import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
+import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const key = recordKey(night.mode, night.seed)
 await inspect(
@@ -70,9 +72,11 @@ await inspect(
             .filter((r) => /bangkok-.*\.(?:glb|webp)|ducatij\.glb/.test(r.name)).length,
       )
     assert.equal(await lazy(), 0)
+    await click('practice')
     await click('bangkok')
     await wait()
     await capture('ready')
+    await checkFreeLook(page)
     assert.equal(await lazy(), 19)
     const fleet = await page.evaluate(() => {
       const root = window.landscape.root
@@ -191,6 +195,36 @@ await inspect(
     assert.ok(returned.x < -1.65 && Math.abs(returned.s - 528.255) < 0.015)
     await press('Escape')
     await click('restart')
+    const straight = command(1, 0)
+    await keyboard(
+      page,
+      {
+        ticks: 1180,
+        commands: [0, straight | Header, 120, straight, 575, command(1, 1), 743, straight],
+      },
+      true,
+    )
+    const stuck = await pose()
+    assert.ok(Math.abs(stuck.x) < 0.2 && Math.abs(stuck.s - 179.238) < 0.01)
+    assert.equal(await text('tip'), 'Hold S to back up')
+    await page.keyboard.down('s')
+    await page.keyboard.down('a')
+    await drive(600)
+    const backed = await pose()
+    assert.ok(backed.x < -3.4 && backed.s < stuck.s - 6)
+    assert.equal(await text('gearbox'), 'R')
+    assert.equal(await text('speed'), '6')
+    assert.match((await text('tip')) ?? '', /guess hos bak/)
+    await capture('backing-up')
+    await page.keyboard.up('a')
+    await page.keyboard.up('s')
+    await page.keyboard.down('w')
+    await drive(500)
+    await page.keyboard.up('w')
+    assert.ok((await pose()).s > 220)
+    assert.equal(await text('clock'), time(2280))
+    await press('Escape')
+    await click('restart')
     const warm = await pose()
     for (let i = 0; i < 6; i++) {
       await page.keyboard.down('w')
@@ -212,6 +246,10 @@ await inspect(
     await click('home')
     const oldKey = recordKey('bangkok', previous.seed, 4)
     await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
+      key: recordKey('bangkok', forward.seed, 5),
+      replay: forward,
+    })
+    await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
       key: oldKey,
       replay: previous,
     })
@@ -219,6 +257,13 @@ await inspect(
     await page.locator('#home').waitFor()
     await click('records')
     assert.equal(await text('bangkokBest'), time(night.ticks))
+    await click('watchBangkok5')
+    await wait()
+    await drive(forward.ticks)
+    assert.equal(await text('resultTime'), time(forward.ticks))
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    await click('home')
+    await click('records')
     await click('watchBangkok4')
     await wait()
     await drive(previous.ticks)
@@ -229,15 +274,26 @@ await inspect(
     await click('records')
     await click('watchBangkok')
     await wait()
-    await drive(36 * hz)
+    await drive(24 * hz)
+    assert.equal((await pose()).head, false)
+    await page.mouse.click(600, 450)
+    await page.waitForFunction(() => document.pointerLockElement)
+    await page.mouse.move(710, 450)
+    await page.mouse.down()
+    await page.mouse.up()
+    await drive(7 * hz)
+    assert.equal((await pose()).head, false)
+    await press('x')
+    await drive(5 * hz)
     await capture('crossing')
     assert.match((await text('tip')) ?? '', /gates/)
     await drive(night.ticks - 36 * hz)
     assert.equal(await text('resultTitle'), 'Replay complete')
     await click('home')
+    await click('practice')
     await click('nightDemo')
     await wait()
-    const checkedTick = await checkPanelDepth(page)
+    const checkedTick = await checkPanelDepth(page, 'bangkok')
     assert.equal(await text('clock'), time(checkedTick))
     await drive(night.ticks - checkedTick)
     assert.equal(await text('resultTime'), time(night.ticks))
@@ -262,6 +318,12 @@ await inspect(
     await pad(129)
     await drive(174)
     assert.ok((await pose()).front > 0.5)
+    await pad(64)
+    await drive(300)
+    assert.equal(await text('gearbox'), 'R')
+    const reverse = (await pose()).s
+    await drive(hz)
+    assert.ok((await pose()).s < reverse - 1.6)
     await pad(0)
     await press('Escape')
     await click('settings')
@@ -274,11 +336,22 @@ await inspect(
     await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await page.setViewportSize({ width: 390, height: 844 })
     await click('language')
+    await click('practice')
     await click('bangkok')
     await wait()
     await capture('portrait')
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'lb')
     assert.ok(((await pose()).reflection ?? 0) < 170)
+    await page.setViewportSize({ width: 320, height: 568 })
+    await frame()
+    const route = page.locator('.night-job')
+    const labelSize = await route
+      .locator('.route-name')
+      .evaluate((label) => parseFloat(getComputedStyle(label).fontSize))
+    const panel = await route.boundingBox()
+    const tools = await page.locator('#playing .tools').boundingBox()
+    assert.ok(labelSize >= 11)
+    assert.ok(panel && tools && panel.x + panel.width < tools.x)
     await page.setViewportSize({ width: 844, height: 390 })
     await capture('landscape')
     const points = []
@@ -292,6 +365,18 @@ await inspect(
     assert.ok((await pose()).front > 0.5)
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await capture('touch')
+    const rect = await page.locator('[data-control=reverse]').boundingBox()
+    if (!rect) throw new Error('Missing reverse control')
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
+    })
+    await drive(300)
+    assert.equal(await text('gearbox'), 'R')
+    const backing = (await pose()).s
+    await drive(hz)
+    assert.ok((await pose()).s < backing - 1.6)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await session.detach()
     await page.evaluate(() => window.landscape.destroy())
     await press('Escape')

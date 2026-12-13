@@ -3,9 +3,38 @@ import type { Entity } from 'playcanvas'
 import type { Page } from 'playwright-core'
 import { hz } from '../src/simulation/harvest.ts'
 
+export async function checkFreeLook(page: Page) {
+  const direction = () =>
+    page.evaluate(async () => {
+      const app = window.landscape
+      await new Promise<void>((resolve) => app.once('frameend', () => resolve()))
+      const camera = app.root.findByName('Player')
+      if (!camera) throw new Error('Missing camera')
+      return camera.forward.toString()
+    })
+  const original = await direction()
+  const clock = await page.locator('#clock').textContent()
+  await page.mouse.click(450, 490)
+  await page.waitForFunction(() => document.pointerLockElement?.id === 'game')
+  await page.mouse.move(1410, 490, { steps: 10 })
+  const turned = await direction()
+  assert.notEqual(turned, original)
+  await page.mouse.down()
+  await page.mouse.up()
+  await page.waitForFunction(() => !document.pointerLockElement)
+  await page.mouse.move(120, 420)
+  assert.equal(await direction(), turned)
+  await page.keyboard.press('Escape')
+  await page.locator('[data-do=resume]').click()
+  assert.equal(await direction(), turned)
+  assert.equal(await page.locator('#clock').textContent(), clock)
+  await page.locator('[data-do=look]').click()
+  assert.equal(await direction(), original)
+}
+
 // Rules 5, manual chase, 1280 × 768. These crops include the frames either
 // side of the Nana sign losing its arrow and the plate turning black.
-const patches = [
+const bangkok = [
   ['Hanging signs', 2, 849, 160, 63, 70],
   ['Hanging signs', 4, 849, 160, 63, 70],
   ['Nana', 1430, 552, 190, 108, 24],
@@ -18,10 +47,32 @@ const patches = [
   ['Ducatij plate', 21616, 626, 558, 28, 12],
 ] as const
 
-export async function checkPanelDepth(page: Page) {
+// Line 10, rules 3. These are the same manual chase poses on the route to Gare Centrale.
+const city = [
+  ['Ville Haute cap', 4320, 636, 247, 96, 38],
+  ['Ville Haute cap', 4440, 656, 281, 85, 31],
+  ['Cathedral wall', 8640, 76, 80, 54, 51],
+  ['Avenue timetable', 13680, 866, 288, 16, 24],
+  ['Shop front', 16200, 508, 184, 39, 22],
+  ['Rear vents', 18720, 572, 595, 102, 43],
+  ['Train stripe', 19440, 674, 176, 154, 39],
+  ['Train stripe', 19560, 595, 184, 114, 37],
+  ['Engine cover', 21600, 558, 579, 150, 62],
+  ['317 plate', 21600, 618, 626, 47, 19],
+  ['Gare cornice', 23880, 211, 118, 123, 33],
+  ['Gare timetable', 24600, 255, 225, 28, 32],
+  ['Gare timetable', 25320, 710, 276, 36, 49],
+  ['Gare timetable', 25798, 787, 378, 54, 76],
+  ['Gare timetable', 25800, 787, 378, 54, 76],
+  ['Gare timetable', 25802, 787, 378, 54, 76],
+] as const
+
+export async function checkPanelDepth(page: Page, leg: 'city' | 'bangkok') {
+  const patches = leg === 'city' ? city : bangkok
   const viewport = page.viewportSize()
   await page.setViewportSize({ width: 1280, height: 768 })
-  for (let i = 0; i < 4; i++) await page.keyboard.press('c')
+  const cameras = leg === 'city' ? 5 : 4
+  for (let i = 0; i < cameras; i++) await page.keyboard.press('c')
   const result = await page.evaluate(
     async ({ patches, hz }) => {
       const app = window.landscape

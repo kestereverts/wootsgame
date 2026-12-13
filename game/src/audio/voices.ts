@@ -1,6 +1,6 @@
 import cues from '../../assets/audio/cues.json'
 import type { BusCamera } from '../city/cameras.ts'
-import { defaultLevels, type Settings } from '../records.ts'
+import { mixLevels, type Settings } from '../records.ts'
 import { hz } from '../simulation/harvest.ts'
 import { stream } from '../simulation/random.ts'
 import { bearing, contact, type Listener, mix, unit } from './drive.ts'
@@ -237,7 +237,7 @@ export function stage(out: AudioNode, buffers: Sounds, place: Place, seed: strin
       lastRecovery = recoveries
       if (recoveries && ticks - impact > 0.3 * hz) shot(t, cues.start.clunk, 0.24, 0.7)
     }
-    if (speed < -0.12) {
+    if (place !== 'bangkok' && speed < -0.12) {
       if (ticks >= nextReverse) {
         nextReverse = ticks + hz * 0.95
         shot(t, cues.shared.beep, 0.13, place === 'city' ? 0.92 : 1.06, -0.22)
@@ -260,8 +260,8 @@ export function stage(out: AudioNode, buffers: Sounds, place: Place, seed: strin
     const high = camera === 'high'
     const bike = place === 'bangkok'
     const glass = cab ? 1 - door * 0.81 : 0
-    const ambienceLevel = settings.ambience ? settings.ambienceLevel / defaultLevels.ambienceLevel : 0
-    const actionLevel = settings.vehicles ? settings.vehiclesLevel / defaultLevels.vehiclesLevel : 0
+    const ambienceLevel = settings.ambience ? settings.ambienceLevel / mixLevels.ambienceLevel : 0
+    const actionLevel = settings.vehicles ? settings.vehiclesLevel / mixLevels.vehiclesLevel : 0
     if (place === 'field' && ambienceLevel > 0) birdsong(t, menu)
     const ambience = menu ? 0.091 : bike ? 0.109 : 0.049
     smooth(ambienceBus.gain, ambienceLevel, t, 0.035)

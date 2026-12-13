@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import originalTrace from '../src/bangkok/night-v4.json'
+import forwardTrace from '../src/bangkok/night-v5.json'
 import { recordKey } from '../src/records.ts'
 import {
   divided,
@@ -10,7 +11,7 @@ import {
   startX,
   surfaceGrip,
 } from '../src/simulation/avenue.ts'
-import { NightRide, railStop } from '../src/simulation/bangkok.ts'
+import { backExtent, NightRide, railStop } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
@@ -19,7 +20,7 @@ import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/sim
 import { fullSpeedrun, night } from './bangkok-route.ts'
 import { speedrunReplay } from './bus-route.ts'
 
-function drive(replay: Replay, cadence: number) {
+function drive(replay: Replay, cadence: number, limitSeconds = 190) {
   const journey = new Journey(),
     reader = new Playback(replay),
     writer = new Recorder()
@@ -58,7 +59,7 @@ function drive(replay: Replay, cadence: number) {
   expect(run.bestLift).toBeGreaterThan(10)
   expect(run.topSpeed * 3.6).toBeGreaterThan(160)
   expect(run.ticks / hz).toBeGreaterThan(170)
-  expect(run.ticks / hz).toBeLessThan(190)
+  expect(run.ticks / hz).toBeLessThan(limitSeconds)
   expect(
     writer.result(journey.field, replay.mode, replay.mode === 'speedrun' ? journey.bus : undefined, run),
   ).toEqual(replay)
@@ -75,7 +76,7 @@ test('A single keyboard trace completes the last leg and the connected clock at 
   const speedrun = fullSpeedrun(earlier)
   expect(readReplay(speedrun)).toEqual(speedrun)
   expect(drive(speedrun, 2)).toEqual(checkpoints)
-  expect(night.rules).toBe(5)
+  expect(night.rules).toBe(6)
   expect(night.ticks).toBe(22019)
   expect(night.districts).toEqual([3569, 7771, 11977, 15020, 18989, 22019])
   expect(night.passes).toBe(110)
@@ -83,6 +84,120 @@ test('A single keyboard trace completes the last leg and the connected clock at 
   expect(recordKey('speedrun', speedrunSeed)).not.toBe(recordKey('speedrun', speedrunSeed, 3))
   expect(recordKey('bus', speedrunSeed)).toBe(recordKey('bus', speedrunSeed, 3))
 }, 15000)
+
+test('Rules 5 records keep their forward-only controls and keys', () => {
+  const past = readReplay(forwardTrace)
+  expect(past.rules).toBe(5)
+  expect(drive(fullSpeedrun(speedrunReplay(), past), 2)).toEqual(drive(past, 4))
+  for (const mode of ['speedrun', 'bangkok'] as const)
+    expect(recordKey(mode, speedrunSeed)).not.toBe(recordKey(mode, speedrunSeed, 5))
+}, 15000)
+
+test('A brake, reverse and relaunch in Talat Noi replay through the finish at three render rates', () => {
+  const trace = {
+    ...night,
+    ticks: 23179,
+    passes: 102,
+    districts: [3569, 7771, 11977, 15020, 18989, 23179],
+    commands: [...night.commands, 21400, command(-1, 0), 22360, command(1, 0)],
+  }
+  const checkpoints = drive(readReplay(trace), 1, 194)
+  expect(checkpoints.some((row) => (row[3] ?? 0) < -1.6)).toBe(true)
+  for (const stride of [2, 4]) expect(drive(trace, stride, 194)).toEqual(checkpoints)
+  expect(() => readReplay({ ...trace, rules: 5 })).toThrow()
+}, 15000)
+
+test('Reverse stops at the start, divider, traffic behind and the far railway gate', () => {
+  const ride = new NightRide()
+  ride.traffic.length = 0
+  const back = command(-1, 0)
+  const reverse = (count: number) => {
+    for (let i = 0; i < count; i++) ride.step(back)
+  }
+  reverse(hz)
+  expect(ride.s).toBe(0)
+  expect(ride.bike.speed).toBe(0)
+  expect(ride.bike.rearTravel).toBe(0)
+  ride.s = 120
+  ride.x = 0
+  reverse(2 * hz)
+  expect(ride.cause).toBe('median')
+  expect(ride.s).toBeGreaterThan(119 + backExtent)
+  expect(ride.x).toBe(0)
+  ride.x = startX
+  ride.s = 1357
+  ride.ticks = 32 * hz
+  reverse(hz)
+  expect(ride.cause).toBe('barrier')
+  expect(ride.s).toBeCloseTo(1356.2 + backExtent)
+  ride.reset()
+  const car = ride.traffic.find((v) => v.direction === 1 && v.lane === startX)
+  if (!car) throw new Error('Missing following vehicle')
+  ride.traffic.length = 0
+  ride.traffic.push(car)
+  car.s = 20
+  car.speed = car.desired = 0
+  ride.s = car.s + car.half + 1.5
+  reverse(2 * hz)
+  expect(ride.cause).toBe(car.shape === 'scooter' ? 'scooter' : 'car')
+  expect(ride.s - car.s).toBeCloseTo(car.half + backExtent, 8)
+  expect(car.s).toBe(20)
+  expect(car.speed).toBeGreaterThanOrEqual(0)
+})
+
+test('Only the current bike walks back. Braking holds it, and both wheels roll with the bike', () => {
+  for (const version of [4, 5, 6]) {
+    const r = new NightRide()
+    r.reset(speedrunSeed, version)
+    r.traffic.length = 0
+    r.s = 40
+    for (let i = 0; i < hz; i++) r.step(command(-1, 0, Brake))
+    expect(r.s).toBe(40)
+    for (let i = 0; i < hz; i++) r.step(command(-0.5, 0, Header))
+    if (version < 6) {
+      expect(r.bike.speed).toBe(0)
+      expect(r.s).toBe(40)
+      continue
+    }
+    expect(r.bike.speed).toBeCloseTo((-63 / 127) * 1.65, 8)
+    expect(r.bike.pitch).toBe(0)
+    expect(r.bike.rearTravel).toBeCloseTo(r.s - 40, 8)
+    expect(r.bike.frontTravel).toBeCloseTo(r.bike.rearTravel, 8)
+    for (let i = 0; i < hz; i++) r.step(0)
+    expect(r.bike.speed).toBe(0)
+    const stopped = r.s
+    for (let i = 0; i < hz; i++) r.step(Brake)
+    expect(r.s).toBe(stopped)
+  }
+})
+
+test('Every reverse and steering command from rest rolls back under control and stops on release', () => {
+  const ride = new NightRide()
+  ride.traffic.length = 0
+  const bike = ride.bike
+  for (let drive = 1; drive <= 127; drive++) {
+    for (let turn = -127; turn <= 127; turn++) {
+      ride.s = 90
+      ride.x = startX
+      bike.reset()
+      const input = command(-drive / 127, turn / 127, Header)
+      ride.step(input | Brake)
+      if (ride.s !== 90 || bike.speed !== 0) throw new Error(`Brake released on command ${input}`)
+      for (let tick = 0; tick < hz; tick++) {
+        const last = ride.s
+        ride.step(input)
+        if (!(ride.s < last && bike.speed >= -1.65 && bike.pitch === 0 && Math.abs(bike.heading) <= 0.58))
+          throw new Error(`Invalid reverse on command ${input}, tick ${tick}`)
+      }
+      if (Math.sign(ride.x - startX) !== Math.sign(turn) || !(bike.frontTravel < 0 && bike.rearTravel < 0))
+        throw new Error(`Invalid wheel travel on command ${input}`)
+      for (let tick = 0; tick < 34; tick++) ride.step(0)
+      if (bike.speed !== 0) throw new Error(`Rolled after release on command ${input}`)
+    }
+  }
+  expect(ride.strikes).toBe(0)
+  expect(ride.recoveries).toBe(0)
+})
 
 test('Original Bangkok and full speedrun recordings still use the rules 4 integrator', () => {
   const past = readReplay(originalTrace)

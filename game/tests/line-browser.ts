@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import type { CameraComponent, Entity } from 'playcanvas'
 import oldNight from '../src/bangkok/night-v4.json'
+import forward from '../src/bangkok/night-v5.json'
 import recording from '../src/city/line-10-v2.json'
 import { recordKey, time } from '../src/records.ts'
 import { Brake, Header } from '../src/simulation/commands.ts'
@@ -12,11 +13,13 @@ import { busReplay, speedrunReplay } from './bus-route.ts'
 import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
+import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const firstTwo = speedrunReplay(),
   speedrun = fullSpeedrun(firstTwo),
   savedSpeedrun = { ...speedrun, mode: 'campaign' },
   earlier = fullSpeedrun(firstTwo, readReplay(oldNight)),
+  fifth = fullSpeedrun(firstTwo, readReplay(forward)),
   bus = busReplay(),
   old = fieldRun(true)
 const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
@@ -135,19 +138,34 @@ await inspect(
         night.passes,
     )
     await click('home')
+    await click('practice')
     await click('ride')
     await waitForCity()
     await advance(20 * hz)
     await capture('ride')
-    await advance(69 * hz)
+    await advance(3 * hz)
+    assert.equal((await pose()).mirrors.length, 3)
+    await page.mouse.click(600, 450)
+    await page.waitForFunction(() => document.pointerLockElement)
+    await page.mouse.move(710, 450)
+    await page.mouse.down()
+    await page.mouse.up()
+    await advance(7 * hz)
+    assert.equal((await pose()).mirrors.length, 3)
+    await press('x')
+    await frame()
+    assert.equal((await pose()).mirrors.length, 0)
+    await advance(59 * hz)
     await capture('ride-saloon')
     await advance(bus.ticks - 89 * hz)
     assert.equal(await text('resultTitle'), 'Replay complete')
     assert.equal(await stored(bus), null)
     await click('home')
+    await click('practice')
     await click('bus')
     await waitForCity()
     await capture('line')
+    await checkFreeLook(page)
     await press('v')
     await capture('fresh-photo')
     assert.ok(await page.locator('#photo').isVisible())
@@ -306,6 +324,10 @@ await inspect(
       k: key(earlier),
       r: earlier,
     })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(fifth),
+      r: { ...fifth, mode: 'campaign' },
+    })
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
@@ -313,6 +335,14 @@ await inspect(
     assert.equal(await text('speedrunBest'), time(speedrun.ticks))
     assert.equal(await text('legacyBest'), time(old.ticks))
     assert.equal(await text('busBest'), time(bus.ticks))
+    await click('watchBus')
+    await waitForCity()
+    const checkedTick = await checkPanelDepth(page, 'city')
+    assert.equal(await text('clock'), time(checkedTick))
+    await advance(bus.ticks - checkedTick)
+    assert.equal(await text('resultTime'), time(bus.ticks))
+    await click('home')
+    await click('records')
     await click('watchBus2')
     await waitForCity()
     await advance(recording.ticks)
@@ -345,6 +375,17 @@ await inspect(
     assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
     await click('home')
     await click('records')
+    await click('watchSpeedrun5')
+    await advance(old.ticks)
+    await waitForCity()
+    await advance(bus.ticks)
+    await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    await advance(forward.ticks)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(fifth.ticks))
+    assert.deepEqual(JSON.parse((await stored(fifth)) ?? 'null'), { ...fifth, mode: 'campaign' })
+    await click('home')
+    await click('records')
     await click('watchSpeedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     await advance(old.ticks)
@@ -363,6 +404,7 @@ await inspect(
     await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('#locale').click()
+    await click('practice')
     await click('bus')
     await waitForCity()
     await capture('line-portrait')
@@ -392,7 +434,7 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard speedrun, Bangkok handover, Line 10, saved traces, v1 through v5, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v6, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
       { speedrun: time(speedrun.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
     )
   },

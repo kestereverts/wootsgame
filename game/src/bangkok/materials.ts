@@ -5,12 +5,12 @@ import {
   SEMANTIC_TEXCOORD0,
   ShaderMaterial,
 } from 'playcanvas'
+import { projection } from '../world/projection.ts'
 import { specular } from './brdf.ts'
 import { finish } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { vehicleLights } from './moving-lights.ts'
 import { hedge } from './planting.ts'
-import { projection } from './projection.ts'
 import { parallax } from './reflections.ts'
 
 export const attributes = { aPosition: SEMANTIC_POSITION, aNormal: SEMANTIC_NORMAL, aColor: SEMANTIC_COLOR }

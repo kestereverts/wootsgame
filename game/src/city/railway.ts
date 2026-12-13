@@ -1,6 +1,7 @@
 import type { BusView } from '../simulation/bus.ts'
 import { elevation } from '../simulation/streets.ts'
 import { Batch, shade } from '../world/mesh.ts'
+import { signCase } from '../world/signs.ts'
 import type { District } from './district.ts'
 import { arch } from './landmarks.ts'
 import type { Lettering } from './lettering.ts'
@@ -17,7 +18,7 @@ function railwayCar(b: Batch, x: number, cab: number) {
     red = 0xac3136,
     glass = 0x1b2c37
   b.box(iron, x, 0.76, 0, 20.265, 0.58, 2.52)
-  b.box(coach, x, 2.39, 0, 21.14, 2.94, 2.96, 0, 0.982)
+  b.box(coach, x, 2.81, 0, 21.14, 2.1, 2.96, 0, 0.982)
   b.box(red, x, 1.34, 0, 21.16, 0.842, 2.974)
   b.box(0x515362, x, 3.994, 0, 21.14, 0.323, 2.907, 0, 0.86)
   b.box(0x636370, x + 4.22, 4.23, 0, 4.284, 0.223, 1.762)
@@ -100,7 +101,7 @@ export function railway(city: District, signs: Lettering, run: BusView) {
     }
   }
   rails.box(iron, crossing, deck + 6.219, z, 367.42, 0.065, 0.046)
-  bridge.box(0x214241, crossing, deck - 0.821, z - 4.794, 8.39, 1.237, 0.147)
+  signCase(bridge, 0x214241, [crossing, deck - 0.821, z - 4.8], [7.934, 0.96, 0.16], [0.228, 0.139], Math.PI)
   signs.sign('BON VOYAGE', crossing, deck - 0.821, z - 4.88, Math.PI, 7.934, 0.96, '#173c3d')
   const span = city.add('Bonnevoie · railway bridge', bridge, city.light.masonry, 548, true)
   const wire = city.add('Contact wire', rails, city.light.solid, 270, false)

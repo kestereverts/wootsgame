@@ -15,10 +15,10 @@ import {
 import type { BusCamera, Direction } from '../city/cameras.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { axleSpan, frontRadius, rearRadius } from '../simulation/motorcycle.ts'
+import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { attributes, paintResponse, varying } from './materials.ts'
-import { projection } from './projection.ts'
 
 const degrees = 180 / Math.PI
 const jointLimit = 32
@@ -387,10 +387,23 @@ export function replayAngle(s: number): BusCamera {
   return 'chase'
 }
 
-function clearance(run: RideView, x: number, z: number) {
+function clearance(run: RideView, x: number, z: number, orbit: boolean) {
   const reach = x - run.x
+  const along = z + run.s + 0.7
+  const lengthSquared = Math.max(0.01, reach * reach + along * along)
   let obstruction = 0
   for (const other of run.traffic) {
+    if (orbit) {
+      // Lift over vehicles between the rider and the chosen camera, without changing its bearing.
+      const dx = other.x - run.x,
+        dz = run.s + 0.7 - other.s
+      if (Math.abs(dz) > Math.abs(along) + 4 || dx * reach < 0) continue
+      const t = Math.max(0, Math.min(1, (dx * reach + dz * along) / lengthSquared))
+      const gap = Math.max(Math.abs(dx - reach * t) - other.width, Math.abs(dz - along * t) - other.half)
+      const lift = Math.max(0, Math.min(1, (0.76 - gap) / 0.88))
+      obstruction = Math.max(obstruction, lift * lift * (3 - 2 * lift))
+      continue
+    }
     const space = Math.abs(other.s + z) - other.half
     if (space > 25) continue
     const towards = (other.x - run.x) * Math.sign(reach)
@@ -421,10 +434,10 @@ export function director(lights: Lights, camera: Entity) {
     const aspect = device.width / device.height
     const scale = Math.min(1.51, Math.max(1, 1.15 / aspect))
     const b = run.bike,
-      v = b.speed / 47,
+      v = Math.abs(b.speed) / 47,
       x = run.x,
       z = -run.s
-    const directed = mode === 'chase' && !look && direction !== 'manual'
+    const directed = mode === 'chase' && direction !== 'manual'
     const lift = b.pitch
     if (mode === 'cab') {
       camera.setPosition(eye)
@@ -457,13 +470,14 @@ export function director(lights: Lights, camera: Entity) {
       if (Math.abs(x) > 1.65 && Math.sign(x) * cx < 1.38) cx = Math.sign(x) * 1.38
       cx = Math.max(-13.1, Math.min(13.1, cx))
       let cz = z + Math.cos(angle) * range - 0.7
-      const avoid = scenic || look ? clearance(run, cx, cz) : 0
-      if (avoid) {
+      const avoid = scenic || look ? clearance(run, cx, cz, !!look) : 0
+      if (avoid && !look) {
         cx = x + (cx - x) * (1 - 0.91 * avoid)
         cz += avoid * (z + range + 0.28 - cz)
       }
-      camera.setPosition(cx, y + lift * 0.44 + avoid * 1.72, cz)
-      const lead = high ? 6.6 : scenic ? 0.36 : 3.85 - 3.63 * settle
+      camera.setPosition(cx, y + lift * 0.44 + avoid * (look ? 2.81 : 1.72), cz)
+      const swing = Math.min(1, 2 * Math.abs(Math.sin(look * 0.5)))
+      const lead = (high ? 6.6 : scenic ? 0.36 : 3.85 - 3.63 * settle) * (1 - 0.84 * swing)
       camera.lookAt(
         gaze.set(
           x + Math.sin(angle) * lead + (scenic || look ? 0 : b.lean * 0.42 + b.yawRate * 0.27),

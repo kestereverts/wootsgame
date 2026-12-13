@@ -37,7 +37,7 @@ export function ride(stage: Stage) {
   return (t: number, run: RideView, input: number, helmet: boolean, roof: number) => {
     const b = run.bike,
       ticks = run.ticks
-    const speed = unit(b.speed / 47)
+    const speed = unit(Math.abs(b.speed) / 47)
     const power = b.braking ? 0 : Math.max(0, throttle(input))
     const motor = engine(ticks, b.rpm, power, b.gear, !!b.shift)
     const { pressure, overrun, change } = motor

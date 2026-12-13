@@ -16,6 +16,11 @@ SCRIPTS = Path(__file__).resolve().parent
 ASSETS = SCRIPTS.parent
 GAME = ASSETS.parent
 PUBLIC = GAME / "public"
+PRACTICE = {
+    "harvest": ("gutland-harvest", 508, 1404, 1080),
+    "city": ("line10-corniche", 386, 1248, 960),
+    "night": ("bangkok-nana", 176, 1248, 960),
+}
 TEXTURES = {
     "bangkok-fracture": ("asphalt_02", "diff", "Rob Tuytel", 768, 86),
     "bangkok-aggregate": ("asphalt_04", "diff", "Sergej Majboroda and Jenelle van Heerden", 1024, 88),
@@ -181,6 +186,13 @@ def audio_files(directory, cue_path):
         )
 
 
+def practice_images(directory):
+    for level, (capture, left, width, height) in PRACTICE.items():
+        source = f"../docs/art-direction/{capture}.webp"
+        image = directory / "textures" / f"practice-{level}.webp"
+        yield source, image, [left, 0, width, height]
+
+
 def manifest(directory):
     files = []
     for name, parts in VEHICLES.items():
@@ -212,6 +224,13 @@ def manifest(directory):
                 **measure(dest),
             )
         )
+    for source, image, crop in practice_images(directory):
+        files.append(dict(
+            source=source, sourceSha256=digest(GAME / source),
+            origin="In-game capture from the player camera", usage="Existing project artwork",
+            crop=crop, pixels=[832, 640], quality=81,
+            export=f"public/textures/{image.name}", **measure(image),
+        ))
     for name in BANGKOK:
         src = ASSETS / "textures" / f"{name}.png"
         dest = directory / "textures" / f"{name}.webp"
@@ -359,6 +378,12 @@ def main():
             (staging / "models" / "passenger.bin.gz").write_bytes(
                 gzip.compress(face.read_bytes(), compresslevel=9, mtime=0)
             )
+            for source, image, crop in practice_images(staging):
+                subprocess.run(
+                    ["cwebp", "-quiet", "-m", "6", "-q", "81", "-crop", *map(str, crop),
+                     "-resize", "832", "640", str(GAME / source), "-o", str(image)],
+                    check=True,
+                )
             for name in BANGKOK:
                 source = ASSETS / "textures" / f"{name}.png"
                 dest = staging / "textures" / f"{name}.webp"

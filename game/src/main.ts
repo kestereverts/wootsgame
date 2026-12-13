@@ -5,9 +5,10 @@ import type { BusCamera, Direction } from './city/cameras.ts'
 import service from './city/line-10-v2.json'
 import { display, type EarlierRuns, element, type Screen } from './display.ts'
 import { controls, type Shortcut } from './input.ts'
+import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
 import { best, channels, keep, preferences, savePreferences, time } from './records.ts'
-import { firstNightRules } from './simulation/bangkok.ts'
+import { firstNightRules, forwardOnlyRules } from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import { hz } from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
@@ -87,7 +88,9 @@ function game(
   let parent: 'home' | 'pause' | 'playing' = 'home'
   let mode: Mode = 'speedrun'
   let camera: BusCamera = 'chase'
-  let manualCamera = false
+  let shownCamera: BusCamera = 'chase'
+  let manualCamera = false,
+    orbit = 0
   let playback: Playback | null = null
   let last: Replay | null = null
   let demonstration: Replay | null = null,
@@ -100,6 +103,31 @@ function game(
     shortcut,
     () => sound.unlock(scene.camera),
   )
+  const mouse = freeLook(
+    canvas,
+    signal,
+    () =>
+      screen === 'photo' ||
+      (screen === 'playing' && loader.hidden && (journey.leg !== 'field' || run.phase !== 'unloading')),
+    (dx, dy) => {
+      if (screen === 'photo') photo.pan(dx, dy)
+      else if (dx) {
+        const inside = shownCamera === 'cab' || shownCamera === 'saloon'
+        orbit += (dx * (inside ? 2 : -2) * Math.PI) / innerWidth
+      }
+    },
+  )
+  function viewAngle() {
+    return orbit + input.stickAngle()
+  }
+  function currentCamera() {
+    return playback && orbit && !manualCamera ? shownCamera : camera
+  }
+  function center() {
+    mouse.release()
+    if (screen === 'photo') photo.reset()
+    else orbit = 0
+  }
   scene.quality(settings.quality)
   function busState() {
     return journey.inCity || (mode === 'speedrun' && journey.bus.finished) ? journey.bus : null
@@ -112,6 +140,7 @@ function game(
   }
   function show(next: Screen) {
     screen = next
+    mouse.release()
     input.clear()
     accumulator = 0
     ui.show(next, !!playback)
@@ -121,8 +150,9 @@ function game(
     mode = next
     lastCommand = 0
     sound.start()
-    camera = 'chase'
+    camera = shownCamera = 'chase'
     manualCamera = false
+    orbit = 0
     parent = 'playing'
     playback = replay ? new Playback(replay) : null
     recorder.reset()
@@ -133,6 +163,7 @@ function game(
     show('playing')
   }
   function finish() {
+    orbit = 0
     if (journey.leg !== 'field') {
       camera = 'chase'
       manualCamera = false
@@ -162,12 +193,14 @@ function game(
             : 'chase'
   }
   function cycle() {
+    const current = currentCamera()
+    center()
     if (screen === 'photo') {
       photo.start(nextCamera(photo.view.camera), 'manual', 0)
       return
     }
     if (journey.leg !== 'field') manualCamera = true
-    camera = nextCamera(camera)
+    camera = nextCamera(current)
   }
   function photograph() {
     if (screen === 'photo') {
@@ -180,7 +213,7 @@ function game(
     )
       return
     photoParent = screen
-    photo.start(input.glancing() ? 'kerb' : camera, direction(), input.viewAngle())
+    photo.start(input.glancing() ? 'kerb' : currentCamera(), direction(), viewAngle())
     show('photo')
   }
   function toggle(setting: string) {
@@ -219,14 +252,21 @@ function game(
   }
   function action(name: string) {
     if (name !== 'sound') sound.press(name === 'back' || name === 'home')
+    const previous = earlier?.get(name)
+    if (previous) return start(previous.mode, previous)
     switch (name) {
       case 'home':
         parent = 'home'
         playback = null
         show('home')
         break
-      case 'speedrun':
       case 'practice':
+        show('practice')
+        break
+      case 'harvest':
+        start('practice')
+        break
+      case 'speedrun':
       case 'bus':
       case 'bangkok':
         start(name)
@@ -240,13 +280,15 @@ function game(
         start('bus', demonstration)
         break
       case 'records':
-        earlier ??= {
-          fourth: best('speedrun', speedrunSeed, firstNightRules),
-          bangkok: best('bangkok', speedrunSeed, firstNightRules),
-          third: best('speedrun', speedrunSeed, routeRules),
-          speedrun: best('speedrun', speedrunSeed, originalRouteRules),
-          bus: best('bus', speedrunSeed, originalRouteRules),
-        }
+        earlier ??= new Map([
+          ['watchSpeedrun5', best('speedrun', speedrunSeed, forwardOnlyRules)],
+          ['watchBangkok5', best('bangkok', speedrunSeed, forwardOnlyRules)],
+          ['watchSpeedrun4', best('speedrun', speedrunSeed, firstNightRules)],
+          ['watchBangkok4', best('bangkok', speedrunSeed, firstNightRules)],
+          ['watchSpeedrun3', best('speedrun', speedrunSeed, routeRules)],
+          ['watchSpeedrun2', best('speedrun', speedrunSeed, originalRouteRules)],
+          ['watchBus2', best('bus', speedrunSeed, originalRouteRules)],
+        ])
         ui.records(records.speedrun, records.practice, records.bus, records.legacy, earlier, records.bangkok)
         show('records')
         break
@@ -258,15 +300,6 @@ function game(
       case 'watchSpeedrun':
         if (records.speedrun) start('speedrun', records.speedrun)
         break
-      case 'watchSpeedrun4':
-        if (earlier?.fourth) start('speedrun', earlier.fourth)
-        break
-      case 'watchBangkok4':
-        if (earlier?.bangkok) start('bangkok', earlier.bangkok)
-        break
-      case 'watchSpeedrun3':
-        if (earlier?.third) start('speedrun', earlier.third)
-        break
       case 'watchBangkok':
         if (records.bangkok) start('bangkok', records.bangkok)
         break
@@ -275,12 +308,6 @@ function game(
         break
       case 'watchLegacy':
         if (records.legacy) start('speedrun', records.legacy)
-        break
-      case 'watchSpeedrun2':
-        if (earlier?.speedrun) start('speedrun', earlier.speedrun)
-        break
-      case 'watchBus2':
-        if (earlier?.bus) start('bus', earlier.bus)
         break
       case 'watchPractice':
         if (records.practice) start('practice', records.practice)
@@ -311,7 +338,12 @@ function game(
         photo.magnify(name === 'zoomIn' ? 1.16 : 1 / 1.16)
         break
       case 'reframe':
-        photo.reset()
+        center()
+        break
+      case 'look':
+        if (mouse.active()) mouse.release()
+        else if (orbit) center()
+        else void mouse.follow()
         break
       case 'camera':
         cycle()
@@ -333,7 +365,8 @@ function game(
     }
   }
   function shortcut(key: Shortcut) {
-    if (key === 'back') back()
+    if (key === 'back' && mouse.active()) mouse.release()
+    else if (key === 'back') back()
     else if (key === 'pause') {
       if (screen === 'playing' || screen === 'pause') back()
       else if (screen === 'home') start('speedrun')
@@ -342,10 +375,14 @@ function game(
       action('controls')
     else if (key === 'photo') photograph()
     else if (key === 'camera' && (screen === 'playing' || screen === 'photo')) cycle()
+    else if (key === 'center' && (screen === 'playing' || screen === 'photo')) center()
+    else if ((key === 'left' || key === 'right') && screen === 'practice')
+      ui.selectRoute(key === 'left' ? -1 : 1)
     else if (key === 'confirm') ui.confirm()
     else if (key === 'up' || key === 'down') ui.select(key === 'up' ? -1 : 1)
   }
   function blur() {
+    mouse.release()
     if (screen === 'playing') show('pause')
     else input.clear()
     sound.suspend()
@@ -424,6 +461,7 @@ function game(
         if (leg !== journey.leg) {
           lastCommand = 0
           manualCamera = false
+          center()
           input.clear()
           camera = 'chase'
         }
@@ -437,9 +475,11 @@ function game(
     }
     const menu =
       screen === 'home' ||
+      screen === 'practice' ||
       screen === 'records' ||
       ((screen === 'settings' || screen === 'controls') && parent === 'home')
     const transfer = run.phase === 'unloading' || run.phase === 'finished'
+    if (run.phase === 'unloading' && mouse.active()) mouse.release()
     const paused = !menu && screen !== 'playing'
     const drivingBus = !menu && journey.inCity
     const riding = !menu && journey.leg === 'bangkok'
@@ -457,13 +497,15 @@ function game(
     if (night) night.root.enabled = riding
     scene.night(riding && !!night)
     const picture = screen === 'photo' ? photo.view : null
-    let listening: BusCamera = picture?.camera ?? (input.glancing() ? 'kerb' : camera)
+    if (screen === 'playing' || picture)
+      ui.cameraControls(input.device(), mouse.active(), !!orbit, journey.ticks < 900)
+    let listening: BusCamera = picture?.camera ?? (input.glancing() ? 'kerb' : currentCamera())
     if (night && riding) {
       listening = night.update(
         journey.ride,
         listening,
         settings.quality,
-        picture?.look ?? input.viewAngle(),
+        picture?.look ?? viewAngle(),
         picture?.direction ?? direction(),
         picture?.yaw,
         picture?.tilt,
@@ -471,11 +513,11 @@ function game(
         paused ? 0 : dt,
       )
     } else if (city && drivingBus) {
-      city.update(
+      listening = city.update(
         journey.bus,
         listening,
         settings.quality,
-        picture?.look ?? input.viewAngle(),
+        picture?.look ?? viewAngle(),
         picture?.direction ?? direction(),
         picture?.yaw,
         picture?.tilt,
@@ -492,8 +534,9 @@ function game(
               ? 'chase'
               : camera,
         paused ? 0 : dt,
-        input.viewAngle(),
+        viewAngle(),
       )
+    if (!picture && listening !== 'kerb') shownCamera = listening
     sound.update(
       run,
       settings,

@@ -53,6 +53,21 @@ Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benc
 
 The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
 
+## Camera, practice and Line 10 update
+
+Measured on 13 December 2026 in Chrome 159.0.8154.58 on Apple M5, ANGLE Metal. The build is based on `c2a422e` with entry script `index-E2Xf8TEs.js`. The [mixed-camera benchmark](../game/tests/benchmark.ts) ran at normal speed on High at 1920 × 1080 with sound enabled and the fixed speedrun seed. Line 10 before the change used the same route, settings and machine.
+
+| Route | fps | Frame ms, median / p95 / p99 / worst | Over 50 ms | Draws, median / peak | Peak triangles | Texture / tracked MiB |
+| --- | ---: | --- | ---: | --- | ---: | --- |
+| Line 10 before | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 178 / 242 | 1,401,660 | 189.8 / 303.2 |
+| Line 10 | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 178 / 242 | 1,382,830 | 189.8 / 301.7 |
+| Harvest | 60.0 | 16.7 / 16.7 / 16.8 / 33.4 | 0 | 123 / 174 | 1,081,510 | 120.1 / 141.8 |
+| Bangkok | 60.0 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 187 / 250 | 2,445,911 | 216.1 / 335.9 |
+
+The [Line 10 depth check](LEVEL-3.md#checking-signs-in-motion) covers the bus, train, signs and building surfaces. The city still peaks at 242 draws. Bangkok still exceeds the 1.5 million triangle limit, matching the [previous peak](#main-game-bangkok). The other resource checks passed.
+
+After adjusting the Bangkok label for small screens, the build with entry script `index-D_d7NtnD.js` measures 4,726,080 bytes before deferred Bangkok resources and audio, including 712,954 bytes of scripts. The three Practice images account for 199,618 bytes and load only when Practice opens. On an empty cache at 20 Mbit/s and 20 ms latency the combine responded to throttle in 2.24 s after 3,866,966 transferred bytes. Neither handover showed a loading frame. The longest interval was 16.8 ms at the bus and 33.4 ms at the motorcycle. In the first helmet view the engine tracked 241.5 MiB of textures out of 451.4 MiB total.
+
 ## Main game audio
 
 Measured 13 December 2026 on Apple M5, Chrome 159.0.8154.58, ANGLE Metal. The build before audio changes was `b6d17dc`. The entry script in the full-route audio benchmarks has SHA-256 `14c4b61393800a4f54ef47329a985108c9eff1e31d32efbcdc6e692ea5fc9a16`. These are normal-speed High runs at 1920 × 1080 with sound and music enabled, using the same fixed seed, mixed-camera [benchmark](../game/tests/benchmark.ts) and recorded inputs on both builds. Workload on the machine varied. The differences in frame timing do not establish that the audio made rendering faster.

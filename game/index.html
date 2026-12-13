@@ -12,6 +12,7 @@
   <canvas id="game"></canvas>
   <svg aria-hidden="true" width="0" height="0" style="position:absolute">
     <defs>
+      <symbol id="cone" viewBox="0 0 24 24"><path d="M3 20h18M5 20l5.5-16a1.6 1.6 0 0 1 3 0L19 20M9 9h6M7 15h10"/></symbol>
       <symbol id="bike" viewBox="0 0 24 24"><circle cx="5" cy="16" r="3.6"/><circle cx="19" cy="16" r="3.6"/><path d="M5 16l4-6h6l-4 6H5l4-6-2-2H3m16 8-5-11h-3m-2 5 2 6"/></symbol>
       <symbol id="line" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="17" rx="4"/><path d="M4 13h16M8 16h1m6 0h1M6 20v2m12-2v2M4 7h16"/></symbol>
       <symbol id="wheat" viewBox="0 0 24 24"><path d="M12 23v-5m0-9c-3-1-3-5 0-8 3 3 3 7 0 8Zm0 5c-5 0-7-3-7-7 4 0 7 3 7 7Zm0 0c5 0 7-3 7-7-4 0-7 3-7 7Zm0 6c-5 0-7-3-7-6 4 0 7 2 7 6Zm0 0c5 0 7-3 7-6-4 0-7 2-7 6Z"/></symbol>
@@ -37,15 +38,7 @@
         <h1>woot's game</h1>
         <nav>
           <button type="button" data-do="speedrun" class="primary"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="start"></span></button>
-          <button type="button" data-do="practice"><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="practiceField"></span></button>
-          <div class="practice-row">
-            <button type="button" data-do="bus"><svg aria-hidden="true"><use href="#line"/></svg><span data-i="practiceCity"></span></button>
-            <button type="button" data-do="ride" data-label="ride"><svg class="demo-icon" aria-hidden="true"><use href="#play"/></svg></button>
-          </div>
-          <div class="practice-row">
-            <button type="button" data-do="bangkok"><svg aria-hidden="true"><use href="#bike"/></svg><span data-i="practiceRide"></span></button>
-            <button type="button" data-do="nightDemo" data-label="nightDemo"><svg class="demo-icon" aria-hidden="true"><use href="#play"/></svg></button>
-          </div>
+          <button type="button" data-do="practice" aria-controls="practice"><svg aria-hidden="true"><use href="#cone"/></svg><span data-i="practice"></span></button>
           <button type="button" data-do="records"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="records"></span></button>
           <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
         </nav>
@@ -76,8 +69,9 @@
       <div class="tools">
         <button type="button" data-do="sound"><svg aria-hidden="true"><use href="#sound"/></svg></button>
         <button type="button" data-control="horn" data-label="horn"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h6l9-5v16l-9-5H3zM6 15l1 5h4l-2-5m12-6q2 3 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
-        <button type="button" data-do="camera" data-label="changecam"><svg aria-hidden="true"><use href="#camera"/></svg></button>
+        <button type="button" data-do="camera" data-label="changecam" aria-keyshortcuts="C"><svg aria-hidden="true"><use href="#camera"/></svg><span data-i="camera"></span><kbd>C</kbd></button>
         <button type="button" data-do="pause" data-label="pause"><svg aria-hidden="true"><use href="#pauseicon"/></svg></button>
+        <button type="button" data-do="look" hidden><kbd id="centerKey" hidden>X</kbd><span id="lookHint"></span></button>
       </div>
       <div class="map panel"><canvas id="field" width="232" height="342" data-label="map"></canvas><canvas id="navigation" width="372" height="404" data-label="routeMap"></canvas><canvas id="radar" width="288" height="340" data-label="traffic"></canvas><div id="remaining"></div></div>
       <div id="dash" class="panel">
@@ -90,7 +84,7 @@
       <div class="keys panel">
         <span><kbd>WASD</kbd><span data-i="drive"></span></span>
         <span><kbd>E</kbd><span id="harvester"></span></span>
-        <span><kbd>Q</kbd><span id="secondary" data-i="pipe"></span></span>
+        <span><kbd id="secondaryKey">Q</kbd><span id="secondary" data-i="pipe"></span></span>
         <span><kbd>␣</kbd><span data-i="brake"></span></span>
         <button type="button" data-do="controls" data-label="help"><svg aria-hidden="true"><use href="#pad"/></svg></button>
       </div>
@@ -101,10 +95,10 @@
       </div>
     </section>
     <section id="photo" class="screen" hidden>
-      <span data-i="compose"></span>
+      <span id="compose" data-i="compose"></span>
       <div>
         <button type="button" class="primary" data-do="savePhoto" data-i="savePhoto"></button>
-        <button type="button" data-do="camera" data-label="changecam"><svg aria-hidden="true"><use href="#camera"/></svg></button>
+        <button type="button" data-do="camera" data-label="changecam" aria-keyshortcuts="C"><svg aria-hidden="true"><use href="#camera"/></svg><kbd>C</kbd></button>
         <button type="button" data-do="zoomOut" data-label="zoomOut">−</button>
         <button type="button" data-do="zoomIn" data-label="zoomIn">+</button>
         <button type="button" data-do="reframe" data-label="resetView"><svg aria-hidden="true"><use href="#restart"/></svg></button>
@@ -112,6 +106,32 @@
       </div>
     </section>
     <div id="overlay" class="screen" hidden>
+      <section id="practice" class="sheet" aria-labelledby="practiceTitle" hidden>
+        <h2 id="practiceTitle" data-i="practice">Practice</h2>
+        <div class="routes">
+          <div class="harvest-route">
+            <button type="button" class="route" data-do="harvest">
+              <span><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="location"></span></span>
+              <strong data-i="harvest"></strong>
+            </button>
+          </div>
+          <div class="bus-route">
+            <button type="button" class="route" data-do="bus">
+              <span><svg aria-hidden="true"><use href="#line"/></svg><span data-i="luxCity"></span></span>
+              <strong data-i="bus"></strong>
+            </button>
+            <button type="button" class="demo" data-do="ride" data-label="ride"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watchDemo"></span></button>
+          </div>
+          <div class="night-route">
+            <button type="button" class="route" data-do="bangkok">
+              <span><svg aria-hidden="true"><use href="#bike"/></svg>Nana – Talat Noi</span>
+              <strong data-i="bangkok"></strong>
+            </button>
+            <button type="button" class="demo" data-do="nightDemo" data-label="nightDemo"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watchDemo"></span></button>
+          </div>
+        </div>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
       <section id="pause" class="sheet" hidden>
         <h2 data-i="paused">Paused</h2>
         <nav>
@@ -159,7 +179,7 @@
             <tr><td data-i="primaryTool"></td><td>E</td><td>A</td></tr>
             <tr><td data-i="secondaryTool"></td><td>Q</td><td>X</td></tr>
             <tr><td data-i="camera"></td><td>C</td><td>Y</td></tr>
-            <tr><td data-i="look"></td><td data-i="drag"></td><td>RS ↔</td></tr>
+            <tr><td data-i="look"></td><td data-i="clickLook"></td><td>RS ↔</td></tr>
             <tr><td data-i="glance"></td><td>Shift</td><td>RS</td></tr>
             <tr><td data-i="horn"></td><td>F</td><td>RB</td></tr>
             <tr><td data-i="photo"></td><td>V</td><td>—</td></tr>
@@ -181,6 +201,8 @@
         <button type="button" class="watch" data-do="watchBus"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
         <div class="record"><span data-i="bangkok"></span><b id="bangkokBest"></b></div>
         <button type="button" class="watch" data-do="watchBangkok"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <button type="button" class="watch" data-do="watchBangkok5" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun5" hidden></button>
         <button type="button" class="watch" data-do="watchBangkok4" hidden></button>
         <button type="button" class="watch" data-do="watchSpeedrun4" hidden></button>
         <button type="button" class="watch" data-do="watchSpeedrun3" hidden></button>

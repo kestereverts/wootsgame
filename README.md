@@ -6,7 +6,7 @@ A 3D driving game in the browser. How fast can you get from a wheat field in Lux
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — [Speedrun](game/README.md) runs from Level 1 through [Line 10](docs/LEVEL-3.md) to [Level 4 · Bangkok](docs/LEVEL-4.md). Levels 2 and 5 are deferred. Practice any leg separately. Use the play button beside a city to watch a recorded trip. The prototypes remain independent.
+**Project status** — [Speedrun](game/README.md) runs from Level 1 through [Line 10](docs/LEVEL-3.md) to [Level 4 · Bangkok](docs/LEVEL-4.md). Levels 2 and 5 are deferred. Choose **Practice** for an individual job. Select **Watch** on Line 10 or Bangkok for a recorded trip. The prototypes remain independent.
 
 ![Riding the Ducatij through the rain in Nana, captured in the main game.](docs/art-direction/bangkok-nana.webp)
 

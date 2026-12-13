@@ -1,12 +1,12 @@
 # Level 3 · Saturday, 05:00
 
-The bus leg is playable in the [main game](../game/README.md#line-10). **Start speedrun** hands over from the wheat field to fleet 317 on one clock. **Practice Line 10** starts at the bakery. **Ride along** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
+The bus leg is playable in the [main game](../game/README.md#line-10). **Start speedrun** hands over from the wheat field to fleet 317 on one clock. Choose **Practice**, then **Line 10** to start at the bakery. **Watch** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
 
 ![The lower Dreamlike composition in the production renderer, at 20 seconds.](art-direction/line10-corniche.webp)
 
 ## See the route
 
-These are frames from the production game. Use **C** to choose chase, cab, high, scenic or saloon. Hold **Shift** to inspect the right mirror. Press **V** to freeze a moment, drag or zoom, and save a PNG. A camera change during a replay takes over from the automatic shots.
+These are frames from the production game. Use **C** to choose chase, cab, high, scenic or saloon. Hold **Shift** to inspect the right mirror. Click the scene to look around. Click again to hold the view, or press **X** to centre it. Press **V** to freeze a moment, compose and save a PNG. A camera change during a replay takes over from the automatic shots.
 
 | The first service | The drive |
 | --- | --- |
@@ -22,6 +22,12 @@ These are frames from the production game. Use **C** to choose chase, cab, high,
 The [level guide](../game/README.md#line-10) gives the implemented rules. Press **E** at walking pace in the marked bay to finish braking, kneel where needed and open the available doors. **Q** is an optional manual control. Each platform has a fixed height. The geometry is fictional. It combines streets, architecture and sightlines from several parts of Luxembourg.
 
 The [reference service](../game/src/city/line-10-v2.json) serves both doors at the first three stops, then only the front at the station. With that line it takes 27,437 simulation ticks, or **03:48.642**. The first 20,215 ticks of the [reference harvest](../game/tests/fixtures/harvest-v1.json) bring the combined time to **06:37.100**. A separate [drive test](../game/tests/bus.test.ts) checks both routes with 150 ms between steering corrections.
+
+### Checking signs in motion
+
+On `c2a422e`, ride the [rules 3 route](../game/tests/bus-route.ts) from rest with the manual chase camera at 1280 × 768 on High. The [shared visibility check](../game/tests/visibility.ts) repeats Bangkok’s depth test. The train stripe at tick 19,440, engine cover and plate at 21,600 and Gare Centrale timetable at 25,800 used to disappear in pieces as the viewpoint moved. In Chrome on the M5, changing only the near plane from 9 to 55 cm changed the timetable by 86.69 levels on average, taking the largest channel change per pixel.
+
+The [camera-relative projection](../game/src/world/projection.ts) keeps small details distinct. The [sign rims](../game/src/world/signs.ts) leave the print exposed. The carriage stripe and the two sections of the cathedral wall meet edge to edge. Run `bun run build && bun tests/line-browser.ts` from `game/` to check the same poses. The timetable now differs by 0.03 levels in that comparison.
 
 ### Reproduce the gallery
 

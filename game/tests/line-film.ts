@@ -24,7 +24,8 @@ try {
             stream.write(Buffer.from(base64, 'base64'), (e) => (e ? reject(e) : resolve()))
           }),
       )
-      await page.locator(bangkok ? '#home [data-do=nightDemo]' : '#home [data-do=ride]').click()
+      await page.locator('[data-do=practice]').click()
+      await page.locator(bangkok ? '[data-do=nightDemo]' : '[data-do=ride]').click()
       await page.waitForFunction(
         (name) => window.landscape.root.findByName(name)?.enabled,
         bangkok ? 'Bangkok' : 'Luxembourg City',

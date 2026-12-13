@@ -13,9 +13,6 @@ export function photography(app: Application, signal: AbortSignal) {
     tilt: 0,
     zoom: 1,
   }
-  let pointer = -1,
-    x = 0,
-    y = 0
   function reset() {
     view.yaw = view.tilt = 0
     view.zoom = 1
@@ -29,38 +26,10 @@ export function photography(app: Application, signal: AbortSignal) {
   function magnify(ratio: number) {
     view.zoom = Math.min(3.2, Math.max(0.752, ratio * view.zoom))
   }
-  surface.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (panel.hidden || event.button !== 0) return
-      surface.setPointerCapture(event.pointerId)
-      pointer = event.pointerId
-      x = event.clientX
-      y = event.clientY
-    },
-    { signal },
-  )
-  surface.addEventListener(
-    'pointermove',
-    (event) => {
-      if (panel.hidden || pointer !== event.pointerId) return
-      view.yaw += ((x - event.clientX) * 112) / innerWidth / view.zoom
-      view.tilt = Math.max(
-        -36,
-        Math.min(49, view.tilt + ((event.clientY - y) * 78) / innerHeight / view.zoom),
-      )
-      x = event.clientX
-      y = event.clientY
-    },
-    { signal },
-  )
-  surface.addEventListener(
-    'lostpointercapture',
-    (event) => {
-      if (pointer === event.pointerId) pointer = -1
-    },
-    { signal },
-  )
+  function pan(dx: number, dy: number) {
+    view.yaw -= (dx * 112) / innerWidth / view.zoom
+    view.tilt = Math.max(-36, Math.min(49, view.tilt + (dy * 78) / innerHeight / view.zoom))
+  }
   surface.addEventListener(
     'wheel',
     (event) => {
@@ -84,5 +53,5 @@ export function photography(app: Application, signal: AbortSignal) {
       }, 'image/png')
     })
   }
-  return { view, start, reset, magnify, save }
+  return { view, start, reset, pan, magnify, save }
 }

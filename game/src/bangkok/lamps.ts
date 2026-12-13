@@ -8,9 +8,9 @@ import {
   ShaderMaterial,
 } from 'playcanvas'
 import type { RideView } from '../simulation/bangkok.ts'
+import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights } from './light.ts'
-import { projection } from './projection.ts'
 
 const vertexGLSL = `
 attribute vec3 p;

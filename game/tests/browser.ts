@@ -6,6 +6,7 @@ import { hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
+import { checkFreeLook } from './visibility.ts'
 
 declare global {
   interface Window {
@@ -99,17 +100,45 @@ await inspect(async (page) => {
   await capture('controls-lb')
   await press('Escape')
   await click('language')
+  assert.equal(await page.locator('#home nav button').count(), 4)
+  assert.equal(
+    await page.evaluate(
+      () => performance.getEntriesByType('resource').filter((e) => e.name.includes('practice-')).length,
+    ),
+    0,
+  )
   await click('practice')
+  await capture('practice')
+  const selected = () => page.evaluate(() => document.activeElement?.getAttribute('data-do'))
+  assert.equal(await selected(), 'harvest')
+  await press('ArrowRight')
+  assert.equal(await selected(), 'bus')
+  await press('ArrowDown')
+  assert.equal(await selected(), 'ride')
+  await press('ArrowRight')
+  assert.equal(await selected(), 'bangkok')
+  await press('ArrowLeft')
+  assert.equal(await selected(), 'bus')
+  await press('Escape')
+  assert.equal(await selected(), 'practice')
+  await press('Enter')
+  await click('harvest')
   await capture('ready')
+  assert.equal(await page.locator('#playing [data-do=camera] kbd').textContent(), 'C')
+  const direction = () => page.evaluate(() => window.landscape.root.findByName('Player')?.forward.z ?? 0)
   assert.equal((await impressions()).touched, 0)
   await page.mouse.move(380, 490)
   await page.mouse.down()
   await page.mouse.move(1340, 490, { steps: 10 })
   await capture('front')
-  assert.ok(await page.evaluate(() => (window.landscape.root.findByName('Player')?.forward.z ?? 0) > 0.96))
+  assert.ok((await direction()) > 0.96)
   await page.mouse.up()
   await frame()
-  assert.ok(await page.evaluate(() => (window.landscape.root.findByName('Player')?.forward.z ?? 0) < -0.9))
+  assert.ok((await direction()) > 0.96)
+  await press('x')
+  await frame()
+  assert.ok((await direction()) < -0.9)
+  await checkFreeLook(page)
   const bounds = await page.evaluate(() => {
     const { root } = window.landscape
     const names = ['Header', 'FrontLeft', 'RearRight', 'Trailer', 'Tractor', 'Pipe', 'Driver']
@@ -224,6 +253,7 @@ await inspect(async (page) => {
     window.landscape.timeScale = 0
   })
   await click('practice')
+  await click('harvest')
   async function body() {
     await frame()
     return page.evaluate(() => {
@@ -272,6 +302,7 @@ await inspect(async (page) => {
   await press('Escape')
   await click('home')
   await click('practice')
+  await click('harvest')
   const data = run.commands
   const down = new Set<string>()
   for (let i = 0; i < data.length; i += 2) {
@@ -385,6 +416,7 @@ await inspect(async (page) => {
     )
   await pad(0)
   await pad(1 | 128, 0.25)
+  assert.equal(await page.locator('#playing [data-do=camera] kbd').textContent(), 'Y')
   await advance(120)
   assert.equal(await page.locator('#header').textContent(), 'Down')
   assert.equal(await page.locator('#gearbox').textContent(), 'D')

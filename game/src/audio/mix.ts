@@ -1,5 +1,5 @@
 import type { BusCamera } from '../city/cameras.ts'
-import { defaultLevels, type Settings } from '../records.ts'
+import { mixLevels, type Settings } from '../records.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import type { BusView } from '../simulation/bus.ts'
 import type { View } from '../simulation/harvest.ts'
@@ -108,11 +108,11 @@ export function mixer(context: BaseAudioContext, sounds: Library, listener?: Lis
               : 0.372
     const cutoff = pause ? 1450 : foreground ? 17000 : bike ? 4900 + pace * 11500 : 13000
     smooth(music.frequency, cutoff, t, 0.26)
-    const volume = settings.music ? settings.musicLevel / defaultLevels.musicLevel : 0
+    const volume = settings.music ? settings.musicLevel / mixLevels.musicLevel : 0
     smooth(score.gain, volume * level * (1 - 0.45 * warning), t, volume ? 0.15 : 0.031)
-    smooth(ui.gain, settings.vehicles ? settings.vehiclesLevel / defaultLevels.vehiclesLevel : 0, t, 0.03)
+    smooth(ui.gain, settings.vehicles ? settings.vehiclesLevel / mixLevels.vehiclesLevel : 0, t, 0.03)
     const audition = t < previewEnd && settings.vehicles && (pause || state === 'menu')
-    smooth(demo.gain, audition ? (0.32 * settings.vehiclesLevel) / defaultLevels.vehiclesLevel : 0, t, 0.041)
+    smooth(demo.gain, audition ? (0.32 * settings.vehiclesLevel) / mixLevels.vehiclesLevel : 0, t, 0.041)
     smooth(master.gain, settings.sound ? 0.8 : 0, t, 0.027)
     last = t
   }

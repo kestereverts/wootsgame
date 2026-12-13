@@ -12,8 +12,17 @@ import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
 
-export type EarlierRuns = Record<'speedrun' | 'bus' | 'third' | 'fourth' | 'bangkok', Replay | null>
-export type Screen = 'home' | 'pause' | 'playing' | 'settings' | 'controls' | 'records' | 'results' | 'photo'
+export type EarlierRuns = ReadonlyMap<string, Replay | null>
+export type Screen =
+  | 'home'
+  | 'practice'
+  | 'pause'
+  | 'playing'
+  | 'settings'
+  | 'controls'
+  | 'records'
+  | 'results'
+  | 'photo'
 
 export function element(id: string) {
   const part = document.getElementById(id)
@@ -88,8 +97,38 @@ export function display(settings: Settings) {
     pipe = element('pipe'),
     harvester = element('harvester')
   const label = element('watching')
+  const secondaryKey = element('secondaryKey')
+  const cameraKeys = document.querySelectorAll<HTMLElement>('[data-do=camera] kbd')
+  const look = button('look')
+  const centerKey = element('centerKey')
+  const lookHint = element('lookHint')
+  const compose = element('compose')
   let t = text(settings.language)
+  let lastDevice: Device | undefined
+  let lastHint = ''
+  function cameraControls(device: Device, following: boolean, offset: boolean, opening: boolean) {
+    const hint = following
+      ? t.holdView
+      : offset
+        ? t.resetView
+        : device === 'keyboard' && opening
+          ? t.lookHint
+          : ''
+    if (device === lastDevice && hint === lastHint) return
+    lastHint = hint
+    lastDevice = device
+    const touch = device === 'touch'
+    for (const key of cameraKeys) {
+      if (key.hidden !== touch) key.hidden = touch
+      write(key, device === 'pad' ? 'Y' : 'C')
+    }
+    look.hidden = !hint
+    centerKey.hidden = !offset || following || device !== 'keyboard'
+    write(lookHint, hint)
+    write(compose, following ? t.holdView : touch ? t.touchCompose : t.compose)
+  }
   function localize() {
+    lastDevice = undefined
     t = text(settings.language)
     document.documentElement.lang = settings.language
     for (const node of document.querySelectorAll<HTMLElement>('[data-i]'))
@@ -142,6 +181,12 @@ export function display(settings: Settings) {
     if (active instanceof HTMLButtonElement && panel.contains(active)) active.click()
     else panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.click()
   }
+  function selectRoute(step: number) {
+    const routes = panel.querySelectorAll<HTMLButtonElement>('.route')
+    const current = document.activeElement?.parentElement?.querySelector('.route')
+    const i = Array.prototype.indexOf.call(routes, current)
+    routes[i < 0 ? 0 : (i + step + routes.length) % routes.length]?.focus()
+  }
   function show(next: Screen, isReplay: boolean) {
     element('photo').hidden = next !== 'photo'
     for (const action of document.querySelectorAll<HTMLButtonElement>('.sheet [data-do=photo]'))
@@ -153,9 +198,11 @@ export function display(settings: Settings) {
     overlay.classList.toggle('arrival', next === 'results' && playing.matches('.city,.night'))
     overlay.hidden = next === 'playing' || next === 'home' || next === 'photo'
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== next
+    const fromPractice = panel.id === 'practice'
     panel = element(next)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (next !== 'playing' && next !== 'home')
+    if (fromPractice && next === 'home') button('practice').focus({ preventScroll: true })
+    else if (next !== 'playing' && next !== 'home')
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
   }
   function records(
@@ -166,17 +213,10 @@ export function display(settings: Settings) {
     earlier: EarlierRuns,
     bangkok: Replay | null,
   ) {
-    for (const [key, mode, action] of [
-      ['speedrun', 'speedrun', 'watchSpeedrun2'],
-      ['bus', 'bus', 'watchBus2'],
-      ['third', 'speedrun', 'watchSpeedrun3'],
-      ['fourth', 'speedrun', 'watchSpeedrun4'],
-      ['bangkok', 'bangkok', 'watchBangkok4'],
-    ] as const) {
-      const replay = earlier[key]
+    for (const [action, replay] of earlier) {
       const watch = button(action)
       watch.hidden = !replay
-      if (replay) write(watch, `${t.watch} · ${t[mode]} v${replay.rules} · ${time(replay.ticks)}`)
+      if (replay) write(watch, `${t.watch} · ${t[replay.mode]} v${replay.rules} · ${time(replay.ticks)}`)
     }
     write(element('bangkokBest'), bangkok ? time(bangkok.ticks) : t.noRuns)
     button('watchBangkok').hidden = !bangkok
@@ -290,8 +330,8 @@ export function display(settings: Settings) {
         ride.x > 0 || !!(ride.nextCrossing?.lights && ride.nextCrossing.s - ride.s < 315),
       )
       write(timer, time(run.ticks + (bus?.ticks ?? 0) + ride.ticks))
-      write(speed, String(Math.round(b.speed * 3.6)))
-      write(gear, b.speed < 0.05 ? 'N' : String(b.gear))
+      write(speed, String(Math.round(Math.abs(b.speed) * 3.6)))
+      write(gear, b.speed < 0 ? 'R' : b.speed < 0.05 ? 'N' : String(b.gear))
       rpm.style.transform = `scaleX(${Math.min(1, b.rpm / 10200)})`
       write(district, districts[ride.sector] ?? t.bangkok)
       const left = finishLine - ride.s
@@ -307,12 +347,15 @@ export function display(settings: Settings) {
       write(pipeName, t.closePass)
       write(pipe, String(ride.passes))
       write(harvester, t.lift)
+      write(secondaryKey, 'S')
+      write(secondary, t.reverse)
       if (touchE) write(touchE, t.lift)
-      write(tip, guidance(ride, t, replay))
+      write(tip, guidance(ride, t, replay, device))
       drawRadar(ride)
       return
     }
     write(headerName, bus ? t.doors : t.header)
+    write(secondaryKey, 'Q')
     write(pipeName, bus ? t.kneel : t.pipe)
     write(secondary, bus ? (bus.kneel ? t.raiseBus : t.lowerBus) : t.pipe)
     if (touchE) write(touchE, bus ? t.doors : t.header)
@@ -367,5 +410,5 @@ export function display(settings: Settings) {
     drawMap(run)
   }
   localize()
-  return { show, select, confirm, localize, records, results, update }
+  return { show, select, selectRoute, confirm, localize, cameraControls, records, results, update }
 }
