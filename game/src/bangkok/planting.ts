@@ -1,5 +1,5 @@
 import { type Application, Texture } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { type Point, shade } from '../world/mesh.ts'
 import { type Fabric, finish as f } from './geometry.ts'
 
@@ -9,7 +9,7 @@ export function hedge(app: Application) {
   sheet.height = 192
   const p = sheet.getContext('2d')
   if (!p) throw new Error('Missing median planting')
-  const rand = stream(campaignSeed, 'Rain on ixora')
+  const rand = stream(speedrunSeed, 'Rain on ixora')
   for (let k = 0; k < 4; k++) {
     p.save()
     p.translate(192 * k, 0)
@@ -137,7 +137,7 @@ export function planting(b: Fabric, z: number, rand: () => number) {
 }
 
 export function palm(b: Fabric, x: number, z: number, seed: string, high = false) {
-  const rand = stream(campaignSeed, seed)
+  const rand = stream(speedrunSeed, seed)
   const h = (high ? 6.31 : 4.7) + rand() * 1.7
   const crown: Point = [x + 0.21, h, z + 0.19]
   b.use(f.matte).pole(0x6a5246, [x, 0.17, z], [x - 0.13, h * 0.54, z - 0.11], 0.173, 0.129, 8)

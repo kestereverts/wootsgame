@@ -10,7 +10,7 @@ import {
   VertexFormat,
 } from 'playcanvas'
 import type { RideView } from '../simulation/bangkok.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Quality } from '../world/light.ts'
 import { coverGLSL } from './canopies.ts'
 import { instance } from './geometry.ts'
@@ -84,7 +84,7 @@ function particles(
   vertexGLSL: string,
   mist = false,
 ) {
-  const random = stream(campaignSeed, name)
+  const random = stream(speedrunSeed, name)
   const seeds = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
     seeds[4 * i] = random()

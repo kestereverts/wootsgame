@@ -70,9 +70,12 @@ await inspect(async (page) => {
     )
   }
   assert.equal(await page.title(), "woot's game")
+  const startButton = page.locator('[data-do="speedrun"]')
+  assert.equal(await startButton.textContent(), 'Start speedrun')
   await capture('home')
   await click('language')
   assert.equal(await page.locator('html').getAttribute('lang'), 'lb')
+  assert.equal(await startButton.textContent(), 'Speedrun starten')
   await page.waitForFunction(() => window.peak?.() > 0.001)
   await click('sound')
   await page.waitForFunction(() => window.peak() < 0.0001)
@@ -329,7 +332,7 @@ await inspect(async (page) => {
   assert.equal(await page.locator('#resultTime').textContent(), time(run.ticks))
   const stored = await page.evaluate((k) => localStorage.getItem(k), key)
   assert.deepEqual(JSON.parse(stored ?? 'null'), run)
-  assert.equal(await page.evaluate((k) => localStorage.getItem(k), recordKey('campaign', run.seed)), null)
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), recordKey('speedrun', run.seed)), null)
   await page.reload()
   await page.locator('#home').waitFor()
   await page.evaluate(() => {
@@ -402,7 +405,7 @@ await inspect(async (page) => {
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await page.setViewportSize({ width: 390, height: 844 })
   await capture('phone')
-  await click('campaign')
+  await click('speedrun')
   await capture('phone-hud')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   async function touch(name: string) {
@@ -428,6 +431,6 @@ await inspect(async (page) => {
   await press('Escape')
   assert.ok(await page.locator('#playing').isVisible())
   console.log(
-    'Campaign, practice, five keyboard passes, record, replay, cameras, settings and teardown passed.',
+    'Speedrun, practice, five keyboard passes, record, replay, cameras, settings and teardown passed.',
   )
 })

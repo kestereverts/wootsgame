@@ -38,7 +38,7 @@ export function fieldRun(digital = false) {
   input(Pipe)
   while (run.z > trailerZ + 1.5) input(command(1, 0))
   while (run.phase !== 'finished') input(Brake)
-  const result = recorder.result(run, 'campaign')
+  const result = recorder.result(run, 'speedrun')
   if (!result) throw new Error('Missing recording')
   return result
 }

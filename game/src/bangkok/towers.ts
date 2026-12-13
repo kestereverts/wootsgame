@@ -1,5 +1,5 @@
 import { block, finishLine, sectorLength } from '../simulation/avenue.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
 import { panel } from './signs.ts'
 
@@ -100,7 +100,7 @@ function pinnacle(x: number, sign: number) {
 }
 
 export async function towers(city: Streetscape, next: () => Promise<void>) {
-  const rand = stream(campaignSeed, 'Bangkok skyline')
+  const rand = stream(speedrunSeed, 'Bangkok skyline')
   for (let i = -1; i <= finishLine / block + 1; i++) {
     const s = i * block
     const id = Math.min(5, Math.max(0, Math.floor(s / sectorLength)))

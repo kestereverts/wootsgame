@@ -1,4 +1,4 @@
-export const campaignSeed = '4755544c414e442d57484541542d3031'
+export const speedrunSeed = '4755544c414e442d57484541542d3031'
 
 export function isSeed(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)

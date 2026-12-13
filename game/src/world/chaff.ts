@@ -12,14 +12,14 @@ import {
   Vec3,
 } from 'playcanvas'
 import type { View } from '../simulation/harvest.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 
 export function chaff(app: Application, layer: number) {
   const mesh = new Mesh(app.graphicsDevice)
   const seeds: number[] = [],
     corners: number[] = [],
     indices: number[] = []
-  const random = stream(campaignSeed, 'straw')
+  const random = stream(speedrunSeed, 'straw')
   for (let i = 0; i < 320; i++) {
     const a = random(),
       b = random(),

@@ -1,6 +1,6 @@
 # Level 3 · Saturday, 05:00
 
-The bus leg is playable in the [main game](../game/README.md#line-10). **Start campaign** hands over from the wheat field to fleet 317 on one clock. **Practice Line 10** starts at the bakery. **Ride along** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
+The bus leg is playable in the [main game](../game/README.md#line-10). **Start speedrun** hands over from the wheat field to fleet 317 on one clock. **Practice Line 10** starts at the bakery. **Ride along** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
 
 ![The lower Dreamlike composition in the production renderer, at 20 seconds.](art-direction/line10-corniche.webp)
 
@@ -15,7 +15,7 @@ These are frames from the production game. Use **C** to choose chase, cab, high,
 | ![Two buses meet on the stone arches of Pont Adolphe](art-direction/line10-bridge.webp) | ![Inside fleet 317 on the bridge](art-direction/line10-saloon.webp) |
 | The other driver sounds the horn. Press **F** to answer. | The joint, rails and seats move with the rear carriage. Watch for passengers turning to look. |
 | ![A morning train passing above the road](art-direction/line10-train.webp) | ![Alighting at the railway station](art-direction/line10-gare.webp) |
-| After the park and the signal, head under the railway. | Stay upright on the high kerb. The last person to step off ends bus practice. The current campaign continues to [Bangkok](LEVEL-4.md). |
+| After the park and the signal, head under the railway. | Stay upright on the high kerb. The last person to step off ends bus practice. The current speedrun continues to [Bangkok](LEVEL-4.md). |
 
 ## From sketch to playable route
 

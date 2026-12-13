@@ -7,15 +7,16 @@ import { recordKey, time } from '../src/records.ts'
 import { Brake, Header } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
-import { fullCampaign, night } from './bangkok-route.ts'
-import { busReplay, campaignReplay } from './bus-route.ts'
+import { fullSpeedrun, night } from './bangkok-route.ts'
+import { busReplay, speedrunReplay } from './bus-route.ts'
 import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
 
-const firstTwo = campaignReplay(),
-  campaign = fullCampaign(firstTwo),
-  earlier = fullCampaign(firstTwo, readReplay(oldNight)),
+const firstTwo = speedrunReplay(),
+  speedrun = fullSpeedrun(firstTwo),
+  savedSpeedrun = { ...speedrun, mode: 'campaign' },
+  earlier = fullSpeedrun(firstTwo, readReplay(oldNight)),
   bus = busReplay(),
   old = fieldRun(true)
 const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
@@ -69,7 +70,7 @@ await inspect(
       })
     }
     await capture('home')
-    await click('campaign')
+    await click('speedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     assert.equal(
       await page.evaluate(() => window.landscape.root.findByName('Luxembourg City')?.enabled),
@@ -87,24 +88,27 @@ await inspect(
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
     assert.equal(await text('clock'), time(firstTwo.ticks))
     assert.ok(await page.locator('#results').isHidden())
-    assert.equal(await stored(campaign), null)
+    assert.equal(await stored(speedrun), null)
     assert.equal(await text('district'), 'Nana')
     await capture('night-handover')
     await keyboard(page, night, true)
-    await capture('campaign-result')
+    await capture('speedrun-result')
+    assert.equal(await text('resultTitle'), 'Speedrun complete')
+    assert.match((await text('resultMode')) ?? '', /^Speedrun · Bangkok/)
     await page.locator('#splitSheet summary').click()
     assert.deepEqual(
       await page.locator('#stopTimes time').allTextContents(),
       [...(bus.stops ?? []), ...(night.districts ?? [])].map(time),
     )
-    await capture('campaign-splits')
+    await capture('speedrun-splits')
     await page.locator('#splitSheet summary').click()
-    assert.equal(await text('resultTime'), time(campaign.ticks))
+    assert.equal(await text('resultTime'), time(speedrun.ticks))
     assert.equal(await text('cutTime'), time(old.ticks))
     assert.equal(await text('finishTime'), time(bus.ticks))
     assert.equal(await text('rideTime'), time(night.ticks))
     assert.equal(await stored(night), null)
-    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    assert.equal(key(speedrun), `woot.best.1.${speedrun.rules}.campaign.${speedrun.seed}`)
+    assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
     assert.equal(await stored(bus), null)
     await page.evaluate(() =>
       Object.defineProperty(navigator, 'clipboard', {
@@ -119,8 +123,8 @@ await inspect(
     await click('share')
     assert.equal(
       await page.evaluate(() => window.copied),
-      "woot's game · Campaign · " +
-        time(campaign.ticks) +
+      "woot's game · Speedrun · " +
+        time(speedrun.ticks) +
         '\nWheat harvest ' +
         time(old.ticks) +
         ' · Line 10 ' +
@@ -306,7 +310,7 @@ await inspect(
     await page.locator('#home').waitFor()
     await click('records')
     await capture('line-records')
-    assert.equal(await text('campaignBest'), time(campaign.ticks))
+    assert.equal(await text('speedrunBest'), time(speedrun.ticks))
     assert.equal(await text('legacyBest'), time(old.ticks))
     assert.equal(await text('busBest'), time(bus.ticks))
     await click('watchBus2')
@@ -321,7 +325,7 @@ await inspect(
     assert.equal(await text('resultTime'), time(old.ticks))
     await click('home')
     await click('records')
-    await click('watchCampaign3')
+    await click('watchSpeedrun3')
     await advance(old.ticks)
     await waitForCity()
     await advance(bus.ticks)
@@ -329,7 +333,7 @@ await inspect(
     assert.equal(await text('resultTitle'), 'Replay complete')
     await click('home')
     await click('records')
-    await click('watchCampaign4')
+    await click('watchSpeedrun4')
     await advance(old.ticks)
     await waitForCity()
     await advance(bus.ticks)
@@ -338,10 +342,10 @@ await inspect(
     assert.equal(await text('resultTitle'), 'Replay complete')
     assert.equal(await text('resultTime'), time(earlier.ticks))
     assert.deepEqual(JSON.parse((await stored(earlier)) ?? 'null'), earlier)
-    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
     await click('home')
     await click('records')
-    await click('watchCampaign')
+    await click('watchSpeedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     await advance(old.ticks)
     await waitForCity()
@@ -352,8 +356,8 @@ await inspect(
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
     await advance(night.ticks)
     assert.equal(await text('resultTitle'), 'Replay complete')
-    assert.equal(await text('resultTime'), time(campaign.ticks))
-    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    assert.equal(await text('resultTime'), time(speedrun.ticks))
+    assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
     await click('home')
     const client = await page.context().newCDPSession(page)
     await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
@@ -388,8 +392,8 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard campaign, Bangkok handover, Line 10, saved traces, v1 through v5, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
-      { campaign: time(campaign.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
+      'Keyboard speedrun, Bangkok handover, Line 10, saved traces, v1 through v5, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      { speedrun: time(speedrun.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
     )
   },
   undefined,

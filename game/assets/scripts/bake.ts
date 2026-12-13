@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib'
 import { fenceX, fenceZ } from '../../src/simulation/field.ts'
-import { campaignSeed, stream } from '../../src/simulation/random.ts'
+import { speedrunSeed, stream } from '../../src/simulation/random.ts'
 import { altitude, azimuth, elevation, farmBuildings, planting } from '../../src/world/layout.ts'
 
 const { abs, sin, cos } = Math
@@ -82,7 +82,7 @@ for (let i = 0; i < 512; i++) {
     panorama[offset + 3] = visible ? 255 : 0
   }
 }
-const noise = stream(campaignSeed, 'cloud breaks')
+const noise = stream(speedrunSeed, 'cloud breaks')
 const coverage = new Float32Array(256 * 256)
 for (const n of [4, 8, 16, 32, 64]) {
   const values = Float32Array.from({ length: n * n }, () => noise() - 0.5)

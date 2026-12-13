@@ -7,7 +7,7 @@ import {
   Texture,
 } from 'playcanvas'
 import { fenceX, fenceZ, length, width } from '../simulation/field.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation, lane } from './layout.ts'
 import { Batch, draw, type Site, shade } from './mesh.ts'
 import { trackSampler } from './tracks.ts'
@@ -18,7 +18,7 @@ function grasses(app: Application, mat: StandardMaterial) {
   source.height = 256
   const g = source.getContext('2d')
   if (!g) throw new Error('Meadow atlas unavailable')
-  const rng = stream(campaignSeed, 'meadow blades')
+  const rng = stream(speedrunSeed, 'meadow blades')
   for (let i = 0; i < 4; i++) {
     g.save()
     g.translate(i * 384, 0)
@@ -96,7 +96,7 @@ export function grassWind(mat: StandardMaterial, transform: string, pose: Float3
 
 function blades(app: Application) {
   const b = new Batch(),
-    rng = stream(campaignSeed, 'individual blades')
+    rng = stream(speedrunSeed, 'individual blades')
   for (let i = 0; i < 34; i++) {
     const a = 6.28 * rng(),
       x = (rng() - 0.5) * 0.636,
@@ -121,7 +121,7 @@ export function meadow(app: Application, mat: StandardMaterial, sprigs: Standard
   grasses(app, mat)
   const b = new Batch(),
     uv: number[] = []
-  const random = stream(campaignSeed, 'grass clumps')
+  const random = stream(speedrunSeed, 'grass clumps')
   for (let i = 0; i < 4; i++) {
     const a = 2.4 * i,
       x = 0.148 * Math.cos(a),

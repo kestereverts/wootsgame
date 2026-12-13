@@ -1,6 +1,6 @@
 import type { BusView } from '../simulation/bus.ts'
 import { signalState, signalZ } from '../simulation/bus.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import {
   approach,
   avenue,
@@ -151,7 +151,7 @@ function arrows(b: Batch, p: RoadPoint, side: number, turn: number) {
   }
 }
 export function streetscape(city: District, signs: Lettering) {
-  const rand = stream(campaignSeed, 'Luxembourg paving')
+  const rand = stream(speedrunSeed, 'Luxembourg paving')
   const tarmac = new Batch(),
     paving = new Batch(),
     markings = new Batch(),

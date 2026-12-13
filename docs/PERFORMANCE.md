@@ -89,7 +89,7 @@ The production estimate is **9,303,625 bytes** overall including **765,827 bytes
 
 With an empty browser cache and an emulated 20 Mbit/s connection at 20 ms latency, the first response to throttle in the field took **2.043 s** and 3,428,678 transferred bytes. No Bangkok art was requested during that start.
 
-The [Bangkok browser suite](../game/tests/bangkok-browser.ts) checks deferred requests, wheel contacts, axle assignment, a wheelie, a live keyboard run across the median and back at consecutive junctions, six restarts, saved games, photo export, controller and touch input, and teardown. The [campaign suite](../game/tests/line-browser.ts) covers handovers and earlier saved runs. Physical phones and lower-end hardware remain unmeasured.
+The [Bangkok browser suite](../game/tests/bangkok-browser.ts) checks deferred requests, wheel contacts, axle assignment, a wheelie, a live keyboard run across the median and back at consecutive junctions, six restarts, saved games, photo export, controller and touch input, and teardown. The [speedrun suite](../game/tests/line-browser.ts) covers handovers and earlier saved runs. Physical phones and lower-end hardware remain unmeasured.
 
 ## Main game Line 10
 

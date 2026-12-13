@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { recordKey } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import { fullCampaign, night } from './bangkok-route.ts'
+import { fullSpeedrun, night } from './bangkok-route.ts'
 import { inspect } from './preview.ts'
 
-const trace = fullCampaign()
+const trace = fullSpeedrun()
 const at = trace.fieldTicks
 if (!at) throw new Error('Missing field split')
 
@@ -54,8 +54,8 @@ await inspect(
           }
         }
         for (let i = 0; i < 36; i++) await frame()
-        const watch = document.querySelector<HTMLButtonElement>('[data-do=watchCampaign]')
-        if (!watch || watch.hidden) throw new Error('Missing campaign trace')
+        const watch = document.querySelector<HTMLButtonElement>('[data-do=watchSpeedrun]')
+        if (!watch || watch.hidden) throw new Error('Missing speedrun trace')
         watch.click()
         app.timeScale = 1
         const generation = await measure(210)
@@ -117,7 +117,7 @@ await inspect(
           JSON.stringify({ quality: 'high', sound: false, music: false }),
         )
       },
-      { key: recordKey('campaign', trace.seed), run: trace },
+      { key: recordKey('speedrun', trace.seed), run: trace },
     )
   },
   true,

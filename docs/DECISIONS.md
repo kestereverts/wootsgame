@@ -1,12 +1,12 @@
 # Project decisions
 
-[woot's game](../game/README.md) is the title. The [README](../README.md) describes the connected run. The current campaign connects the field to the Saturday bus shift and ends in Bangkok. Level 2 delivery and Level 5 clean-up remain outside the main game.
+[woot's game](../game/README.md) is the title. The [README](../README.md) describes the connected run. The current speedrun connects the field to the Saturday bus shift and ends in Bangkok. Level 2 delivery and Level 5 clean-up remain outside the main game.
 
 ## Main game decisions
 
-- Open on a live cinematic view of the field with a minimal menu. Offer a timed campaign and individual practice. Store settings, versioned replays and personal bests locally. Allow sharing results. Online leaderboards are planned for later. Keep the commands needed to verify a run independently.
+- Open on a live cinematic view of the field with a minimal menu. Offer a speedrun and individual practice. Store settings, versioned replays and personal bests locally. Allow sharing results. Online leaderboards are planned for later. Keep the commands needed to verify a run independently.
 - Prioritise competitive desktop play. Support keyboard and gamepad, with best-effort touch on mobile. English is the default. Ship Luxembourgish alongside it. Use environmental and mechanical sound with restrained cinematic music.
-- Use one fixed campaign seed for fair comparisons. Generate fresh 128-bit seeds with browser crypto only for deliberately new courses outside the simulation. Use versioned, independently derived xoshiro128** streams for seeded variation. Cosmetic choices must never advance gameplay streams. Reset streams on retry.
+- Use one fixed speedrun seed for fair comparisons. Generate fresh 128-bit seeds with browser crypto only for deliberately new courses outside the simulation. Use versioned, independently derived xoshiro128** streams for seeded variation. Cosmetic choices must never advance gameplay streams. Reset streams on retry.
 - Build a fictional, convincing Gutland and a modern yellow combine. Default to the chase camera, with elevated planning and first-person cab views, instruments and working mirrors. Use the actual [art references](../ART-DIRECTION.md) during development. Follow the [asset pipeline](../game/assets/README.md).
 - Aim for about three minutes from first input to the last grain for a skilled player. Test 95% coverage and a single unload first. Tune both through driving. Keep stubble persistent and show progress. Plan the final pass to line up the pipe. Collisions cost momentum. Recovery returns to a safe checkpoint while the clock runs. No damage or extra penalties.
 - Play the competition seriously. Give Manuel unmistakable ginger hair if visible. Draw occasional visual gags from the local, untracked reference book. No initial dialogue, voice lines or messages from friends. Keep the book out of the build.
@@ -21,7 +21,7 @@
 
 ## First playable harvest
 
-The campaign opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. Record the field split when the last grain reaches the trailer. In harvest practice and original rules 1 recordings, this is the finish. Connected campaigns continue on the same clock through the bus shift.
+The speedrun opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. Record the field split when the last grain reaches the trailer. In harvest practice and original rules 1 recordings, this is the finish. Connected speedruns continue on the same clock through the bus shift.
 
 Give the combine rear-wheel steering, automatic forward and reverse, a header the player can lower and raise, a working reel and an unloading pipe. Reward clean passes and finishing near the truck. Start with one tank large enough for the field. The initial coverage threshold, machine speeds and field dimensions are tuning decisions. A rules change that affects comparisons needs a new version. See [the game guide](../game/README.md) for the playable rules.
 
@@ -33,15 +33,15 @@ Keep editable models, generation code and texture sources separate from deployab
 
 ## Main game Line 10
 
-Play [the Saturday service](LEVEL-3.md) in campaign, bus practice or **Ride along**. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest campaigns under their original version and keep harvest practice on rules 1.
+Play [the Saturday service](LEVEL-3.md) in the speedrun, bus practice or **Ride along**. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest speedruns under their original version and keep harvest practice on rules 1.
 
-Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and record the split on the last alighting step at Gare Centrale. This remains the finish in bus practice and campaigns using rules 2 and 3. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
+Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and record the split on the last alighting step at Gare Centrale. This remains the finish in bus practice and speedruns using rules 2 and 3. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
 
 Rules 3 use the amber bay for alignment. Allow one door to serve a wide arrival and reward a close, straight approach with two streams. A service request at walking pace can finish braking. Check placement again at rest and kneel automatically when the floor is too high. Keep manual kneeling and the high-platform lockout. Preserve rules 2 stop checks for previously recorded inputs.
 
 ## Main game Bangkok
 
-[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 5 for new campaigns and individual rides. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older campaign, field and bus records keep their own rules.
+[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 5 for new speedruns and individual rides. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
 
 The [rules 5 bike](../game/src/simulation/motorcycle.ts) integrates the two contact patches in two half steps per 120 Hz tick. The rider controls lean and balances the bars. Tyre force, slip and yaw determine the path. On release the rider aims down the avenue from the current position. Never pick a destination lane. Read the same [drainage field](../game/src/simulation/water.ts) for adhesion and the visible water film. Spray, short-lived tracks and reflections are visual effects and cannot change a replay.
 
@@ -65,7 +65,7 @@ The [bus model](../prototypes/bendy-bus/src/physics.ts) uses separate masses and
 
 | Project | Purpose | Development and verification |
 | --- | --- | --- |
-| [Main game](../game/) | Campaign and practice | Bun, port 5174. Run `bun run verify` in the game. |
+| [Main game](../game/) | Speedrun and practice | Bun, port 5174. Run `bun run verify` in the game. |
 | [Repository tools](../README.md#repository-checks) | Shared checks and documentation | Run `bun run verify` at the root with Bun. |
 | [Gutland](../prototypes/countryside/) | Repeatable scenery tour, free flight and performance benchmark | Bun, port 5175. Run `bun run verify` in the prototype, then `bun run benchmark high` for the full loop. |
 | [Line 10](../prototypes/bendy-bus/) | Playable handling and stopping course | Node.js and pnpm, port 5173. Run `pnpm test`, `pnpm build` and `pnpm test:browser` with its dev server running. |

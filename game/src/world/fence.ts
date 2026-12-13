@@ -1,11 +1,11 @@
 import { type Application, Vec3 } from 'playcanvas'
 import { fenceX, fenceZ, trailerX } from '../simulation/field.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Point, shade } from './mesh.ts'
 
 export function fence(app: Application, m: Surfaces, layer: number) {
-  const random = stream(campaignSeed, 'split rails')
+  const random = stream(speedrunSeed, 'split rails')
   const timber = new Batch(),
     iron = new Batch(),
     uv: number[] = []

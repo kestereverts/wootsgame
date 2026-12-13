@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import {
   approach,
   avenue,
@@ -352,7 +352,7 @@ export async function blocks(
   yieldFrame: () => Promise<void>,
 ) {
   let count = 0
-  const rng = stream(campaignSeed, `Quartier ${index}`)
+  const rng = stream(speedrunSeed, `Quartier ${index}`)
   for (const side of [-1, 1]) {
     let s = 0
     while (s < roadLength(path) - 4) {

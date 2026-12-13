@@ -1,11 +1,11 @@
 import type { Application } from 'playcanvas'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation } from './layout.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, type Site } from './mesh.ts'
 
 export function verge(app: Application, m: Surfaces, layer: number) {
-  const rng = stream(campaignSeed, 'verge')
+  const rng = stream(speedrunSeed, 'verge')
   const blade = new Batch(),
     poppy = new Batch(),
     daisy = new Batch()

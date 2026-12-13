@@ -5,7 +5,7 @@ import { NightRide } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
-import { campaignSeed, stream } from '../src/simulation/random.ts'
+import { speedrunSeed, stream } from '../src/simulation/random.ts'
 import { filmDepth, wetFriction } from '../src/simulation/water.ts'
 import weave from './fixtures/bangkok-return-v5.json'
 
@@ -100,7 +100,7 @@ test('Steering is mirror symmetric. Low adhesion denies lift, and neither input 
 })
 
 test('Per-axle traction stays bounded through 576,000 ticks of mixed surfaces, reversals, braking and throttle', () => {
-  const rand = stream(campaignSeed, 'roll and slip')
+  const rand = stream(speedrunSeed, 'roll and slip')
   let ticks = 0
   for (const speed of [0, 4, 9, 23, 37, 47]) {
     for (const front of [0.58, 0.72, 0.92, 0.975])

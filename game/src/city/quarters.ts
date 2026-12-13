@@ -1,4 +1,4 @@
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import {
   elevation,
   offset,
@@ -64,7 +64,7 @@ function townhouse(
 }
 
 function ramparts(city: District) {
-  const rng = stream(campaignSeed, 'Casemates')
+  const rng = stream(speedrunSeed, 'Casemates')
   const b = new Batch()
   const xs = [-32, -27, -20, -14, -7, 0, 8, 14, 22, 28, 34, 41, 50, 59, 65, 68]
   const zs = [-113, -121, -121, -128, -135, -135, -143, -152, -156, -165, -176, -181, -191, -207, -213, -237]
@@ -195,7 +195,7 @@ export function stationSquare(city: District, signs: Lettering) {
 }
 
 function furniture(city: District, signs: Lettering) {
-  const rng = stream(campaignSeed, 'Street details')
+  const rng = stream(speedrunSeed, 'Street details')
   const seats: Site[] = [],
     planters: Site[] = [],
     bins: Site[] = []

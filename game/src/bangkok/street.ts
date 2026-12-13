@@ -7,7 +7,7 @@ import {
   railways,
   sectorLength,
 } from '../simulation/avenue.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
 import { planting } from './planting.ts'
 import { panel } from './signs.ts'
@@ -21,7 +21,7 @@ const span = block - 2 * junctionHalf
 
 function median() {
   const b = new Fabric()
-  const random = stream(campaignSeed, 'median garden')
+  const random = stream(speedrunSeed, 'median garden')
   b.use(f.cement).box(cement, 0, 0.194, 0, 2 * halfMedian, 0.388, span, 0, 0.94)
   b.use(f.matte).box(0x352f31, 0, 0.399, 0, 2.77, 0.044, span - 0.34)
   for (const s of [-1, 1]) {
@@ -149,7 +149,7 @@ export function streets(city: Streetscape) {
     walk = pavements(false).bake(city.app),
     river = pavements(true).bake(city.app)
   const crossing = new Fabric()
-  intersection(crossing, stream(campaignSeed, 'soi'))
+  intersection(crossing, stream(speedrunSeed, 'soi'))
   const intersectionMesh = crossing.bake(city.app)
   const trains = railways()
   for (let i = -1; i <= finishLine / block + 1; i++) {

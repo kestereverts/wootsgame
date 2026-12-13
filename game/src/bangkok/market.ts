@@ -1,5 +1,5 @@
 import { finishLine } from '../simulation/avenue.ts'
-import { campaignSeed, stream } from '../simulation/random.ts'
+import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
 import { shopper } from './pavement.ts'
@@ -216,7 +216,7 @@ export async function nightMarket(city: Streetscape, next: () => Promise<void>) 
     city.add('Wat at night', thai, s, 520, x)
   city.add('Yaowarat · gate', gate(false), 4843, 476)
   city.add('Talat Noi · gate', gate(true), finishLine, 498)
-  const random = stream(campaignSeed, 'paper lamps')
+  const random = stream(speedrunSeed, 'paper lamps')
   const districts = Array.from({ length: 8 }, () => new Fabric())
   for (const s of [-1, 1]) {
     for (let j = 0; j < 40; j++) {

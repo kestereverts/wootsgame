@@ -4,7 +4,12 @@ import { Horn, Pipe, validCommand } from './commands.ts'
 import { Harvest, hz, rules } from './harvest.ts'
 import { isSeed } from './random.ts'
 
-export type Mode = 'campaign' | 'practice' | 'bus' | 'bangkok'
+export type Mode = 'speedrun' | 'practice' | 'bus' | 'bangkok'
+// Format 1 and personal-best keys must stay readable by earlier builds.
+const storedSpeedrun = 'campaign'
+export function storedMode(mode: Mode) {
+  return mode === 'speedrun' ? storedSpeedrun : mode
+}
 export function currentRules(mode: Mode) {
   return mode === 'practice' ? rules : mode === 'bus' ? routeRules : nightRules
 }
@@ -60,8 +65,8 @@ export class Journey {
     this.bus.reset(version === originalRouteRules ? originalRouteRules : routeRules)
   }
   step(data: number) {
-    if (this.leg === 'bangkok') this.ride.step(data, this.mode === 'campaign')
-    else if (this.inCity) this.bus.step(data, this.mode === 'campaign')
+    if (this.leg === 'bangkok') this.ride.step(data, this.mode === 'speedrun')
+    else if (this.inCity) this.bus.step(data, this.mode === 'speedrun')
     else this.field.step(data)
   }
 }
@@ -139,9 +144,10 @@ export function readReplay(value: unknown): Replay {
       value.rules !== nightRules)
   )
     throw new Error('Unsupported replay version')
-  const { mode, seed, ticks, targetTick, cutCells, commands } = value
+  const { seed, ticks, targetTick, cutCells, commands } = value
+  const mode = value.mode === storedSpeedrun ? 'speedrun' : value.mode
   if (
-    (mode !== 'campaign' && mode !== 'practice' && mode !== 'bus' && mode !== 'bangkok') ||
+    (mode !== 'speedrun' && mode !== 'practice' && mode !== 'bus' && mode !== 'bangkok') ||
     (mode === 'practice' && value.rules !== rules) ||
     (mode === 'bus' && value.rules !== routeRules && value.rules !== originalRouteRules) ||
     (mode === 'bangkok' &&

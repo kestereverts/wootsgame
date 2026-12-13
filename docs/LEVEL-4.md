@@ -1,6 +1,6 @@
 # Level 4 · Bangkok in the rain
 
-Choose **Practice Bangkok** to ride now, or the play icon beside it to watch the 3:03.492 reference run. The [campaign](../game/README.md) cuts here as the last passenger steps off Line 10 at Gare Centrale. The clock keeps moving.
+Choose **Practice Bangkok** to ride now, or the play icon beside it to watch the 3:03.492 reference run. The [speedrun](../game/README.md) cuts here as the last passenger steps off Line 10 at Gare Centrale. The clock keeps moving.
 
 ![The Ducatij in Nana, with the tuk-tuk at the kerb, a scooter between lanes and a green and yellow taxi by the median.](art-direction/bangkok-nana.webp)
 
@@ -49,7 +49,7 @@ These are game measurements. The bike uses a balance assist, low-speed steering 
 
 ## Timing and replay
 
-The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) still run with their original handling in both practice and the full campaign.
+The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) still run with their original handling in both practice and the full speedrun.
 
 | End of district | Distance | Local tick | Elapsed |
 | --- | ---: | ---: | ---: |
@@ -60,7 +60,7 @@ The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command 
 | Yaowarat | 6.0 km | 18,989 | 2:38.242 |
 | Talat Noi | 7.2 km | 22,019 | 3:03.492 |
 
-The ride has 110 close passes, zero impacts and a 15.304 m wheelie. Speed peaks at 171.1 km/h and the maximum bank is 37.5°. Time alone decides a personal best. The full campaign ends at **9:40.592**. A head-on collision returns the rider to a clear spot behind them on the left. Other contact costs speed. There is no separate damage score or time limit.
+The ride has 110 close passes, zero impacts and a 15.304 m wheelie. Speed peaks at 171.1 km/h and the maximum bank is 37.5°. Time alone decides a personal best. The full speedrun ends at **9:40.592**. A head-on collision returns the rider to a clear spot behind them on the left. Other contact costs speed. There is no separate damage score or time limit.
 
 ![Stalls under the finish gate at Talat Noi.](art-direction/bangkok-market.webp)
 

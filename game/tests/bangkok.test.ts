@@ -14,10 +14,10 @@ import { NightRide, railStop } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
-import { campaignSeed, stream } from '../src/simulation/random.ts'
+import { speedrunSeed, stream } from '../src/simulation/random.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
-import { fullCampaign, night } from './bangkok-route.ts'
-import { campaignReplay } from './bus-route.ts'
+import { fullSpeedrun, night } from './bangkok-route.ts'
+import { speedrunReplay } from './bus-route.ts'
 
 function drive(replay: Replay, cadence: number) {
   const journey = new Journey(),
@@ -60,7 +60,7 @@ function drive(replay: Replay, cadence: number) {
   expect(run.ticks / hz).toBeGreaterThan(170)
   expect(run.ticks / hz).toBeLessThan(190)
   expect(
-    writer.result(journey.field, replay.mode, replay.mode === 'campaign' ? journey.bus : undefined, run),
+    writer.result(journey.field, replay.mode, replay.mode === 'speedrun' ? journey.bus : undefined, run),
   ).toEqual(replay)
   const frozen = JSON.stringify(run)
   journey.step(command(1, -1, Header | Recover))
@@ -71,28 +71,28 @@ function drive(replay: Replay, cadence: number) {
 test('A single keyboard trace completes the last leg and the connected clock at 30, 60 and 120 fps', () => {
   const checkpoints = drive(night, 1)
   expect(drive(night, 4)).toEqual(checkpoints)
-  const earlier = campaignReplay()
-  const campaign = fullCampaign(earlier)
-  expect(readReplay(campaign)).toEqual(campaign)
-  expect(drive(campaign, 2)).toEqual(checkpoints)
+  const earlier = speedrunReplay()
+  const speedrun = fullSpeedrun(earlier)
+  expect(readReplay(speedrun)).toEqual(speedrun)
+  expect(drive(speedrun, 2)).toEqual(checkpoints)
   expect(night.rules).toBe(5)
   expect(night.ticks).toBe(22019)
   expect(night.districts).toEqual([3569, 7771, 11977, 15020, 18989, 22019])
   expect(night.passes).toBe(110)
   expect(readReplay(earlier)).toEqual(earlier)
-  expect(recordKey('campaign', campaignSeed)).not.toBe(recordKey('campaign', campaignSeed, 3))
-  expect(recordKey('bus', campaignSeed)).toBe(recordKey('bus', campaignSeed, 3))
+  expect(recordKey('speedrun', speedrunSeed)).not.toBe(recordKey('speedrun', speedrunSeed, 3))
+  expect(recordKey('bus', speedrunSeed)).toBe(recordKey('bus', speedrunSeed, 3))
 }, 15000)
 
-test('Original Bangkok and full campaign recordings still use the rules 4 integrator', () => {
+test('Original Bangkok and full speedrun recordings still use the rules 4 integrator', () => {
   const past = readReplay(originalTrace)
   expect(past.rules).toBe(4)
   expect(past.ticks).toBe(22035)
   expect(past.passes).toBe(108)
   expect(past.districts).toEqual([3585, 7761, 11937, 15007, 18971, 22035])
-  expect(drive(fullCampaign(campaignReplay(), past), 2)).toEqual(drive(past, 4))
-  for (const mode of ['campaign', 'bangkok'] as const)
-    expect(recordKey(mode, campaignSeed)).not.toBe(recordKey(mode, campaignSeed, 4))
+  expect(drive(fullSpeedrun(speedrunReplay(), past), 2)).toEqual(drive(past, 4))
+  for (const mode of ['speedrun', 'bangkok'] as const)
+    expect(recordKey(mode, speedrunSeed)).not.toBe(recordKey(mode, speedrunSeed, 4))
   expect(() => readReplay({ ...past, rules: 5 })).toThrow()
   expect(() => readReplay({ ...night, rules: 4 })).toThrow()
 }, 15000)
@@ -275,7 +275,7 @@ test('Load transfers off the front only under power. Front freewheels, landing d
 test('The starting queues clear all occupied tracks and a hard stop cannot compress the following queue through itself', () => {
   const run = new NightRide()
   const hardStop = '00000000000000000000000000000006'
-  for (const seed of [campaignSeed, hardStop]) {
+  for (const seed of [speedrunSeed, hardStop]) {
     run.reset(seed)
     const random = stream(seed, 'test-controls6')
     let input = Brake
