@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -120,6 +121,66 @@ def inspect_glb(path, parts):
     )
 
 
+AUDIO = ASSETS / "audio"
+LEVELS = ("field", "city", "bangkok")
+BANKS = ("start", "shared", *LEVELS)
+SCORES = {"title": "gutland", "field": "gutland", "city": "line10",
+          "bangkok": "monsoon", "finish": "gutland"}
+
+
+def flac_frames(path):
+    with path.open("rb") as stream:
+        header = stream.read(42)
+    if len(header) != 42 or header[:4] != b"fLaC" or header[4] & 127 or header[5:8] != b"\0\0\x22":
+        raise ValueError(f"{path}: missing FLAC stream information")
+    info = int.from_bytes(header[18:26], "big")
+    return info >> 44, ((info >> 41) & 7) + 1, info & ((1 << 36) - 1)
+
+
+def audio_inputs():
+    return {f.name: digest(f) for f in sorted(AUDIO.iterdir())
+            if f.suffix in (".py", ".flac", ".json", ".txt")}
+
+
+def audio_files(directory, cue_path):
+    cues = json.loads(cue_path.read_text())
+    for name in BANKS:
+        rate, channels, length = flac_frames(directory / f"{name}.flac")
+        if channels != 1 or rate != (22050 if name == "start" else 32000):
+            raise ValueError(f"Unexpected audio format for {name}")
+        end = 0
+        for key, clip in cues[name].items():
+            start = round(rate * clip["start"])
+            count = round(rate * clip["length"])
+            if start < end or count <= 0 or start + count > length:
+                raise ValueError(f"Invalid audio cue {name}/{key}")
+            end = start + count
+    for reel in ("locations", "players"):
+        entries = json.loads((AUDIO / f"{reel}.json").read_text())
+        frames = sum(item["frames"] for item in entries.values())
+        if flac_frames(AUDIO / f"{reel}.flac") != (44100, 2, frames):
+            raise ValueError(f"Recording length mismatch in {reel}")
+        for item in entries.values():
+            if not item["url"].startswith("https://") or len(item["sha256"]) != 64:
+                raise ValueError(f"Missing audio source details in {reel}")
+            if reel == "locations" and (item["usage"] != "CC0-1.0" or not item["author"]):
+                raise ValueError("Missing field recording credit")
+    exports = {f"{name}.flac": "effects" for name in BANKS}
+    exports.update({f"{name}-air.mp3": "effects" for name in LEVELS})
+    exports.update({f"{name}.mp3": score for name, score in SCORES.items()})
+    for name, script in exports.items():
+        source = AUDIO / f"{script}.py"
+        yield dict(
+            source=str(source.relative_to(GAME)),
+            sourceSha256=digest(source),
+            origin=("Field recordings from Freesound and synthesized effects" if script == "effects"
+                    else "Original score with Versilian Studios VCSL and VSCO 2 CE samples"),
+            usage="Original work with CC0-1.0 samples, see assets/audio/README.md",
+            export=f"public/audio/{name}",
+            **measure(directory / name),
+        )
+
+
 def manifest(directory):
     files = []
     for name, parts in VEHICLES.items():
@@ -198,8 +259,10 @@ def manifest(directory):
             **measure(GAME / sky),
         )
     )
+    files.extend(audio_files(PUBLIC / "audio", AUDIO / "cues.json"))
     return dict(
-        version=4,
+        version=5,
+        audioInputs=audio_inputs(),
         driver=dict(
             origin="https://github.com/makehumancommunity/makehuman",
             revision="a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
@@ -216,10 +279,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--audio", action="store_true")
     mode.add_argument("--generate", action="store_true")
     options = parser.parse_args()
     index = ASSETS / "manifest.json"
-    if not options.check:
+    if options.audio:
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp)
+            env = dict(os.environ, WOOT_AUDIO_OUTPUT=tmp)
+            for part in ("effects", "gutland", "line10", "monsoon"):
+                subprocess.run([sys.executable, AUDIO / f"{part}.py"], env=env, check=True)
+            cues = staging / "cues.json"
+            exports = list(audio_files(staging, cues))
+            shutil.copyfile(cues, AUDIO / "cues.json")
+            cues.unlink()
+            shutil.copytree(staging, PUBLIC / "audio", dirs_exist_ok=True)
+        result = json.loads(index.read_text())
+        result["audioInputs"] = audio_inputs()
+        result["scripts"]["build.py"] = digest(SCRIPTS / "build.py")
+        result["assets"] = [asset for asset in result["assets"]
+                            if not asset.get("export", "").startswith("public/audio/")] + exports
+        index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    elif not options.check:
         blender = (
             os.getenv("BLENDER")
             or shutil.which("blender")
@@ -324,7 +405,8 @@ def main():
     if registered != deployed:
         raise SystemExit(f"Unexpected public assets: {registered ^ deployed}")
     for asset in expected["assets"]:
-        print(asset["source"], asset.get("triangles", 0), "triangles,", asset["bytes"], "shipped bytes")
+        name = asset.get("export", asset["source"])
+        print(name, asset.get("triangles", 0), "triangles,", asset["bytes"], "shipped bytes")
 
 
 if __name__ == "__main__":

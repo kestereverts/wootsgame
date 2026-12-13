@@ -2,6 +2,10 @@
 
 Design against the [Dreamlike concept and Gutland capture](../../ART-DIRECTION.md). Inspect the header from the chase, cab and planning cameras, then watch a full pass and the truck approach. The game loads metres at unit scale. In PlayCanvas +Y is up, the driver faces −Z at heading zero and +X is on their right. Blender uses +Z up and +Y forward.
 
+## Sound and music
+
+See the [audio source notes](audio/README.md) for recording credits, scores, authoring dependencies and listening checks. Use `bun run assets:audio` to render the audio. The Blender build reuses the checked-in audio exports. `bun run assets:check` verifies both pipelines.
+
 ## Rebuilding
 
 The build exports [Fleet 317](scripts/bus/README.md), the [Ducatij 404 R](scripts/ducatij/README.md) and the [five close traffic models](scripts/bangkok/README.md) alongside the field vehicles. Each scene uses metres. The bus pivots at the turntable, the motorcycle at the rear contact patch, and other traffic at the ground plane below each vehicle’s centre.
@@ -16,6 +20,8 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 
 | Location | Role |
 | --- | --- |
+| [`audio/`](audio/README.md) | Editable scores, recording reels, processing scripts, cue index and attribution |
+| `../public/audio/` | Streamed stereo music, stereo ambience and mono effects banks |
 | `blender/` | Editable scenes, one per vehicle, with named rotating or sliding parts |
 | `scripts/` | Authoring, export and verification code |
 | [`sources/`](sources/README.md) | Driver head geometry, extraction recipe and license |

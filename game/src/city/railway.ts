@@ -1,17 +1,15 @@
 import type { BusView } from '../simulation/bus.ts'
-import { hz } from '../simulation/harvest.ts'
 import { elevation } from '../simulation/streets.ts'
 import { Batch, shade } from '../world/mesh.ts'
 import type { District } from './district.ts'
 import { arch } from './landmarks.ts'
 import type { Lettering } from './lettering.ts'
+import { railX as crossing, expressX, railZ as z } from './timetable.ts'
 
 const iron = 0x20363d,
   steel = 0x496766,
   stone = 0xb39472,
   brass = 0xb58244
-const crossing = 655,
-  z = 199
 const deck = elevation(crossing, z) + 10.029
 
 function railwayCar(b: Batch, x: number, cab: number) {
@@ -116,8 +114,7 @@ export function railway(city: District, signs: Lettering, run: BusView) {
     if (hidden) {
       span.enabled = wire.enabled = false
     }
-    const elapsed = ((run.ticks / hz + 26.2) % 42) - 21
-    const tx = crossing + elapsed * 18.7
+    const tx = expressX(run.ticks)
     express.enabled =
       !hidden && Math.abs(tx - crossing) < 216 && Math.hypot(run.x - crossing, run.z - z) < 347
     if (express.enabled) express.setPosition(tx, deck, z)

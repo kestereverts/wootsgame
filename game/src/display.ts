@@ -2,7 +2,7 @@ import { guidance, radar } from './bangkok/instruments.ts'
 import { instruction, metres, navigation } from './city/navigation.ts'
 import type { Device } from './input.ts'
 import { fieldMap } from './map.ts'
-import { type Settings, time } from './records.ts'
+import { channels, type Settings, time } from './records.ts'
 import { districts, finishLine } from './simulation/avenue.ts'
 import type { RideView } from './simulation/bangkok.ts'
 import { type BusView, revs } from './simulation/bus.ts'
@@ -107,7 +107,18 @@ export function display(settings: Settings) {
     write(element('language'), settings.language === 'en' ? 'English' : 'Lëtzebuergesch')
     write(element('quality'), t[settings.quality])
     write(element('effects'), settings.sound ? t.on : t.off)
-    write(element('music'), settings.music ? t.on : t.off)
+    for (const name of channels) {
+      const row = button(name)
+      const enabled = settings[name]
+      row.setAttribute('aria-pressed', String(enabled))
+      row.querySelector('use')?.setAttribute('href', enabled ? '#sound' : '#mute')
+      const slider = element(`${name}Level`)
+      if (!(slider instanceof HTMLInputElement)) throw new Error('Missing audio level')
+      slider.disabled = !enabled || !settings.sound
+      row.disabled = !settings.sound
+      slider.valueAsNumber = settings[`${name}Level`]
+      write(element(name), enabled ? `${slider.value}%` : t.off)
+    }
     for (const node of document.querySelectorAll<HTMLButtonElement>('[data-do=sound]')) {
       const icon = node.querySelector('use')
       if (!icon) continue
@@ -118,13 +129,16 @@ export function display(settings: Settings) {
   }
   let panel: HTMLElement = home
   function select(step: number) {
-    const choices = panel.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not([disabled])')
+    const choices = panel.querySelectorAll<HTMLElement>(
+      'button:not([hidden]):not([disabled]), input[type=range]:enabled',
+    )
     if (!choices.length) return
     const index = Array.prototype.indexOf.call(choices, document.activeElement)
     choices[index < 0 ? 0 : (index + step + choices.length) % choices.length]?.focus()
   }
   function confirm() {
     const active = document.activeElement
+    if (active instanceof HTMLInputElement && panel.contains(active)) return
     if (active instanceof HTMLButtonElement && panel.contains(active)) active.click()
     else panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.click()
   }

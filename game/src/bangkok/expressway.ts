@@ -1,9 +1,8 @@
 import { block, divided, finishLine, junctionOffset } from '../simulation/avenue.ts'
 import type { Point } from '../world/mesh.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
-import { alignment, elevated } from './guideway.ts'
+import { alignment, elevated, transverse } from './guideway.ts'
 import { panel } from './signs.ts'
-import { transverse } from './trains.ts'
 
 const grey = 0x9ca5ba,
   shadow = 0x4a5565,

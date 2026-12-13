@@ -131,6 +131,7 @@ export async function landscape(app: Application) {
     film(q, atNight)
   }
   return {
+    camera,
     quality,
     update,
     trace: tracks.trace,

@@ -258,6 +258,65 @@
   .return svg {
     color: var(--wheat);
   }
+  #mix {
+    padding-top: 6px;
+  }
+  .channel {
+    display: grid;
+    grid-template-columns: minmax(124px, 42%) 1fr 3em;
+    align-items: center;
+    gap: 8px;
+    padding-right: 8px;
+  }
+  .channel button {
+    padding-inline: 8px 0;
+    gap: 9px;
+    font-size: 15px;
+    line-height: 1.16;
+  }
+  .channel svg {
+    width: 18px;
+    color: var(--muted);
+  }
+  .channel input {
+    width: 100%;
+    margin: 0;
+    min-width: 0;
+    height: 40px;
+    cursor: pointer;
+    accent-color: var(--wheat);
+  }
+  .channel input:disabled {
+    cursor: default;
+  }
+  .channel output {
+    text-align: right;
+    color: var(--wheat);
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .channel:has(input:disabled) {
+    opacity: 0.63;
+  }
+  @media (max-height: 540px) {
+    #settings {
+      padding-block: 12px;
+      align-self: safe center;
+    }
+    #settings h2 {
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+    #settings .row,
+    .channel button,
+    #settings .return {
+      min-height: 38px;
+      padding-block: 7px;
+    }
+    #settings .return {
+      margin-top: 2px;
+    }
+  }
   .return {
     margin: 20px 0 -7px -8px;
   }

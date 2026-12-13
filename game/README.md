@@ -68,11 +68,19 @@ From **Photo mode**, switch viewpoints, adjust the zoom and use **Save photo** t
 
 The field is 48 × 88 m. The 10 m cutter leaves a little room for overlap on five long passes. Aim to finish on the side nearest the truck. Keep the header down for tighter turns at cutting speed. The map shows standing wheat in gold, the trailer in red and the header ahead of the white vehicle. After 95%, the ring shows where the outlet will land when fully extended. It turns green over the trailer.
 
+## Sound and music
+
+Click, tap or press a key to enable audio. **M** or the speaker button mutes the whole game. In Settings, press the speaker beside a channel to toggle it or adjust its slider. The three levels are saved locally. Moving the vehicle slider previews the current machine at idle. Use the left and right arrow keys or the D-pad to change a selected slider.
+
+- **Vehicles & FX** covers engines, gears, contact, traffic, mechanisms, horns and warnings. Listen for fresh wheat entering the cutter, the brake release at a stop and the brief cut in power between motorcycle gears.
+- **Ambience** covers wind, birds, street noise, rain and the passing trains overhead. Change camera to hear the difference between the open air, the cab and the helmet.
+- **Music** has a separate [original score](assets/audio/README.md#music) for each job, the menu and the results. The road scores respond to speed and leave room for the railway warning.
+
 ## Records and replay
 
 The fastest recorded finish in each mode stays in this browser with its input trace. Use Personal bests to watch it. Watch the latest finish directly from Results or copy its split and total into chat. Replaying a run cannot replace a record. If browser storage is unavailable, the best run remains available during the session. A recording covers up to 30 minutes at 120 Hz. Longer runs still finish and can be timed and shared. The online leaderboard is a later milestone.
 
-Record format 1 keeps scores separate by rules version. Harvest practice and original speedruns use rules 1. The first connected speedrun and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Rules 4 introduced Bangkok. Rules 5 use the new two-tyre simulation for the speedrun and motorcycle practice. The [current ride](src/bangkok/night-v5.json) takes 22,019 ticks with a 15.304 m wheelie and no impacts. The [earlier ride](src/bangkok/night-v4.json) finishes at its original 22,035 ticks. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The speedrun and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and sound. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
+Record format 1 keeps scores separate by rules version. Harvest practice and original speedruns use rules 1. The first connected speedrun and Line 10 runs used rules 2, including field ticks and four city splits. Rules 3 add more forgiving stop positioning and automatic stopping and kneeling. Rules 4 introduced Bangkok. Rules 5 use the new two-tyre simulation for the speedrun and motorcycle practice. The [current ride](src/bangkok/night-v5.json) takes 22,019 ticks with a 15.304 m wheelie and no impacts. The [earlier ride](src/bangkok/night-v4.json) finishes at its original 22,035 ticks. Earlier runs remain watchable under Personal bests with their original rules. The [reference recording](tests/fixtures/harvest-v1.json) fixes the expected result of 13 command changes at 20,215 ticks. The speedrun and practice seed is `4755544c414e442d57484541542d3031`. There is no course reroll. The field and truck have authored dimensions. Named xoshiro128** streams drive variation in scenery and bird calls. A graphics change cannot advance the simulation. The [seed policy](../docs/DECISIONS.md#main-game-decisions) reserves browser entropy for a future new-course action.
 
 The combine’s front axle starts at (19.2, 49) m, facing −Z. X points east, Z south, positive heading turns clockwise. [Commands](src/simulation/commands.ts) encode signed throttle and steering in two bytes, then flags for brake, header, pipe and recovery. The bus uses the two implement flags for doors and kneeling. The bike uses the first flag as a held rider weight shift. The horn bit is available during the bus and motorcycle legs. Each [replay](src/simulation/replay.ts) stores alternating tick and command integers. Tick zero is the first active input. A command holds up to the next change. Discrete actions pulse for one tick. Positions, the 384 × 704 harvest mask and results are recomputed by the live simulation. A stored result is accepted only if its format, rules, mode, seed, finish tick, coverage and threshold tick match.
 
@@ -124,7 +132,8 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 
 | Command in `game/` | What it exercises |
 | --- | --- |
-| `bun run assets:check` | Read-only validation of the [Blender pipeline](assets/README.md) with Python 3 |
+| `bun run assets:check` | Read-only validation of the [art and audio pipelines](assets/README.md) with Python 3 |
+| `bun run listen` | Render and check all three opening mixes in Chrome. Set `CAPTURES=/tmp/mixes` to write the full stereo WAVs. |
 | `bun test` | Command encoding, coverage, recovery, suspension, unloading conditions, saved records and deterministic playback |
 | `bun run build` | Static production files in `dist/` and the shared compressed download limits |
 | `bun run test:browser` | Production Chrome run, five passes through keyboard events, saved replay, controls, settings, hub contact, body angles, wind, tyre marks, graphics presets, retries and teardown |

@@ -590,7 +590,26 @@ export class Bus {
 }
 export type BusView = Readonly<Bus>
 
+const automatic = [
+  { rpmPerSpeed: 391, slip: 0.56 },
+  { rpmPerSpeed: 202, slip: 0.29 },
+  { rpmPerSpeed: 139, slip: 0.21 },
+  { rpmPerSpeed: 103, slip: 0.09 },
+] as const
+const reverse = { rpmPerSpeed: 327, slip: 0.56 }
+
+export function automaticGear(run: BusView) {
+  const speed = run.body.speed
+  if (speed < 0) return -1
+  if (speed < 4.3) return 1
+  if (speed < 8.6) return 2
+  return speed < 12.9 ? 3 : 4
+}
+
 export function revs(run: BusView) {
-  const speed = Math.abs(run.body.speed)
-  return 710 + (speed % 4.3) * 184 + (run.body.throttle ? 260 : 0) + Math.floor(speed / 4.3) * 87
+  const b = run.body
+  const gear = automatic[automaticGear(run) - 1] ?? reverse
+  const coupled = Math.abs(b.speed) * gear.rpmPerSpeed
+  const converter = b.throttle ? Math.max(0, 1950 - coupled) * gear.slip : 0
+  return Math.max(710, coupled + converter)
 }

@@ -212,6 +212,7 @@ export async function buildBangkok(
       halos(run)
       air(run, q)
       road(run.s, q)
+      return mode
     }
     return { root, update, trace: water.trace }
   } finally {

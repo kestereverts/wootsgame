@@ -1,5 +1,19 @@
 {
-  "version": 4,
+  "version": 5,
+  "audioInputs": {
+    "cues.json": "387b60ad7243710c667f2c7cb571e8b63a6dba70651f6a3139a800087be8fb77",
+    "effects.py": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+    "gutland.py": "b6cb1b8d5fc7034d37c021195c852e4c6327acfad9f4c82dbb68c04460b7778e",
+    "line10.py": "debbbd3386568caddfecd3db81b5c059f7478c649b76c82f5505a6d677b2ee9f",
+    "locations.flac": "1fbf3612fe50b9271117ae5a0bec19607037e7504f848ae5ff2d6db983015947",
+    "locations.json": "5c4993198c6ad6aa5fcbab46fa5321f35c9d36e174ff31879cadb5ce16b444be",
+    "monsoon.py": "12aed1c932eb87c8e7eef2e39e90af7ff19ccff730b0c5709040ae03d04eb789",
+    "orchestra.py": "ac20a9e753bd025bfd0f7a1996c743693d50333d10ec3ef6463afaa81d29c3e7",
+    "players.flac": "12c8440bbbf3ae556626ca1b491ef8c1e13d4b1868f5cf33fc332901fdb7ffde",
+    "players.json": "f9ae2dae5f250e4b46789a8e0bae430e69392f9457ab1cc960f763780e5d9070",
+    "requirements.txt": "7f25d6435e8b664fe179e4cc57ec7c36b61c9f32ad9c7285a1723e3612b4cd2d",
+    "studio.py": "39289fe6882f9b4d3c18bf67794c01e0fca472fde70023785a8bf03cbca81b65"
+  },
   "driver": {
     "origin": "https://github.com/makehumancommunity/makehuman",
     "revision": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
@@ -13,7 +27,7 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "9dd4ab08373d9b4c6b680033818471c3504bdd506b1a1591b19909fda2bc099d",
+    "build.py": "6a4bba58eba1c1fbddcde43e4ab507490e5825bff759392b6afd369c0dad56a7",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
@@ -632,6 +646,123 @@
       "usage": "Existing project artwork",
       "sha256": "0d5201027ac294fced45b5f3d94452e998cddfacc898dd94f5cdef3bffe38156",
       "bytes": 192056
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/start.flac",
+      "sha256": "3f65f63970521c2885bc0f236c4015f6c6afa5cdedecbf7ae002f635d0839bdd",
+      "bytes": 481678
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/shared.flac",
+      "sha256": "5f8b6eb4fd15547dcb5e1596f19785ec167bc9b07b922e77351d4d6f3e2fab65",
+      "bytes": 1043224
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/field.flac",
+      "sha256": "30ee6c67ebeeb3b2f1e3f5928d3f2482623042e72ea7f0a8e1ac478aa65d1dd1",
+      "bytes": 2565603
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/city.flac",
+      "sha256": "4d2165454d1f2a2bcfa25d409571cb787306218aed129abaa28f82feb98dfa09",
+      "bytes": 1102922
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/bangkok.flac",
+      "sha256": "e75046786811e87ff1c3b0384ea02bf51a2d02f3b98aa79b19a7ff9b95cfb71b",
+      "bytes": 2443935
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/field-air.mp3",
+      "sha256": "1ecbe249a27c384fddfcde312957efe65cd5eec78f6b8654b94a198bff9fcefb",
+      "bytes": 661440
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/city-air.mp3",
+      "sha256": "b107ea1cdc6ebf14c8f74b02ca7c725880b7e546048e139f57162f9cb973c171",
+      "bytes": 661440
+    },
+    {
+      "source": "assets/audio/effects.py",
+      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "origin": "Field recordings from Freesound and synthesized effects",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/bangkok-air.mp3",
+      "sha256": "bb548a58b26b4a477d8c8133d733fc346f5d2d022dffe8874db1fac0798b06a1",
+      "bytes": 661440
+    },
+    {
+      "source": "assets/audio/gutland.py",
+      "sourceSha256": "b6cb1b8d5fc7034d37c021195c852e4c6327acfad9f4c82dbb68c04460b7778e",
+      "origin": "Original score with Versilian Studios VCSL and VSCO 2 CE samples",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/title.mp3",
+      "sha256": "e44f89dece8fdae0b0fcb0d8e9f34c8d9ef7c90e4616e6bc0d620e67fb8a15d1",
+      "bytes": 1537272
+    },
+    {
+      "source": "assets/audio/gutland.py",
+      "sourceSha256": "b6cb1b8d5fc7034d37c021195c852e4c6327acfad9f4c82dbb68c04460b7778e",
+      "origin": "Original score with Versilian Studios VCSL and VSCO 2 CE samples",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/field.mp3",
+      "sha256": "e8ca5fac9c38c4d4b97f67541432ee3f6943f34e70e27ad371deca9aac8f6f19",
+      "bytes": 4321508
+    },
+    {
+      "source": "assets/audio/line10.py",
+      "sourceSha256": "debbbd3386568caddfecd3db81b5c059f7478c649b76c82f5505a6d677b2ee9f",
+      "origin": "Original score with Versilian Studios VCSL and VSCO 2 CE samples",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/city.mp3",
+      "sha256": "e185d6c04c88bbd3bdb8d9e7653b925d4e06ba2024e2b0654137814ba4feef4d",
+      "bytes": 5761586
+    },
+    {
+      "source": "assets/audio/monsoon.py",
+      "sourceSha256": "12aed1c932eb87c8e7eef2e39e90af7ff19ccff730b0c5709040ae03d04eb789",
+      "origin": "Original score with Versilian Studios VCSL and VSCO 2 CE samples",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/bangkok.mp3",
+      "sha256": "865f76369732dd8d550801959b983919ece27c15d813600cc5a635f6083f2f73",
+      "bytes": 4609272
+    },
+    {
+      "source": "assets/audio/gutland.py",
+      "sourceSha256": "b6cb1b8d5fc7034d37c021195c852e4c6327acfad9f4c82dbb68c04460b7778e",
+      "origin": "Original score with Versilian Studios VCSL and VSCO 2 CE samples",
+      "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
+      "export": "public/audio/finish.mp3",
+      "sha256": "415afaf3dc70f7d9b9f05279d4fd889c0520bad9dee00e9023aa0b7c68ef5824",
+      "bytes": 641377
     }
   ]
 }

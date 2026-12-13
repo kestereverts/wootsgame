@@ -182,12 +182,21 @@ export function controls(
       if (!buttons && !turn && Math.abs(drive) < 0.04) waitForRelease = false
       return
     }
+    if (pressed) unlock()
     if (!playing()) {
       if (pressed & 1) dispatch('confirm')
       else if (pressed & 2) dispatch('back')
       else if (pressed & 4096) dispatch('up')
       else if (pressed & 8192) dispatch('down')
       else if (pressed & 512) dispatch('pause')
+      else if (pressed & 49152) {
+        const slider = document.activeElement
+        if (slider instanceof HTMLInputElement && slider.type === 'range') {
+          if (pressed & 16384) slider.stepDown()
+          else slider.stepUp()
+          slider.dispatchEvent(new Event('input'))
+        }
+      }
       return
     }
     padDrive = Math.abs(drive) < 0.04 ? 0 : drive
