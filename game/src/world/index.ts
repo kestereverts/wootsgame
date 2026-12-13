@@ -54,7 +54,7 @@ export async function landscape(app: Application) {
   light.finish()
   const shot = cameras(app, camera, detail.id, rear.id)
   if (!camera.camera || !light.sun.light) throw new Error('Missing harvest lighting')
-  const film = exposure(app, camera.camera)
+  const { setExposure: film, frame } = exposure(app, camera.camera)
   app.setCanvasFillMode(FILLMODE_FILL_WINDOW)
   app.setCanvasResolution(RESOLUTION_AUTO)
   let q: Quality = 'high',
@@ -69,7 +69,7 @@ export async function landscape(app: Application) {
   }
   function quality(value: Quality) {
     q = value
-    film(q)
+    film(q, atNight)
     const sun = light.sun.light
     if (sun) {
       sun.shadowResolution = profiles[q].shadow
@@ -104,9 +104,40 @@ export async function landscape(app: Application) {
     wheat(p.x, p.z, profiles[q].detail)
     light.update(run, elapsed, q)
   }
+  let citySun: Entity | undefined
+  const harvestSun = light.sun.light
+  const harvestShadows = harvestSun.castShadows
   async function prepare(service: BusView, preheat: boolean) {
     const { buildCity } = await import('../city/index.ts')
-    return buildCity(app, camera, detail.id, rear.id, sky, light, service, preheat, q)
+    const city = await buildCity(app, camera, detail.id, rear.id, sky, light, service, preheat, q)
+    citySun = city.sun
+    return city
   }
-  return { quality, update, trace: tracks.trace, clearTracks: tracks.clear, farm, prepare }
+  const avenue = new Entity('Bangkok')
+  avenue.enabled = false
+  app.root.addChild(avenue)
+  async function prepareNight(preheat: boolean) {
+    const { buildBangkok } = await import('../bangkok/index.ts')
+    return buildBangkok(app, camera, avenue, detail.id, rear.id, preheat, q, frame)
+  }
+  let atNight = false
+  function night(value: boolean) {
+    if (value === atNight) return
+    atNight = value
+    // A disabled directional light retains its shadow map. Release both day
+    // maps during the night leg and let the next daylight view allocate its own.
+    harvestSun.castShadows = harvestShadows && !value
+    if (citySun?.light) citySun.light.castShadows = !value
+    film(q, atNight)
+  }
+  return {
+    quality,
+    update,
+    trace: tracks.trace,
+    clearTracks: tracks.clear,
+    farm,
+    prepare,
+    prepareNight,
+    night,
+  }
 }

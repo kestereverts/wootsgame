@@ -1,0 +1,101 @@
+# Level 4 · Bangkok in the rain
+
+Choose **Practice Bangkok** to ride now, or the play icon beside it to watch the 3:03.492 reference run. The [campaign](../game/README.md) cuts here as the last passenger steps off Line 10 at Gare Centrale. The clock keeps moving.
+
+![The Ducatij in Nana, with the tuk-tuk at the kerb, a scooter between lanes and a green and yellow taxi by the median.](art-direction/bangkok-nana.webp)
+
+## One avenue, two directions
+
+Ride 7.2 km from Nana to the Talat Noi night market. The road is an invented compression of Bangkok. Traffic keeps left. The median opens at junctions, where the rider can cross into oncoming traffic and back. The side streets have invisible walls. The river bridge has a continuous divider. A [short driving trace](../game/tests/fixtures/bangkok-return-v5.json) tests both directions in live traffic. The rider crosses the centre at 139.0 m and comes back at 456.4 m with no impact or recovery.
+
+**W** opens the throttle. Steer with **A** and **D**. Release to straighten on the new line. **S** and **Space** brake. **E** held under power shifts the rider back. The front can lift at low speed. Let go to settle it before you need to turn. A standard gamepad uses the triggers, left stick, **B** for the brake and **A** to lean back. Touch offers the same actions. **R** recovers on the left without stopping the clock.
+
+| Nana and Asok | Makkasan and Pratunam |
+| --- | --- |
+| ![Rider filtering between a pickup and a taxi at a crossing](art-direction/bangkok-rail.webp) | ![Amber lights under the expressway](art-direction/bangkok-expressway.webp) |
+| The first pair of red lights is at 1,350 m. A bell starts seven seconds before the scheduled crossing. Scooters can fill the gap between queues. | The orange beams mark a covered stretch. Rain and spray ease off under the deck. Watch how the remaining water breaks up the light on the road. The second train crosses at 3,450 m. |
+| ![The Ducatij throws water off its tyres beneath the railway](art-direction/bangkok-pass.webp) | ![Violet arches over a wet street](art-direction/bangkok-silk.webp) |
+| Short steering inputs work well between cars. Try to finish the bank before drawing alongside a van. | Follow the violet ribbons out of Pratunam. The third train crosses at 5,550 m in Yaowarat. |
+
+![A red and gold gateway under the lanterns in Yaowarat.](art-direction/bangkok-yaowarat.webp)
+
+The elevated railway peels away. Watch for the gold cable fan beyond the traffic lights. The crossing opens into a second span in cyan. Look left for the observation wheel. Across the river, keep the line through the final scooters and cross the chequered strip by the fried chicken stall.
+
+![A fan of gold stays, cyan pylons beyond and lights spreading across the river bridge.](art-direction/bangkok-bridge.webp)
+
+## Cameras
+
+**C** cycles chase, helmet, high and low tracking. Hold **Shift** to glance back. Drag to look round in exterior views. **V** freezes the shot, including the traffic and rain. Drag to compose, zoom with the wheel and choose **Save photo** for a clean PNG. In a replay, changing the camera takes over from the automatic cuts.
+
+![Live rev bar, speed and gear, with a view behind in the two stem mirrors.](art-direction/bangkok-helmet.webp)
+
+## The machine
+
+The [Ducatij 404 R](../game/assets/scripts/ducatij/README.md) is an original Blender model. The real nickname inspired the badge. A separate story about riding out for food supplied the destination. The route and machine specifications are fictional.
+
+![The launch in Nana shows the rear contact patch, extended fork and rider reaching for the bars.](art-direction/bangkok-wheelie.webp)
+
+At launch the bike and rider have a combined mass of 272 kg. The wheelbase is 1.45 m. The radii are 318 mm at the rear and 302 mm at the front. The [simulation](../game/src/simulation/motorcycle.ts) reads the controls at 120 Hz and integrates two equal half steps per tick.
+
+The engine drives the rear tyre through six ratios with brief cuts during shifts. Each wheel has its own rotational inertia. The contact patch sees the difference between tread speed and road speed. Braking loads the fork and unloads the rear. The two tyres share their individual grip between driving or braking and turning. Each samples the [water depth](../game/src/simulation/water.ts) beneath it, including the wetter wheel paths, gutters and sheltered asphalt. Crossing wet road paint costs grip.
+
+A short steering input starts with opposite lock. Bank angle and tyre slip build lateral force over a short travel distance. Front and rear forces act at different distances from the centre of mass, changing the bike’s yaw rate. On release the rider balances the bike and aims back down the avenue. That leaves the rider free to split two queues. Contact with a kerb takes speed out of the impact and leaves some forward momentum.
+
+Hold **W** and **E** to move weight back under power. If the torque at the rear contact overcomes the restoring moment, the front rises. The rider modulates the throttle to keep the pitch under control. The front wheel coasts and the rider has to land before making a hard turn. Releasing **E** moves the load forward and the fork absorbs the landing.
+
+The [handling checks](../game/tests/motorcycle.test.ts) reach 100 km/h in 4.10 seconds from Nana on a clear road. Under full braking from 31 m/s, reducing the friction coefficient at both tyres from 0.94 to 0.70 increases the stopping distance from 53.0 to 70.9 m. In the [lane change check](../game/tests/bangkok.test.ts), a 0.6 second steering input at 43 m/s produces 35.6° of bank and a 4.06 m lateral shift after settling. The checks also cover steering symmetry and exercise 576,000 ticks with varied starting speeds and mismatched grip.
+
+These are game measurements. The bike uses a balance assist, low-speed steering support and reduced tyre equations. No real motorcycle was instrumented. The separation of camber, slip and steering draws on [Sharp, Evangelou and Limebeer](https://spiral.imperial.ac.uk/bitstream/10044/1/4326/1/mbs_2004.pdf) and the [low-complexity riding simulator study](https://link.springer.com/article/10.1007/s11012-022-01603-8).
+
+## Timing and replay
+
+The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) still run with their original handling in both practice and the full campaign.
+
+| End of district | Distance | Local tick | Elapsed |
+| --- | ---: | ---: | ---: |
+| Nana | 1.2 km | 3,569 | 0:29.742 |
+| Asok | 2.4 km | 7,771 | 1:04.758 |
+| Makkasan | 3.6 km | 11,977 | 1:39.808 |
+| Pratunam | 4.8 km | 15,020 | 2:05.167 |
+| Yaowarat | 6.0 km | 18,989 | 2:38.242 |
+| Talat Noi | 7.2 km | 22,019 | 3:03.492 |
+
+The ride has 110 close passes, zero impacts and a 15.304 m wheelie. Speed peaks at 171.1 km/h and the maximum bank is 37.5°. Time alone decides a personal best. The full campaign ends at **9:40.592**. A head-on collision returns the rider to a clear spot behind them on the left. Other contact costs speed. There is no separate damage score or time limit.
+
+![Stalls under the finish gate at Talat Noi.](art-direction/bangkok-market.webp)
+
+## Building the street
+
+Use the [main game commands](../game/README.md#verification) for tests and fixed camera captures. Reproduce the gallery from `game/` after building.
+
+```sh
+CAPTURES=/tmp/bangkok DIRECTED=1 WIDTH=1600 HEIGHT=960 \
+  SHOTS=0:0,1.35:0,10.3:3,17.92:3,21.5:1,36:2,69.3:0,90:1,111.1:0,124.5:0,165:0,181:0 \
+  bun tests/night-look.ts
+```
+
+The shot pairs are elapsed seconds and camera index. **0** is chase, **1** helmet, **2** high and **3** tracking. `DIRECTED=1` keeps the opening three-quarter shot until the first manual camera change. [Performance results](PERFORMANCE.md#main-game-bangkok) cover both the mixed-camera and helmet runs. To record the production replay with game audio, run `MOVIE=/tmp/bangkok.webm bun tests/line-film.ts bangkok` from `game/` after building. Choose an unused path.
+
+### Checking signs in motion
+
+The [Chrome visibility check](../game/tests/bangkok-visibility.ts) uses the [rules 5 input trace](../game/src/bangkok/night-v5.json) from rest, with the chase camera locked at 1280 × 768. On the build based on `b3e726a` with renderer `bangkok-Bss1KiU1.js`, Chrome 159 on Apple M5 showed pieces of the sign cases through the print. Look at the hanging signs at tick 2, the missing Nana arrow at tick 1,432 and the dark triangle across the registration plate at tick 21,614. Run `bun run build && bun tests/bangkok-browser.ts` from `game/` to replay the checks.
+
+The [vertex shaders](../game/src/bangkok/projection.ts) subtract the camera position before adding local detail and projecting it. This keeps millimetre gaps distinct even in the last kilometre. The [sign cases](../game/src/bangkok/geometry.ts) have an open rim around the print, and adjacent awning strips share an edge. At each checkpoint the test holds the scene still and changes the near clipping distance from 9 to 55 cm. Both settings leave the subjects entirely in view, so changing depth precision should leave the same surfaces visible. The test samples the game canvas before the HUD and restores the camera afterwards.
+
+## Water, metal and light
+
+![Soi riders wear individually numbered vests, and the taxi beside them carries a second paint colour.](art-direction/bangkok-traffic.webp)
+
+The [five nearby traffic models](../game/assets/scripts/bangkok/README.md) include a motorbike taxi, hatchback, pickup, van and metered taxi. They use the bus’s panel-building tools. The [combine’s cavity bake](../game/assets/scripts/geometry.py) inspired a separate [contact visibility pass](../game/assets/scripts/occlusion.py) on the Ducatij. Its materials have different responses to streetlight, from polished titanium and clearcoat to wet rubber, carbon weave and leather grain. The lighting model draws on [Filament’s treatment of roughness, Fresnel and visibility](https://google.github.io/filament/main/filament.html).
+
+The [road shader](../game/src/bangkok/asphalt.ts) starts with [scanned asphalt](../game/assets/textures/README.md), patch repairs, chipped thermoplastic lines, utility covers and drains. High points in the aggregate break the surface of the water. A camera below the road renders a live reflection. Its filtered mip levels let rougher patches scatter the light over a wider area. The water film uses a normal-incidence reflectance of 0.0204. The distinction between dark damp substrate and standing water follows [Sébastien Lagarde’s wet-surface study](https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/).
+
+[Two more cameras](../game/src/bangkok/reflections.ts) track the shopfronts. The bike and car materials intersect their reflection rays with those façades. The headlight projects from the sprung frame and checks a depth map of traffic and barriers. Streetlight, station strips and the coloured archways affect the road and vehicles together. [PlayCanvas volumetric fog](https://developer.playcanvas.com/user-manual/graphics/posteffects/cameraframe/volumetric-fog/) picks up light from the nearest street lamps and moving headlights on HDR High and Medium. High also adds contact occlusion. The practical lighting references included [Bringing Light to Night City](https://gdcvault.com/play/1027959/Advanced-Graphics-Summit-Cyberpunk-2077).
+
+[Spray](../game/src/bangkok/spray.ts) separates the low side jet, droplets thrown off the tread and fine mist carried by the air. Birth positions come from a [128-tick history](../game/src/bangkok/wake.ts) of the bike and up to 24 nearby vehicles. Droplets leave along the tyre tangent, follow drag and gravity, and stay in the street when the rider turns. A lifted front stops emitting. The disturbed film refills behind traffic in about 1.4 seconds. The spray and refill are visual. The grip calculation always uses the same underlying road for a replay. The visual model draws on the tyre spray mechanisms in the [SEVVOS final report, section 2.2](https://www.vinnova.se/globalassets/mikrosajter/ffi/dokument/slutrapporter-ffi/slutrapporter-2025/2021-02580eng.pdf).
+
+![Commuters seen through rain-streaked carriage windows from the Ducatij.](art-direction/bangkok-commuters.webp)
+
+The three street crossings use glazed [commuter coaches](../game/src/bangkok/commuter.ts) with seats, overhead straps, passengers and bogies. The passengers share [Line 10’s head geometry](../game/assets/sources/README.md). Above the road, the skytrain runs on a separate route. The [texture notes](../game/assets/textures/bangkok.md) include the four original illustration prompts.
+
+Visual studies included [Joshua Rawson-Harris’s Bangkok street photography](https://www.aperturetours.com/joshua-rawson-harris), [Chinatown at night](https://unsplash.com/photos/a-city-street-filled-with-lots-of-traffic-at-night-w9raQJ9quEo), [a Sukhumvit tuk-tuk](https://commons.wikimedia.org/wiki/File:Tuk-tuk_en_Sukhumvit_Road.jpg), [utility wire bundles](https://www.gavroche-thailande.com/bangkok-chronique-adieu-la-foret-tropicale-de-fils-electriques/), [a Mahachai line crossing](https://www.bahnbilder.de/bild/Thailand~Strecken~Mahachai-Linie/1062356/nkf-1215-1a-2-dh-hitachi.html), [Odeon Gate](https://travel.trueid.net/detail/x27Aq95WK7ne) and [Rama VIII Bridge](https://commons.wikimedia.org/wiki/File%3ARama_VIII_Bridge_at_night.jpg). The reference photographs stay outside the repository. All the street pictures above are from the game.

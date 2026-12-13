@@ -3,6 +3,8 @@ import {
   type CameraComponent,
   CameraFrame,
   PIXELFORMAT_RGBA16F,
+  SSAOTYPE_COMBINE,
+  SSAOTYPE_NONE,
   TONEMAP_NEUTRAL,
 } from 'playcanvas'
 import type { Quality } from './light.ts'
@@ -41,15 +43,41 @@ export function exposure(app: Application, camera: CameraComponent) {
     frame.bloom.blurLevel = 5
     frame.bloom.threshold = 1.16
     frame.grading.enabled = enabled('grade')
-    frame.grading.saturation = 1.035
-    frame.grading.mixerBlue.set(-0.017, 0.014, 1.025)
-    frame.grading.mixerRed.set(1.02, -0.012, 0)
+    frame.ssao.radius = 0.69
+    frame.ssao.intensity = 0.33
+    frame.ssao.samples = 12
+    frame.ssao.power = 3.63
+    frame.ssao.scale = 0.72
+    const rain = frame.volumetricFog
+    rain.localSpotLights = true
+    rain.density = 0.0058
+    rain.maxDistance = 102
+    rain.heightBase = 1.07
+    rain.heightFalloff = 0.116
+    rain.ambientColor.set(0.47, 0.67, 0.91)
+    rain.ambientIntensity = 0.086
+    rain.localIntensity = 23.8
+    rain.anisotropy = 0.53
+    rain.extinction = 0.79
+    rain.steps = 11
     app.on('destroy', () => frame.destroy())
   }
-  return (quality: Quality) => {
+  function setExposure(quality: Quality, night = false) {
     if (!frame) return
     frame.enabled = quality !== 'low'
-    frame.bloom.intensity = enabled('grade') ? (quality === 'high' ? 0.039 : 0.023) : 0
+    const lens = frame.getEffect('visor')
+    if (lens) lens.enabled = night
+    frame.rendering.sceneDepthMap = night && quality !== 'low'
+    frame.ssao.type = night && quality === 'high' && enabled('occlusion') ? SSAOTYPE_COMBINE : SSAOTYPE_NONE
+    frame.volumetricFog.enabled = night && quality !== 'low' && enabled('scattering')
+    frame.volumetricFog.scale = quality === 'high' ? 0.5 : 0.31
+    frame.volumetricFog.localSteps = quality === 'high' ? 10 : 6
+    frame.bloom.threshold = night ? 0.94 : 1.16
+    frame.grading.saturation = night ? 0.943 : 1.035
+    frame.grading.mixerBlue.set(night ? -0.003 : -0.017, night ? 0.002 : 0.014, night ? 0.985 : 1.025)
+    frame.grading.mixerRed.set(night ? 1.008 : 1.02, night ? 0.002 : -0.012, 0)
+    frame.bloom.intensity = enabled('grade') ? (night ? 0.083 : quality === 'high' ? 0.039 : 0.023) : 0
     frame.update()
   }
+  return { setExposure, frame }
 }

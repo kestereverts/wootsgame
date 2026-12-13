@@ -1,0 +1,220 @@
+import {
+  ADDRESS_REPEAT,
+  type Application,
+  Asset,
+  AssetListLoader,
+  type CameraFrame,
+  type Entity,
+  Layer,
+  Texture,
+} from 'playcanvas'
+import type { BusCamera, Direction } from '../city/cameras.ts'
+import { warm } from '../city/warm.ts'
+import type { RideView } from '../simulation/bangkok.ts'
+import { hz } from '../simulation/harvest.ts'
+import { compressed, load, model } from '../world/assets.ts'
+import { readHead } from '../world/faces.ts'
+import type { Quality } from '../world/light.ts'
+import { carriageway } from './asphalt.ts'
+import { roofs } from './canopies.ts'
+import { cockpit } from './cockpit.ts'
+import { director, ducatij, replayAngle } from './ducatij.ts'
+import { interchanges, viaducts } from './expressway.ts'
+import { Streetscape } from './geometry.ts'
+import { elevated } from './guideway.ts'
+import { lightsInRain } from './lamps.ts'
+import { backdrop, lights } from './light.ts'
+import { nightMarket } from './market.ts'
+import { cityPaint } from './materials.ts'
+import { rain } from './rain.ts'
+import { reflections } from './reflections.ts'
+import { river } from './river.ts'
+import { scattering } from './scattering.ts'
+import { shophouses, wires } from './shophouses.ts'
+import { printAtlas } from './signs.ts'
+import { streets } from './street.ts'
+import { billboards, towers } from './towers.ts'
+import { traffic, vehicleTypes } from './traffic.ts'
+import { railCrossings, skytrains } from './trains.ts'
+import { visor } from './visor.ts'
+
+function texture(asset: Asset) {
+  const map = asset.resource
+  if (!(map instanceof Texture)) throw new Error(`Missing ${asset.name}`)
+  map.addressU = map.addressV = ADDRESS_REPEAT
+  map.anisotropy = 8
+  return map
+}
+
+export async function buildBangkok(
+  app: Application,
+  camera: Entity,
+  root: Entity,
+  detail: number,
+  rear: number,
+  preheat: boolean,
+  quality: Quality,
+  frame: CameraFrame | null,
+) {
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  app.on('destroy', cancel)
+  const next = async () => {
+    await new Promise<void>((resolve) => {
+      if (preheat) requestAnimationFrame(() => resolve())
+      else setTimeout(resolve, 0)
+    })
+    controller.signal.throwIfAborted()
+  }
+  try {
+    function image(name: string) {
+      return new Asset(`Bangkok · ${name}`, 'texture', { url: `./textures/${name}.webp` }, { srgb: false })
+    }
+    const sky = image('bangkok-sky'),
+      flats = image('bangkok-flats'),
+      posters = image('bangkok-posters'),
+      shops = image('bangkok-shops')
+    const normal = image('asphalt-normal'),
+      asphalt = image('asphalt'),
+      fracture = image('bangkok-fracture'),
+      aggregate = image('bangkok-aggregate'),
+      aggregateNormal = image('bangkok-aggregate-normal'),
+      height = image('bangkok-aggregate-height'),
+      cement = image('bangkok-concrete'),
+      cementNormal = image('bangkok-concrete-normal'),
+      plaster = image('bangkok-plaster'),
+      leatherNormal = image('bangkok-leather-normal'),
+      leatherRoughness = image('bangkok-leather-roughness')
+    const [vehicle, fleet, heads] = await Promise.all([
+      model('ducatij', controller.signal),
+      Promise.all(vehicleTypes.map((type) => model(`bangkok-${type}`, controller.signal))),
+      compressed('./models/passenger.bin', controller.signal),
+      load(
+        new AssetListLoader(
+          [
+            sky,
+            shops,
+            flats,
+            posters,
+            normal,
+            asphalt,
+            fracture,
+            aggregate,
+            aggregateNormal,
+            height,
+            cement,
+            cementNormal,
+            plaster,
+            leatherNormal,
+            leatherRoughness,
+          ],
+          app.assets,
+        ),
+      ),
+    ])
+    controller.signal.throwIfAborted()
+    await load(new AssetListLoader([vehicle, ...fleet], app.assets))
+    if (!vehicle.resource) throw new Error('Ducatij unavailable')
+    await next()
+    const street = reflections(app, root)
+    const light = lights(
+      app,
+      {
+        sky: texture(sky),
+        flats: texture(flats),
+        posters: texture(posters),
+        shops: texture(shops),
+        normal: texture(normal),
+        asphalt: texture(asphalt),
+        fracture: texture(fracture),
+        aggregate: texture(aggregate),
+        aggregateNormal: texture(aggregateNormal),
+        height: texture(height),
+        cement: texture(cement),
+        cementNormal: texture(cementNormal),
+        plaster: texture(plaster),
+        leatherNormal: texture(leatherNormal),
+        leatherRoughness: texture(leatherRoughness),
+        signs: await printAtlas(app, next),
+      },
+      street,
+    )
+    await next()
+    const rider = ducatij(light, root, vehicle.resource)
+    const water = rain(light, root, detail)
+    const air = scattering(root, light.beam.node)
+    const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
+    const view = director(light, camera)
+    const lens = visor(app, frame)
+    const reflected = new Layer({ name: 'Reflected traffic' })
+    app.scene.layers.insert(reflected, 1)
+    const road = carriageway(light, root, camera, detail, water.wiped, reflected.id)
+    const city = new Streetscape(app, root, cityPaint(light))
+    backdrop(light, root)
+    await next()
+    streets(city)
+    await next()
+    wires(city)
+    await next()
+    const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
+    await next()
+    const trains = railCrossings(city, light, readHead(heads))
+    const metro = skytrains(city)
+    await viaducts(city, next)
+    await next()
+    interchanges(city)
+    await next()
+    roofs(city)
+    await next()
+    const ferris = river(city)
+    await next()
+    await shophouses(city, next)
+    await towers(city, next)
+    billboards(city)
+    await next()
+    await nightMarket(city, next)
+    await next()
+    const instruments = cockpit(light, city, rider.body, detail, rear)
+    street.collect()
+    light.beam.fit(root, rider.body)
+    if (preheat) warm(app, root, quality !== 'low', light.beam)
+    let idle = 0
+    function update(
+      run: RideView,
+      mode: BusCamera,
+      q: Quality,
+      look: number,
+      direction: Direction,
+      pan = 0,
+      tilt = 0,
+      zoom = 1,
+      elapsed = 0,
+    ) {
+      if (direction === 'replay' && mode === 'chase' && !look) mode = replayAngle(run.s)
+      const seconds = run.ticks / hz
+      if (run.ticks === 0) idle += elapsed
+      if (direction === 'replay' || run.ticks > 0) idle = 0
+      light.update(run, seconds + idle)
+      lens(run, mode === 'cab', seconds + idle)
+      const eye = rider.update(run, mode === 'cab')
+      light.beam.update()
+      instruments(run, mode === 'cab')
+      view(run, eye, mode, look, direction, pan, tilt, zoom)
+      city.update(run.s)
+      street.update(run.s)
+      vehicles(run, mode === 'cab')
+      trains(run)
+      metro(run.s, seconds)
+      ferris(seconds)
+      let roof = 0
+      for (const line of elevated) if (run.s > line.start + 104 && run.s < line.end - 104) roof = 1
+      water.update(run, q, roof)
+      halos(run)
+      air(run, q)
+      road(run.s, q)
+    }
+    return { root, update, trace: water.trace }
+  } finally {
+    app.off('destroy', cancel)
+  }
+}

@@ -12,6 +12,7 @@
   <canvas id="game"></canvas>
   <svg aria-hidden="true" width="0" height="0" style="position:absolute">
     <defs>
+      <symbol id="bike" viewBox="0 0 24 24"><circle cx="5" cy="16" r="3.6"/><circle cx="19" cy="16" r="3.6"/><path d="M5 16l4-6h6l-4 6H5l4-6-2-2H3m16 8-5-11h-3m-2 5 2 6"/></symbol>
       <symbol id="line" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="17" rx="4"/><path d="M4 13h16M8 16h1m6 0h1M6 20v2m12-2v2M4 7h16"/></symbol>
       <symbol id="wheat" viewBox="0 0 24 24"><path d="M12 23v-5m0-9c-3-1-3-5 0-8 3 3 3 7 0 8Zm0 5c-5 0-7-3-7-7 4 0 7 3 7 7Zm0 0c5 0 7-3 7-7-4 0-7 3-7 7Zm0 6c-5 0-7-3-7-6 4 0 7 2 7 6Zm0 0c5 0 7-3 7-6-4 0-7 2-7 6Z"/></symbol>
       <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.7Q6 3 7.7 4L20 11.2Q21 12 20 12.8L7.7 20Q6 21 6 19.3Z"/></symbol>
@@ -37,8 +38,14 @@
         <nav>
           <button type="button" data-do="campaign" class="primary"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="start"></span></button>
           <button type="button" data-do="practice"><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="practiceField"></span></button>
-          <button type="button" data-do="bus"><svg aria-hidden="true"><use href="#line"/></svg><span data-i="practiceCity"></span></button>
-          <button type="button" data-do="ride"><svg aria-hidden="true"><use href="#camera"/></svg><span data-i="ride"></span></button>
+          <div class="practice-row">
+            <button type="button" data-do="bus"><svg aria-hidden="true"><use href="#line"/></svg><span data-i="practiceCity"></span></button>
+            <button type="button" data-do="ride" data-label="ride"><svg class="demo-icon" aria-hidden="true"><use href="#play"/></svg></button>
+          </div>
+          <div class="practice-row">
+            <button type="button" data-do="bangkok"><svg aria-hidden="true"><use href="#bike"/></svg><span data-i="practiceRide"></span></button>
+            <button type="button" data-do="nightDemo" data-label="nightDemo"><svg class="demo-icon" aria-hidden="true"><use href="#play"/></svg></button>
+          </div>
           <button type="button" data-do="records"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="records"></span></button>
           <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
         </nav>
@@ -52,6 +59,12 @@
     </div>
     <div id="cityLoad" class="panel" role="status" hidden></div>
     <section id="playing" class="screen" hidden>
+      <div class="night-job panel">
+        <svg aria-hidden="true"><use href="#bike"/></svg>
+        <div><span class="route-name">Bangkok  /  04</span><strong id="district"></strong></div>
+        <b id="rideLeft"></b>
+        <div class="route-strip"><i id="rideProgress"></i></div>
+      </div>
       <div class="line-job panel">
         <b>10</b><div><span id="routeTitle"></span><strong id="nextStop"></strong></div>
       </div>
@@ -66,7 +79,7 @@
         <button type="button" data-do="camera" data-label="changecam"><svg aria-hidden="true"><use href="#camera"/></svg></button>
         <button type="button" data-do="pause" data-label="pause"><svg aria-hidden="true"><use href="#pauseicon"/></svg></button>
       </div>
-      <div class="map panel"><canvas id="field" width="232" height="342" data-label="map"></canvas><canvas id="navigation" width="372" height="404" data-label="routeMap"></canvas><div id="remaining"></div></div>
+      <div class="map panel"><canvas id="field" width="232" height="342" data-label="map"></canvas><canvas id="navigation" width="372" height="404" data-label="routeMap"></canvas><canvas id="radar" width="288" height="340" data-label="traffic"></canvas><div id="remaining"></div></div>
       <div id="dash" class="panel">
         <div><b id="gearbox"></b><strong id="speed"></strong><span>km/h</span></div>
         <div class="rpm"><i id="rpm"></i></div>
@@ -120,7 +133,7 @@
       </section>
       <section id="controls" class="sheet" hidden>
         <h2 data-i="controls">Controls</h2>
-        <p data-i="guide"></p><p data-i="busGuide"></p>
+        <p data-i="guide"></p><p data-i="busGuide"></p><p data-i="rideGuide"></p>
         <table>
           <thead><tr><th></th><th data-i="keyboard"></th><th data-i="gamepad"></th></tr></thead>
           <tbody>
@@ -150,6 +163,11 @@
         <button type="button" class="watch" data-do="watchPractice"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
         <div class="record"><span data-i="bus"></span><b id="busBest"></b></div>
         <button type="button" class="watch" data-do="watchBus"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <div class="record"><span data-i="bangkok"></span><b id="bangkokBest"></b></div>
+        <button type="button" class="watch" data-do="watchBangkok"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <button type="button" class="watch" data-do="watchBangkok4" hidden></button>
+        <button type="button" class="watch" data-do="watchCampaign4" hidden></button>
+        <button type="button" class="watch" data-do="watchCampaign3" hidden></button>
         <button type="button" class="watch" data-do="watchCampaign2" hidden></button>
         <button type="button" class="watch" data-do="watchBus2" hidden></button>
         <div class="record" id="legacyRow"><span data-i="oldRun"></span><b id="legacyBest"></b></div>
@@ -163,7 +181,9 @@
         <div id="comparison"></div>
         <div class="record"><span id="firstLabel" data-i="target"></span><b id="cutTime"></b></div>
         <div class="record"><span id="secondLabel" data-i="finish"></span><b id="finishTime"></b></div>
-        <details id="splitSheet" hidden><summary data-i="splits"></summary><div id="stopTimes"></div></details>
+        <div class="record" id="rideRecord" hidden><span data-i="bangkok"></span><b id="rideTime"></b></div>
+        <p id="rideStats" hidden></p>
+        <details id="splitSheet" hidden><summary id="splitTitle"></summary><div id="stopTimes"></div></details>
         <div id="notice"></div>
         <nav>
           <button type="button" data-do="retry" class="primary"><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>

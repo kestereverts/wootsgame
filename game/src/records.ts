@@ -1,12 +1,12 @@
-import { hz, rules } from './simulation/harvest.ts'
+import { hz } from './simulation/harvest.ts'
 import { campaignSeed } from './simulation/random.ts'
-import { type Mode, type Replay, readReplay, routeRules } from './simulation/replay.ts'
+import { currentRules, type Mode, type Replay, readReplay } from './simulation/replay.ts'
 import type { Quality } from './world/light.ts'
 
 export type Language = 'en' | 'lb'
 export type Settings = { language: Language; quality: Quality; sound: boolean; music: boolean }
 const prefix = 'woot.settings.1'
-export function recordKey(mode: Mode, seed: string, version = mode === 'practice' ? rules : routeRules) {
+export function recordKey(mode: Mode, seed: string, version = currentRules(mode)) {
   return `woot.best.1.${version}.${mode}.${seed}`
 }
 
@@ -49,7 +49,7 @@ export function savePreferences(settings: Settings) {
   return save(prefix, settings)
 }
 
-export function best(mode: Mode, seed = campaignSeed, version = mode === 'practice' ? rules : routeRules) {
+export function best(mode: Mode, seed = campaignSeed, version = currentRules(mode)) {
   const data = read(recordKey(mode, seed, version))
   if (!data) return null
   try {

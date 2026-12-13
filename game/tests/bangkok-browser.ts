@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict'
+import type { Entity } from 'playcanvas'
+import previous from '../src/bangkok/night-v4.json'
+import { recordKey, time } from '../src/records.ts'
+import { hz } from '../src/simulation/harvest.ts'
+import { night } from './bangkok-route.ts'
+import { checkPanelDepth } from './bangkok-visibility.ts'
+import weave from './fixtures/bangkok-return-v5.json'
+import { keyboard } from './keyboard.ts'
+import { inspect } from './preview.ts'
+
+const key = recordKey(night.mode, night.seed)
+await inspect(
+  async (page) => {
+    const click = (action: string) => page.locator(`[data-do="${action}"]:visible`).click({ timeout: 4000 })
+    const press = (key: string) => page.keyboard.press(key)
+    const text = (id: string) => page.locator(`#${id}`).textContent()
+    const stored = () => page.evaluate((k) => localStorage.getItem(k), key)
+    const frame = () =>
+      page.evaluate(() => new Promise<void>((resolve) => window.landscape.once('frameend', () => resolve())))
+    const drive = (ticks: number) => page.evaluate((t) => window.landscape.fire('update', t), ticks / hz)
+    const wait = () => page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    async function capture(name: string) {
+      await frame()
+      if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/${name}.png` })
+    }
+    async function pose() {
+      await frame()
+      return page.evaluate(() => {
+        const app = window.landscape
+        const root = app.root.findByName('Bangkok') as Entity | null
+        if (!root) throw new Error('Bike scenery missing')
+        const node = (name: string) => root.findByName(name) as Entity
+        function bottom(name: string) {
+          const tyre = node(name),
+            mesh = tyre.render?.meshInstances[0]?.mesh
+          if (!mesh) throw new Error('Missing tyre')
+          const positions: number[] = []
+          mesh.getPositions(positions)
+          const m = tyre.getWorldTransform().data
+          let min = Infinity
+          for (let i = 0; i < positions.length; i += 3) {
+            const x = positions[i] ?? 0,
+              y = positions[i + 1] ?? 0,
+              z = positions[i + 2] ?? 0
+            min = Math.min(min, (m[1] ?? 0) * x + (m[5] ?? 0) * y + (m[9] ?? 0) * z + (m[13] ?? 0))
+          }
+          return min
+        }
+        return {
+          front: bottom('Front tyre'),
+          rear: bottom('Rear tyre'),
+          x: node('Motorcycle').getPosition().x,
+          s: -node('Motorcycle').getPosition().z,
+          head: node('Head').enabled,
+          reflection: node('Rainwater reflection').camera?.renderTarget?.width,
+          spray: node('Tyre spray').enabled,
+          traffic: node('Traffic · taxi').render?.meshInstances[0]?.instancingCount,
+          footprint: app.stats.vramTotalBytes,
+          draws: app.stats.drawCallCount,
+          entities: root.findComponents('render').length,
+        }
+      })
+    }
+    const lazy = () =>
+      page.evaluate(
+        () =>
+          performance
+            .getEntriesByType('resource')
+            .filter((r) => /bangkok-.*\.(?:glb|webp)|ducatij\.glb/.test(r.name)).length,
+      )
+    assert.equal(await lazy(), 0)
+    await click('bangkok')
+    await wait()
+    await capture('ready')
+    assert.equal(await lazy(), 19)
+    const fleet = await page.evaluate(() => {
+      const root = window.landscape.root
+      const entries = []
+      for (const type of ['scooter', 'taxi', 'compact', 'pickup', 'van']) {
+        for (const detail of [' · close', '']) {
+          const visual = root.findByName(`Traffic · ${type}${detail}`) as Entity
+          const part = visual.render?.meshInstances[0],
+            mesh = part?.mesh
+          const data = part?.getParameter('spindles')
+          const axes = data && 'data' in data ? data.data : null
+          if (!mesh || !(axes instanceof Float32Array)) throw new Error('Missing close traffic')
+          const points: number[] = [],
+            colors: number[] = [],
+            indices: number[] = []
+          mesh.getPositions(points)
+          mesh.getColors(colors)
+          mesh.getIndices(indices)
+          const radius = axes[0] ?? 0
+          let peak = 0
+          for (let i = 3; i < colors.length; i += 4) peak = Math.max(peak, colors[i] ?? 0)
+          const scale = peak > 255 ? 257 : peak > 1 ? 1 : 1 / 255
+          const band = (i: number) => Math.round((colors[i * 4 + 3] ?? -1) / scale) >> 5
+          let wheels = 0,
+            min = Infinity,
+            max = 0
+          for (let i = 0; i < points.length / 3; i++) {
+            const group = band(i)
+            if (group !== 1 && group !== 2) continue
+            const station = axes[group] ?? 0
+            if ((group === 1) !== station < 0) throw new Error('Axles switched')
+            const y = points[i * 3 + 1] ?? 0,
+              z = points[i * 3 + 2] ?? 0
+            const radial = Math.hypot(y - radius, z - station)
+            if (radial > radius + 0.001)
+              throw new Error(`${type} rotating part outside tyre on group ${group}`)
+            wheels |= group
+            min = Math.min(min, y)
+            max = Math.max(max, radial)
+          }
+          for (let j = 0; j < indices.length; j += 3) {
+            const group = band(indices[j] ?? 0)
+            if (group !== band(indices[j + 1] ?? 0) || group !== band(indices[j + 2] ?? 0))
+              throw new Error(`${type} axle tears at ${j / 3}`)
+          }
+          const tolerance = 0.001
+          if (wheels !== 3 || Math.abs(min) > tolerance || Math.abs(max - radius) > tolerance)
+            throw new Error(`Bad contact on ${type}${detail}. Lowest y ${min}, radius ${max}`)
+          entries.push([type + detail, points.length / 3, indices.length / 3, min])
+        }
+      }
+      return entries
+    })
+    assert.equal(fleet.length, 10)
+    const initial = await pose()
+    assert.ok(Math.abs(initial.rear) < 0.001 && Math.abs(initial.front) < 0.001)
+    assert.ok((initial.traffic ?? 0) > 0 && (initial.reflection ?? 0) >= 840)
+    await press('q')
+    await press('r')
+    await drive(hz)
+    assert.equal(await text('clock'), time(0))
+    await page.keyboard.down('w')
+    await page.keyboard.down('e')
+    await drive(180)
+    const raised = await pose()
+    assert.ok(raised.front > 0.52 && Math.abs(raised.rear) < 0.001 && raised.spray)
+    await capture('wheelie')
+    await press('v')
+    await drive(2 * hz)
+    await page.mouse.wheel(0, -100)
+    assert.ok(await page.locator('#photo').isVisible())
+    const download = page.waitForEvent('download')
+    await click('savePhoto')
+    assert.match((await download).suggestedFilename(), /^Bangkok-404-180\.png$/)
+    await press('Escape')
+    await page.keyboard.up('w')
+    await page.keyboard.up('e')
+    assert.equal(await text('clock'), time(180))
+    await drive(150)
+    assert.ok(Math.abs((await pose()).front) < 0.003)
+    await press('c')
+    await capture('helmet')
+    assert.equal((await pose()).head, false)
+    for (const name of ['overhead', 'tracking', 'chase']) {
+      await press('c')
+      await capture(name)
+    }
+    await press('Escape')
+    await click('restart')
+    await page.keyboard.down('w')
+    await page.keyboard.down('e')
+    await drive(120)
+    await page.keyboard.up('e')
+    await drive(456)
+    await page.keyboard.down('d')
+    await drive(306)
+    await page.keyboard.up('d')
+    await drive(139)
+    const wrongWay = await pose()
+    assert.ok(wrongWay.x > 3)
+    assert.ok(Math.abs(wrongWay.front) < 0.001 && Math.abs(wrongWay.rear) < 0.001)
+    await capture('oncoming')
+    await drive(81)
+    assert.ok((await pose()).x < 0)
+    await page.keyboard.up('w')
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await page.locator('#pause').waitFor()
+    await drive(hz)
+    await click('resume')
+    assert.equal(await text('clock'), time(1102))
+    await press('Escape')
+    await click('restart')
+    await keyboard(page, weave, true)
+    const returned = await pose()
+    assert.equal(await text('clock'), time(weave.ticks))
+    assert.ok(returned.x < -1.65 && Math.abs(returned.s - 528.255) < 0.015)
+    await press('Escape')
+    await click('restart')
+    const warm = await pose()
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.down('w')
+      await drive(250)
+      await page.keyboard.up('w')
+      await press('Escape')
+      await click('restart')
+      const retry = await pose()
+      assert.equal(retry.entities, warm.entities)
+      assert.equal(retry.footprint, warm.footprint)
+      assert.equal(await text('clock'), time(0))
+    }
+    await keyboard(page, night, true)
+    await capture('night-result')
+    assert.equal(await text('resultTime'), time(night.ticks))
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    await page.locator('#splitSheet summary').click()
+    assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), night.districts?.map(time))
+    await click('home')
+    const oldKey = recordKey('bangkok', previous.seed, 4)
+    await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
+      key: oldKey,
+      replay: previous,
+    })
+    await page.reload()
+    await page.locator('#home').waitFor()
+    await click('records')
+    assert.equal(await text('bangkokBest'), time(night.ticks))
+    await click('watchBangkok4')
+    await wait()
+    await drive(previous.ticks)
+    assert.equal(await text('resultTime'), time(previous.ticks))
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    await click('home')
+    await click('records')
+    await click('watchBangkok')
+    await wait()
+    await drive(36 * hz)
+    await capture('crossing')
+    assert.match((await text('tip')) ?? '', /gates/)
+    await drive(night.ticks - 36 * hz)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    await click('home')
+    await click('nightDemo')
+    await wait()
+    const checkedTick = await checkPanelDepth(page)
+    assert.equal(await text('clock'), time(checkedTick))
+    await drive(night.ticks - checkedTick)
+    assert.equal(await text('resultTime'), time(night.ticks))
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    await click('retry')
+    async function pad(bits: number) {
+      await page.evaluate((bits) => {
+        const pad = {
+          connected: true,
+          mapping: 'standard',
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            pressed: !!(bits & (1 << i)),
+            value: Number(!!(bits & (1 << i))),
+          })),
+        }
+        Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] })
+        window.landscape.fire('update', 0)
+      }, bits)
+    }
+    await pad(0)
+    await pad(129)
+    await drive(174)
+    assert.ok((await pose()).front > 0.5)
+    await pad(0)
+    await press('Escape')
+    await click('settings')
+    await click('quality')
+    await click('quality')
+    assert.equal(await text('quality'), 'Low')
+    await click('back')
+    await click('home')
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await click('language')
+    await click('bangkok')
+    await wait()
+    await capture('portrait')
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'lb')
+    assert.ok(((await pose()).reflection ?? 0) < 170)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await capture('landscape')
+    const points = []
+    for (const name of ['drive', 'header']) {
+      const rect = await page.locator(`[data-control=${name}]`).boundingBox()
+      if (!rect) throw new Error(`No touch target ${name}`)
+      points.push({ id: points.length + 1, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points })
+    }
+    await drive(168)
+    assert.ok((await pose()).front > 0.5)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await capture('touch')
+    await session.detach()
+    await page.evaluate(() => window.landscape.destroy())
+    await press('Escape')
+    assert.ok(await page.locator('#playing').isVisible())
+    console.log(
+      'Bangkok keyboard, replay, panel depth, gamepad, touch, lazy loading, photo, six restarts and teardown passed.',
+      { initial, raised, wrongWay, fleet },
+    )
+  },
+  undefined,
+  true,
+)

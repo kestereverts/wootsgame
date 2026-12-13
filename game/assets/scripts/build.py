@@ -16,6 +16,15 @@ ASSETS = SCRIPTS.parent
 GAME = ASSETS.parent
 PUBLIC = GAME / "public"
 TEXTURES = {
+    "bangkok-fracture": ("asphalt_02", "diff", "Rob Tuytel", 768, 86),
+    "bangkok-aggregate": ("asphalt_04", "diff", "Sergej Majboroda and Jenelle van Heerden", 1024, 88),
+    "bangkok-aggregate-normal": ("asphalt_04", "nor_gl", "Sergej Majboroda and Jenelle van Heerden", 1024, 91),
+    "bangkok-aggregate-height": ("asphalt_04", "disp", "Sergej Majboroda and Jenelle van Heerden", 1024, 82),
+    "bangkok-concrete": ("concrete_wall_006", "diff", "Charlotte Baglioni and Dario Barresi", 1024, 86),
+    "bangkok-concrete-normal": ("concrete_wall_006", "nor_gl", "Charlotte Baglioni and Dario Barresi", 768, 87),
+    "bangkok-plaster": ("cracked_concrete_wall", "diff", "Dimitrios Savva and Rico Cilliers", 768, 83),
+    "bangkok-leather-normal": ("fabric_leather_01", "nor_gl", "Rob Tuytel", 768, 90),
+    "bangkok-leather-roughness": ("fabric_leather_01", "rough", "Rob Tuytel", 768, 83),
     "asphalt": ("worn_asphalt", "diff", "Amal Kumar", 1024, 82),
     "asphalt-normal": ("worn_asphalt", "nor_gl", "Amal Kumar", 768, 77),
     "limestone": ("plaster_stone_wall_01", "diff", "Charlotte Baglioni", 768, 81),
@@ -30,7 +39,12 @@ TEXTURES = {
     "earth-normal": ("brown_mud_dry", "nor_gl", "Rob Tuytel", 768, 77),
     "straw": ("withered_grass", "diff", "Charlotte Baglioni", 768, 80),
 }
+BANGKOK = ("bangkok-sky", "bangkok-shops", "bangkok-flats", "bangkok-posters")
+TRAFFIC = tuple(f"bangkok-{shape}" for shape in ("scooter", "taxi", "compact", "pickup", "van"))
 VEHICLES = {
+    **{name: {name} for name in TRAFFIC},
+    "ducatij": {"Front wheel", "Rear wheel", "Rear tyre", "Front tyre", "Fork sliders",
+                "Clip-ons", "Afterburners", "Daylight blades", "Helmet", "Storm jacket", "Fuel cell"},
     "bus": {"Front · coachwork", "Rear · coachwork", "Bellows", "Front door A", "Front door B",
             "Rear door A", "Rear door B", "Steer L", "Steer R", "Centre L", "Centre R",
             "Drive L", "Drive R", "Steering wheel", "Speed needle", "Rev needle", "Split mirrors"},
@@ -81,6 +95,12 @@ def inspect_glb(path, parts):
     for part in parts:
         if nodes.count(part) != 1:
             raise ValueError(f"{path}: missing or duplicate {part}")
+    if path.name.startswith("bangkok-"):
+        meshes = scene["meshes"]
+        if len(meshes) != 1 or len(meshes[0]["primitives"]) != 1:
+            raise ValueError(f"{path}: close traffic must be a single instanced mesh")
+        if "TEXCOORD_0" not in meshes[0]["primitives"][0]["attributes"]:
+            raise ValueError(f"{path}: missing fleet graphics")
     triangles = 0
     for mesh in scene["meshes"]:
         for primitive in mesh["primitives"]:
@@ -131,6 +151,15 @@ def manifest(directory):
                 **measure(dest),
             )
         )
+    for name in BANGKOK:
+        src = ASSETS / "textures" / f"{name}.png"
+        dest = directory / "textures" / f"{name}.webp"
+        files.append(dict(
+            source=str(src.relative_to(GAME)), sourceSha256=digest(src),
+            origin="OpenAI image generator, see assets/textures/bangkok.md",
+            usage="Original game artwork", quality=87, export=f"public/textures/{dest.name}",
+            **measure(dest),
+        ))
     face = directory / "models" / "passenger.bin.gz"
     data = gzip.decompress(face.read_bytes())
     marker, vertices, triangles = struct.unpack_from("<4sHH", data)
@@ -170,7 +199,7 @@ def manifest(directory):
         )
     )
     return dict(
-        version=3,
+        version=4,
         driver=dict(
             origin="https://github.com/makehumancommunity/makehuman",
             revision="a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
@@ -204,9 +233,10 @@ def main():
             (staging / "textures").mkdir()
             for name in VEHICLES:
                 scene = ASSETS / "blender" / f"{name}.blend"
-                if options.generate and name == "bus":
-                    generated = staging / "bus.blend"
-                    subprocess.run([*base, "--python-exit-code", "1", "--python", str(SCRIPTS / "bus/model.py"),
+                folder = "bangkok" if name in TRAFFIC else name
+                if options.generate and folder in ("bus", "ducatij", "bangkok"):
+                    generated = staging / f"{name}.blend"
+                    subprocess.run([*base, "--python-exit-code", "1", "--python", str(SCRIPTS / folder / "model.py"),
                                     "--", str(generated)], check=True, env=env)
                     shutil.copyfile(generated, scene)
                 elif options.generate:
@@ -231,7 +261,7 @@ def main():
                         "--python-exit-code",
                         "1",
                         "--python",
-                        str(SCRIPTS / ("bus/check.py" if name == "bus" else "export.py")),
+                        str(SCRIPTS / (f"{folder}/check.py" if folder in ("bus", "ducatij", "bangkok") else "export.py")),
                         "--",
                         str(Path(tmp) / f"{name}.glb"),
                     ],
@@ -248,6 +278,11 @@ def main():
             (staging / "models" / "passenger.bin.gz").write_bytes(
                 gzip.compress(face.read_bytes(), compresslevel=9, mtime=0)
             )
+            for name in BANGKOK:
+                source = ASSETS / "textures" / f"{name}.png"
+                dest = staging / "textures" / f"{name}.webp"
+                subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", "87", str(source), "-o", str(dest)],
+                               check=True)
             for name, (key, channel, _, size, quality) in TEXTURES.items():
                 source = ASSETS / "textures" / f"{key}_{channel}_1k.jpg"
                 dest = staging / "textures" / f"{name}.webp"

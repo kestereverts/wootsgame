@@ -70,13 +70,13 @@ export function photography(app: Application, signal: AbortSignal) {
     },
     { passive: false, signal },
   )
-  function save(tick: number) {
+  function save(tick: number, bike = false) {
     app.once('frameend', () => {
       if (signal.aborted || !(surface instanceof HTMLCanvasElement)) return
       surface.toBlob((blob) => {
         if (!blob || signal.aborted) return
         const download = document.createElement('a')
-        download.download = `Luxembourg-317-${tick}.png`
+        download.download = `${bike ? 'Bangkok-404' : 'Luxembourg-317'}-${tick}.png`
         const url = URL.createObjectURL(blob)
         download.href = url
         download.click()

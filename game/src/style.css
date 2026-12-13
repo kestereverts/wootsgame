@@ -858,7 +858,7 @@
 .tools [data-control="horn"] {
   touch-action: none;
 }
-#playing:not(.city) [data-control="horn"],
+#playing:not(.city, .night) [data-control="horn"],
 #playing.replaying [data-control="horn"] {
   display: none;
 }
@@ -990,5 +990,172 @@
 @media (max-width: 970px), (max-height: 545px) {
   .city .door-lights {
     min-width: 13px;
+  }
+}
+
+@layer bangkok {
+  .title-menu nav {
+    width: clamp(282px, 22vw, 384px);
+  }
+  .practice-row {
+    display: flex;
+    align-items: center;
+  }
+  .practice-row button:first-child {
+    flex: 1;
+  }
+  .practice-row button:last-child {
+    min-height: 2.2em;
+    padding: 0.38em 0.6em;
+    border-radius: 50%;
+    border: 1px solid #fff4;
+    background: #151c2361;
+  }
+  .practice-row button:last-child:hover {
+    background: #fff3;
+  }
+  .practice-row .demo-icon {
+    width: 1em;
+    height: 1em;
+  }
+  .night-job,
+  #radar,
+  .night .job,
+  .night #field,
+  .night .keys > span:nth-child(3),
+  .night [data-control="pipe"],
+  .night [data-control="reverse"],
+  .night.atSpeed .keys {
+    display: none;
+  }
+  .night {
+    --wheat: #77f5f4;
+    --glass: #0b152aeb;
+    --muted: #c0d0e7;
+  }
+  .night .night-job {
+    top: var(--pad);
+    left: var(--pad);
+    padding: 12px 17px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 9px 14px;
+  }
+  .night-job svg {
+    font-size: 27px;
+    color: var(--wheat);
+  }
+  .night-job .route-name {
+    display: block;
+    text-transform: uppercase;
+    letter-spacing: 0.17em;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .night-job strong {
+    display: block;
+    letter-spacing: -0.02em;
+    font-size: 19px;
+  }
+  #rideLeft {
+    min-width: 5.5em;
+    text-align: right;
+    font-size: 15px;
+    color: var(--wheat);
+  }
+  .route-strip {
+    grid-column: 1 / -1;
+    background: #ffffff2e;
+    height: 4px;
+    mask-image: repeating-linear-gradient(
+      90deg,
+      black 0 calc(100% / 6 - 3px),
+      transparent calc(100% / 6 - 3px) calc(100% / 6)
+    );
+  }
+  .route-strip i {
+    display: block;
+    background: var(--wheat);
+    height: 100%;
+    transform-origin: left;
+  }
+  .night .map {
+    background: linear-gradient(180deg, #0b1429b0, #0a1429ee);
+    padding: 7px 2px;
+  }
+  .night #radar {
+    display: block;
+    width: clamp(105px, 9vw, 162px);
+    height: auto;
+  }
+  .night #rpm {
+    background: linear-gradient(90deg, var(--wheat) 43%, #ff58a6 92%);
+  }
+  .night.replaying #tip {
+    top: calc(var(--pad) + 87px);
+  }
+  @media (max-width: 590px) {
+    .night.replaying #tip {
+      top: 122px;
+    }
+  }
+  .night.warning #tip {
+    background: #831d39f5;
+    border-color: #ff8f9a;
+  }
+  .night #dash {
+    min-width: 186px;
+  }
+  #rideStats {
+    margin: 10px 0 0;
+  }
+  #rideRecord[hidden],
+  #rideStats[hidden] {
+    display: none;
+  }
+  @media (max-height: 680px) and (min-height: 546px) {
+    .title-menu nav {
+      font-size: 16px;
+      gap: 2px;
+    }
+    .title-menu h1 {
+      margin-bottom: 20px;
+    }
+  }
+  @media (max-width: 740px), (max-height: 545px) {
+    .title-menu nav {
+      width: 248px;
+    }
+    .night .night-job {
+      padding: 6px 9px;
+      gap: 3px 8px;
+      grid-template-columns: 1fr auto;
+    }
+    .night-job svg {
+      display: none;
+    }
+    .night-job strong,
+    #rideLeft {
+      font-size: 14px;
+    }
+    .night-job .route-name {
+      font-size: 8px;
+    }
+    .night .map {
+      display: none;
+    }
+    .night #dash {
+      min-width: 0;
+    }
+  }
+  @media (max-height: 380px) {
+    .title-menu nav button {
+      min-height: 30px;
+    }
+    .title-menu h1 {
+      margin-bottom: 6px;
+    }
   }
 }

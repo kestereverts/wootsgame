@@ -145,7 +145,7 @@ export async function buildCity(
       light.update(run, q)
       reflect(mode, q)
     }
-    return { root, update }
+    return { root, update, sun: light.sun }
   } finally {
     app.off('destroy', cancel)
   }

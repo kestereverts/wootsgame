@@ -15,7 +15,7 @@ These are frames from the production game. Use **C** to choose chase, cab, high,
 | ![Two buses meet on the stone arches of Pont Adolphe](art-direction/line10-bridge.webp) | ![Inside fleet 317 on the bridge](art-direction/line10-saloon.webp) |
 | The other driver sounds the horn. Press **F** to answer. | The joint, rails and seats move with the rear carriage. Watch for passengers turning to look. |
 | ![A morning train passing above the road](art-direction/line10-train.webp) | ![Alighting at the railway station](art-direction/line10-gare.webp) |
-| After the park and the signal, head under the railway. | Stay upright on the high kerb. The last person to step off ends the run. |
+| After the park and the signal, head under the railway. | Stay upright on the high kerb. The last person to step off ends bus practice. The current campaign continues to [Bangkok](LEVEL-4.md). |
 
 ## From sketch to playable route
 

@@ -4,7 +4,7 @@ Design against the [Dreamlike concept and Gutland capture](../../ART-DIRECTION.m
 
 ## Rebuilding
 
-[Fleet 317](scripts/bus/README.md) is the Level 3 Blender source. The shared build now exports the bus alongside the field vehicles. The bus generator and motion checks remain separate. The game places the root at the turntable and uses metres throughout.
+The build exports [Fleet 317](scripts/bus/README.md), the [Ducatij 404 R](scripts/ducatij/README.md) and the [five close traffic models](scripts/bangkok/README.md) alongside the field vehicles. Each scene uses metres. The bus pivots at the turntable, the motorcycle at the rear contact patch, and other traffic at the ground plane below each vehicle’s centre.
 
 Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to an executable path if Blender is outside PATH and the standard macOS location.
 
@@ -47,14 +47,17 @@ The 65,000-triangle cap applies to each stored vehicle. The active renderer also
 
 ## Calibration
 
-Both vehicles use authored pivots at scale 1, yaw 0. Keep them when replacing the meshes. Recentring on the bounding box would move the cutter and outlet away from the simulated contact points.
+The rigs use authored pivots at scale 1 and yaw 0. Keep them when replacing the meshes. Recentring on the bounding box would move the cutter and outlet away from the simulated contact points.
 
 | Source | Placement in metres | Runtime checks |
 | --- | --- | --- |
 | `combine.blend` | Front axle centre projected onto the ground. Rear axle 3.57 m behind. Knife 3.94 m ahead and 10 m wide. The guards extend to 10.132 m. | The front and rear tyre radii are 1.043 m and 0.838 m. At the starting pose the tread is within 1 mm of the soil. The extended outlet sits 6.8 m to the left and 0.33 m behind the front axle. |
 | `truck.blend` | Trailer centre at (−26, −52). Place the visual 5 mm below the pivot to seat the tyres. | The sides enclose the grain. The cab points along −Z to the gate. |
+| `ducatij.blend` | On the road under the rear axle, 1.45 m behind the front axle. | Rear and front radii are 318 and 302 mm. The bike and rider have 62,219 triangles. |
 | `bus.blend` | On the road under the hinge. The front and rear axles are 7.50 m ahead and 4.65 m behind it. | The bus is 18 m long, 2.55 m wide and 3.32 m high. The centre axle is 1.65 m ahead of the hinge. Door centres are 9 m ahead and 3 m behind it. |
 
 The browser check transforms model vertices into world coordinates after a rendered frame. Recheck wheel contact, guard clearance, the unfolded pipe and the load in motion when changing either scene. [Vehicle animation](../src/world/vehicles.ts) owns the moving parts. The [field geometry](../src/simulation/field.ts) owns collision and scoring.
+
+The [Bangkok browser check](../tests/bangkok-browser.ts) samples both tyre meshes at rest, in a wheelie and during a junction crossover. It also checks the axle assignment and rotation radius of every vertex on the five [traffic models](scripts/bangkok/README.md). The [four generated texture sheets](textures/bangkok.md) and [nine surface scans](textures/README.md) ship as WebP files.
 
 The [Line 10 browser check](../tests/line-browser.ts) measures the doors and wheels through a kneel and plays both legs from keyboard events. [Fleet animation](../src/city/fleet.ts) packs rigid surfaces per moving frame and retains the eight joint targets. The bus export contains 63,245 triangles of stored geometry. Multiple wheels and seats share the meshes. The runtime budget includes their repeated draws, the separate driver, passengers, shadows and extra cameras.

@@ -10,6 +10,8 @@ The [chosen concept](docs/art-direction/dreamlike.webp) sets the visual ambition
 
 The [playable Line 10 gallery](docs/LEVEL-3.md#see-the-route) shows the lower frame interpreted in the main game. Choose **Ride along** to reach the Corniche at about 20 seconds. Later, the same bus crosses the bridge you saw beyond the parapet.
 
+The [Bangkok gallery](docs/LEVEL-4.md) shows the change from warm daylight to monsoon rain. Use the play button beside **Practice Bangkok** for the opening wheelie, the first commuter train at about 0:34 and the change from gold to cyan on the river bridge at 2:44.
+
 ## What carries across every level
 
 - **Scale and composition.** Give the player a clear foreground action, a route through the middle distance and a landmark beyond it. A steeple, bridge or opening in traffic should help the player decide where to go.
@@ -35,7 +37,7 @@ The palette and atmosphere of each level are settled. The lighting compresses th
 - **Harvesting.** Let honey catch the heads of standing wheat. Leave a paler, flatter strip of stubble behind the cutter. Sage hills give the player somewhere quiet to look when planning the next pass.
 - **Trucking.** Carry the amber of the grain into burnt-orange roofs and low sunlight. Frame the slate road with olive hedges. Keep the trailer's rear corners distinct in the mirrors as it swings into the yard.
 - **Bus.** Use a coral body with a cream stripe. Interrupt the stripe at the dark accordion joint. Use petrol blue in windows and shadows, with a bright edge on the kerb where the doors need to line up.
-- **Bangkok.** Let midnight blue occupy most of the street. Break the wet surface with short pools of magenta and cyan. Leave the gaps between moving vehicles readable even when reflections stretch across lanes.
+- **Bangkok.** Let midnight blue occupy most of the street. Break the wet surface with short pools of magenta and cyan. Leave the gaps between moving vehicles readable even when reflections stretch across lanes. Check the [low tracking view](docs/art-direction/bangkok-pass.webp) for the break between sharp grit, wet reflections and airborne spray. In the [helmet view](docs/art-direction/bangkok-commuters.webp), keep the signal, the barrier and the train readable through the rain.
 - **Flooded condo.** Carry the cool street light indoors as aquamarine water. Pale yellow from a lamp picks out the moving waterline. Lavender shadows under the furniture help show which patches are still wet.
 
 The emotional shift can happen over several minutes or in a single cut. At the bakery, the last orange light on the tipping trailer could catch the cream stripe of the waiting bus. At the condo, a neon reflection could continue under the door.
