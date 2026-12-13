@@ -1,4 +1,4 @@
-import { firstNightRules, NightRide, nightRules } from './bangkok.ts'
+import { firstNightRules, forwardOnlyRules, NightRide, nightRules } from './bangkok.ts'
 import { Bus, originalRouteRules, routeRules } from './bus.ts'
 import { Horn, Pipe, validCommand } from './commands.ts'
 import { Harvest, hz, rules } from './harvest.ts'
@@ -141,6 +141,7 @@ export function readReplay(value: unknown): Replay {
       value.rules !== originalRouteRules &&
       value.rules !== routeRules &&
       value.rules !== firstNightRules &&
+      value.rules !== forwardOnlyRules &&
       value.rules !== nightRules)
   )
     throw new Error('Unsupported replay version')

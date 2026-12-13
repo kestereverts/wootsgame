@@ -33,7 +33,7 @@ Keep editable models, generation code and texture sources separate from deployab
 
 ## Main game Line 10
 
-Play [the Saturday service](LEVEL-3.md) in the speedrun, bus practice or **Ride along**. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest speedruns under their original version and keep harvest practice on rules 1.
+Play [the Saturday service](LEVEL-3.md) in the speedrun or in **Practice**. Use **Watch** on Line 10 to ride along. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest speedruns under their original version and keep harvest practice on rules 1.
 
 Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and record the split on the last alighting step at Gare Centrale. This remains the finish in bus practice and speedruns using rules 2 and 3. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
 
@@ -41,9 +41,11 @@ Rules 3 use the amber bay for alignment. Allow one door to serve a wide arrival 
 
 ## Main game Bangkok
 
-[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 5 for new speedruns and individual rides. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
+[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 6 for new speedruns and individual rides. Preserve the forward-only handling for rules 5. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
 
-The [rules 5 bike](../game/src/simulation/motorcycle.ts) integrates the two contact patches in two half steps per 120 Hz tick. The rider controls lean and balances the bars. Tyre force, slip and yaw determine the path. On release the rider aims down the avenue from the current position. Never pick a destination lane. Read the same [drainage field](../game/src/simulation/water.ts) for adhesion and the visible water film. Spray, short-lived tracks and reflections are visual effects and cannot change a replay.
+Under rules 5 and 6 the [bike](../game/src/simulation/motorcycle.ts) integrates the two contact patches in two half steps per 120 Hz tick. The rider controls lean and balances the bars. Tyre force, slip and yaw determine the path. On release the rider aims down the avenue from the current position. Never pick a destination lane. Read the same [drainage field](../game/src/simulation/water.ts) for adhesion and the visible water film. Spray, short-lived tracks and reflections are visual effects and cannot change a replay.
+
+Under rules 6 the reverse command still brakes a moving bike. From rest it lets the rider walk the bike back at up to 1.65 m/s. Keep the steering active, roll both wheels backwards and stop at the start line, closed barriers, dividers or waiting traffic. The dedicated brake holds the bike still.
 
 The rider may move continuously across either carriageway and switch sides at junctions. Keep traffic on the left. Enforce the median and the outer edges of the avenue even where side streets are visible. The same rail clock controls the visible train, its signals and collision. Reward arrival time only. Record the six district splits, close passes, longest wheelie and impacts for comparison.
 

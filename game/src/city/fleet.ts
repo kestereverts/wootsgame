@@ -23,6 +23,7 @@ import {
 import { angle, halfWidth, rollAngle } from '../simulation/articulation.ts'
 import { type BusView, revs } from '../simulation/bus.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
+import { projectFromEye } from '../world/projection.ts'
 import type { CityLight } from './sun.ts'
 
 const deg = 180 / Math.PI
@@ -64,6 +65,7 @@ function mirror(app: Application, index: number, rear: number) {
   material.diffuse = Color.BLACK
   material.emissive = Color.WHITE
   material.emissiveMap = texture
+  projectFromEye(material)
   material.update()
   app.on('destroy', () => {
     material.destroy()

@@ -12,6 +12,7 @@ await inspect(
       height: Number(process.env.HEIGHT ?? 864),
     })
     if (process.env.HOME_SHOT) await page.screenshot({ path: `${folder}/home.png` })
+    await page.locator('[data-do=practice]').click()
     await page.locator('[data-do=nightDemo]').click()
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled, undefined, {
       timeout: 15000,

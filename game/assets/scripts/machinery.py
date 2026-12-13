@@ -180,6 +180,40 @@ def hopper():
     fill.finish()
 
 
+def registration(parts):
+    parts.box(0x292524, (0, 1.46, 5.35), (0.724, 0.208, 0.11), 0.016)
+    parts.box(0xFFD351, (0, 1.46, 5.41), (0.686, 0.176, 0.02))
+
+    # Stamped outlines in millimetres. Keep both feet of the W distinct in the chase view.
+    def stamp(x, outline):
+        parts.stack(BLACK, [
+            [((x + u) / 1000, 1.46 + v / 1000, z) for u, v in outline]
+            for z in (5.42, 5.425)
+        ])
+
+    stamp(-207, [
+        (-88, 65), (-59, -65), (-25, -65), (0, 14), (25, -65), (59, -65),
+        (88, 65), (56, 65), (40, -20), (15, 65), (-15, 65), (-40, -20), (-56, 65),
+    ])
+
+    def rim(x, w, h, cut, z):
+        return parts.ring(BLACK, [
+            ((x + u) / 1000, 1.46 + v / 1000, z) for u, v in (
+                (w, h - cut), (w - cut, h), (cut - w, h), (-w, h - cut),
+                (-w, cut - h), (cut - w, -h), (w - cut, -h), (w, cut - h),
+            )
+        ])
+
+    for x in (-37, 94):
+        edge = rim(x, 52, 65, 20, 5.425)
+        inside = rim(x, 24, 38, 9, 5.425)
+        parts.join(rim(x, 52, 65, 20, 5.42), edge)
+        parts.join(edge, inside)
+        parts.join(inside, rim(x, 24, 38, 9, 5.42))
+    stamp(226, [(-56, 65), (-56, 37), (-15, 37), (-15, -65),
+                (15, -65), (15, 37), (56, 37), (56, 65)])
+
+
 def fittings():
     parts = Part("Service fittings", surface=trim)
     for s in (-1, 1):
@@ -238,16 +272,7 @@ def fittings():
     parts.box(0x433925, (0, 1.045, 5.031), (2.162, 0.223, 0.126), 0.051)
     for i in range(-5, 6):
         parts.box(0x302E2A, (i * 0.181, 1.076, 5.17), (0.17, 0.18, 0.052), rot=rotation(-0.327, "X"))
-    parts.box(0x292524, (0, 1.506, 5.319), (0.625, 0.201, 0.058), 0.016)
-    parts.box(0xF5C13D, (0, 1.506, 5.355), (0.582, 0.151, 0.02))
-    for i, strokes in enumerate(("101101101111010", "111101101101111", "111101101101111", "111010010010010")):
-        for j, dot in enumerate(strokes):
-            if dot == "1":
-                parts.box(
-                    0x332913,
-                    ((i - 1.5) * 0.11 + 0.024 * (j % 3 - 1), 1.506 - 0.022 * (j // 3 - 2), 5.369),
-                    (0.0245, 0.0225, 0.005),
-                )
+    registration(parts)
     parts.rod(IRON, (1.243, 2.94, 2.931), (1.243, 4.139, 2.931), 0.132, 18)
     parts.rod(STEEL, (1.243, 3.694, 2.931), (1.243, 3.754, 2.931), 0.143, 16)
     parts.tube(

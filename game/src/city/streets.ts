@@ -21,6 +21,7 @@ import {
   streets,
 } from '../simulation/streets.ts'
 import { Batch, draw, only, type Point, shade } from '../world/mesh.ts'
+import { signCase } from '../world/signs.ts'
 import type { District } from './district.ts'
 import type { Lettering } from './lettering.ts'
 
@@ -307,8 +308,8 @@ export function streetscape(city: District, signs: Lettering) {
       s = Math.sin(p.h)
     const [x, y, z] = value(p, 1.39, stop.height, 14.716)
     const signAngle = p.h
-    tile.pole(0x253743, [x, y, z], [x, y + 3.74, z], 0.063)
-    tile.box(0x172b37, x, y + 3.103, z, 2.38, 0.956, 0.105, signAngle)
+    tile.pole(0x253743, [x, y, z], [x, y + 2.681, z], 0.063)
+    signCase(tile, 0x172b37, [x, y + 3.036, z], [2.3, 0.58, 0.122], [0.04, 0.065], signAngle)
     tile.box(0xf6c453, x, y + 3.466, z, 2.4, 0.15, 0.116, signAngle)
     signs.sign(`10   ${stop.name}`, x - s * 0.061, y + 3.036, z + c * 0.061, signAngle, 2.3, 0.58)
     for (const d of [9, -3]) {
@@ -333,15 +334,15 @@ export function streetscape(city: District, signs: Lettering) {
     local.box(0xffc65b, 0, 2.467, 0.59, 4.96, 0.024, 0.165)
     for (const pos of [-1.77, 0, 1.77]) local.box(0x1a2327, pos, 0.249, 0.05, 0.083, 0.498, 0.55)
     for (let i = 0; i < 5; i++) local.box(0x9d5730, 0, 0.531, i * 0.117 - 0.161, 4.18, 0.063, 0.099)
-    local.box(0x20404b, 2.6, 1.274, 0.13, 0.076, 2.295, 1.43)
-    local.box(0x314453, 0, 1.81, -0.65, 5.63, 0.439, 0.09)
+    signCase(local, 0x20404b, [2.6, 1.317, 0.13], [1.17, 1.93, 0.102], [0.13, 0.182], -Math.PI / 2, true)
+    signCase(local, 0x314453, [0, 1.81, -0.65], [4.31, 0.41, 0.112], [0.66, 0.015])
     for (const direction of [-1, 1]) {
       const board = offset(p, 2.885, 0.94 + direction * 0.051)
       signs.board(stop.index, board.x, base + 1.317, board.z, p.h + (direction > 0 ? Math.PI : 0))
     }
     for (const k of [-1, 1]) {
-      local.box(0xc48e45, 2.6, 1.319, k * 0.648 + 0.13, 0.088, 2.167, 0.051)
-      local.box(0xc48e45, 2.6, 1.317 + k * 1.065, 0.13, 0.089, 0.055, 1.278)
+      local.box(0xc48e45, 2.6, 1.319, k * 0.648 + 0.13, 0.126, 2.167, 0.051)
+      local.box(0xc48e45, 2.6, 1.317 + k * 1.065, 0.13, 0.126, 0.055, 1.278)
     }
     for (let j = 0; j < 7; j++) local.box(0xba8542, -1.993 + 0.626 * j, 0.351, 0.286, 0.041, 0.506, 0.039)
     city.place(local, shelter.x, base, shelter.z, p.h + Math.PI / 2)
@@ -388,7 +389,7 @@ export function streetscape(city: District, signs: Lettering) {
   const fork = pointAt(approach, roadLength(approach) - 20, -7.33)
   const forkY = elevation(fork.x, fork.z)
   const pole = city.lot(fork.x, fork.z)
-  pole.pole(0x34404b, [fork.x, forkY, fork.z], [fork.x, forkY + 4.8, fork.z], 0.075)
+  pole.pole(0x34404b, [fork.x, forkY, fork.z - 0.1], [fork.x, forkY + 4.8, fork.z - 0.1], 0.075)
   signs.sign('Boulevard  ↑', fork.x, forkY + 4.25, fork.z, 0, 4, 0.857, '#174069')
   signs.sign('Centre  →', fork.x, forkY + 3.31, fork.z, 0, 4, 0.857)
   for (const road of [shortWay, boulevard, avenue]) {

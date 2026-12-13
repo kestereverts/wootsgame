@@ -37,6 +37,13 @@ The [loader](../src/world/assets.ts) opens the compressed GLBs in memory. It als
 
 A mesh triangle count describes the stored geometry. Repeated instances, shadow passes, cab mirrors and procedural scenery are counted in the [runtime benchmark](../../docs/PERFORMANCE.md). The build independently enforces the compressed download budget.
 
+## Practice scenes
+
+The three Practice buttons use stills from the game. The [asset script](scripts/build.py) records the source crops and encodes each at 832 × 640 with cwebp 1.6.0, method 6, quality 81. Their CSS backgrounds load when the player opens Practice.
+
+- [Gutland](../../docs/art-direction/gutland-harvest.webp) comes from the clean `00000-menu.jpg` frame in `CAPTURES=/tmp/harvest bun tests/look.ts`, encoded with `cwebp -m 6 -q 92`.
+- [Line 10](../../docs/art-direction/line10-corniche.webp) and [Bangkok](../../docs/art-direction/bangkok-nana.webp) use the existing gallery captures. See the [city](../../docs/LEVEL-3.md#reproduce-the-gallery) and [night ride](../../docs/LEVEL-4.md#building-the-street) capture commands.
+
 ## Sunrise bake
 
 The [baker](scripts/bake.ts) follows [the same placement and sun angles](../src/world/layout.ts) as the game. It samples terrain every half metre, approximates tree crowns, rails and farm buildings as heights and traces towards the sun for lighting. It then traces the horizon from 2.5 m above the field centre. The far ridge is an approximation. The reflection stays fixed in world space while the viewer and surface normals move. This is most useful on curved, imperfect surfaces.

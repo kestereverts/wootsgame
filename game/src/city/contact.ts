@@ -11,6 +11,7 @@ import {
 } from 'playcanvas'
 import { elevation } from '../simulation/streets.ts'
 import { draw, only } from '../world/mesh.ts'
+import { projection } from '../world/projection.ts'
 
 const limit = 68
 export function contacts(app: Application, detail: number) {
@@ -20,10 +21,10 @@ export function contacts(app: Application, detail: number) {
     vertexGLSL: `
    attribute vec3 position;
    attribute vec3 footprint;
-   uniform mat4 matrix_viewProjection;
+   ${projection}
    varying vec3 v;
    void main(){
-    gl_Position=matrix_viewProjection*vec4(position,1.);
+    gl_Position=projectRelative(position-view_position);
     v=footprint;
    }`,
     fragmentGLSL: `

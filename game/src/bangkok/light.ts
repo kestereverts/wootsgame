@@ -9,10 +9,10 @@ import {
 import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import { output } from '../world/exposure.ts'
+import { projection } from '../world/projection.ts'
 import { coverGLSL } from './canopies.ts'
 import { movingLights } from './moving-lights.ts'
 import { practicals } from './practicals.ts'
-import { projection } from './projection.ts'
 import { beamGLSL, projector } from './projector.ts'
 import type { reflections } from './reflections.ts'
 

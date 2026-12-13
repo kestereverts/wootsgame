@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-13T00:23:54.688Z",
         "reason": "Agent: the static scan reports zero inset on section.sheet, but game/src/style.css provides padding clamp(20px, 4vmin, 38px) on every side. The rendered records, controls and results screens confirm the inset."
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "game/index.html"
+        ],
+        "createdAt": "2026-12-13T21:27:19.855Z",
+        "reason": "Agent: The only repeating gradient is the Bangkok route progress mask. Its six segments correspond to the six timed 1,200 m districts in game/src/simulation/avenue.ts."
       }
     ]
   }

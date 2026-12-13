@@ -72,7 +72,7 @@ Listen at 0:01 and 2:36 for the cutter and transfer, 0:00–0:18 for boarding, b
 
 ### Reference mix
 
-Measured on 13 December 2026 with Chrome 159 and FFmpeg 9.0.2. These [recorded inputs](../../tests/render-audio.ts) ran all the way to the end of each job with the default levels. The pairs below show integrated loudness in LUFS and true peak in dBTP. Use `ffmpeg -nostats -i field.wav -af ebur128=peak=true -f null -` on a captured WAV to repeat the measurement.
+Measured on 13 December 2026 with Chrome 159 and FFmpeg 9.0.2. These [recorded inputs](../../tests/render-audio.ts) ran all the way to the end of each job with the original levels of 80% vehicles, 70% ambience and 70% music. The default music slider is now 50%. The mixer keeps its original gain calibration so existing saved volumes still sound the same. The pairs below show integrated loudness in LUFS and true peak in dBTP. Use `ffmpeg -nostats -i field.wav -af ebur128=peak=true -f null -` on a captured WAV to repeat the measurement.
 
 | Job | Chase | Cab or helmet | Chase with music off |
 | --- | ---: | ---: | ---: |

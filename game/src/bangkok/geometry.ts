@@ -1,5 +1,6 @@
 import { type Application, Entity, LAYERID_WORLD, type Material, type Mesh, MeshInstance } from 'playcanvas'
 import { Batch, type Point } from '../world/mesh.ts'
+import { type Quad, rectangle, signCase } from '../world/signs.ts'
 
 export const finish = {
   matte: 0,
@@ -29,25 +30,6 @@ export const finish = {
 }
 
 export type Rect = readonly [number, number, number, number]
-type Quad = [Point, Point, Point, Point]
-
-function rectangle(x: number, y: number, z: number, w: number, h: number, yaw: number): Quad {
-  const dx = (Math.cos(yaw) * w) / 2,
-    dz = (Math.sin(yaw) * w) / 2
-  return [
-    [x - dx, y - h / 2, z - dz],
-    [x + dx, y - h / 2, z + dz],
-    [x + dx, y + h / 2, z + dz],
-    [x - dx, y + h / 2, z - dz],
-  ]
-}
-
-function join(b: Batch, c: number, a: Quad, d: Quad) {
-  b.face(c, a[0], a[1], d[1], d[0])
-  b.face(c, a[1], a[2], d[2], d[1])
-  b.face(c, a[2], a[3], d[3], d[2])
-  b.face(c, a[3], a[0], d[0], d[3])
-}
 
 export class Fabric extends Batch {
   private kind = finish.matte
@@ -77,12 +59,10 @@ export class Fabric extends Batch {
     this.print(rect, rectangle(x, y, z, w, h, yaw), c)
   }
 
-  // The print is the face of the case. A second sheet of metal immediately
-  // behind the artwork can win the depth test from across a junction.
   sign(
     rect: Rect,
-    [x, y, z]: Point,
-    [width, height, depth]: Point,
+    center: Point,
+    size: Point,
     rim: number,
     metal: number,
     yaw = 0,
@@ -90,19 +70,8 @@ export class Fabric extends Batch {
     tint = 0xffffff,
   ) {
     const surface = this.kind
-    const dx = (-Math.sin(yaw) * depth) / 2,
-      dz = (Math.cos(yaw) * depth) / 2
-    const front = rectangle(x + dx, y, z + dz, width, height, yaw)
-    const edge = rectangle(x + dx, y, z + dz, width + 2 * rim, height + 2 * rim, yaw)
-    const back = rectangle(x - dx, y, z - dz, width + 2 * rim, height + 2 * rim, yaw)
-    this.use(finish.metal)
-    join(this, metal, back, edge)
-    join(this, metal, edge, front)
-    if (bothSides) {
-      const rear = rectangle(x - dx, y, z - dz, width, height, yaw)
-      join(this, metal, rear, back)
-      this.use(surface).print(rect, [rear[1], rear[0], rear[3], rear[2]], tint)
-    } else this.face(metal, ...back.reverse())
+    const { front, rear } = signCase(this.use(finish.metal), metal, center, size, [rim, rim], yaw, bothSides)
+    if (rear) this.use(surface).print(rect, [rear[1], rear[0], rear[3], rear[2]], tint)
     this.use(surface).print(rect, front, tint)
   }
 

@@ -1,6 +1,7 @@
 import type { BusView } from '../simulation/bus.ts'
 import { elevation, parked } from '../simulation/streets.ts'
 import { Batch, draw, type Point, shade } from '../world/mesh.ts'
+import { signCase } from '../world/signs.ts'
 import type { Contacts } from './contact.ts'
 import type { District } from './district.ts'
 
@@ -98,8 +99,15 @@ function apron(b: Batch, width: number, body: number, axles: number[], r: number
 function plates(b: Batch, length: number, h: number) {
   for (const s of [-1, 1]) {
     const z = s * (length + 0.021)
-    b.box(rubber, 0, h, z, 0.553, 0.151, 0.044)
-    b.box(0xf5bd3e, 0, h, z + s * 0.025, 0.507, 0.126, 0.011)
+    const registration = signCase(
+      b,
+      rubber,
+      [0, h, z],
+      [0.507, 0.126, 0.05],
+      [0.023, 0.0125],
+      s < 0 ? Math.PI : 0,
+    )
+    b.face(0xf5bd3e, ...registration.front)
     for (let i = 0; i < 7; i++) b.box(rubber, -0.176 + 0.059 * i, h, z + s * 0.034, 0.024, 0.064, 0.012)
   }
 }

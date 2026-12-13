@@ -1,6 +1,8 @@
 import { Color, CULLFACE_NONE, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import { stopNames } from '../simulation/streets.ts'
 import { Batch } from '../world/mesh.ts'
+import { projectFromEye } from '../world/projection.ts'
+import { rectangle } from '../world/signs.ts'
 import type { District } from './district.ts'
 
 export const shops = [
@@ -81,15 +83,7 @@ export class Lettering {
     c.restore()
   }
   board(index: number, x: number, y: number, z: number, angle: number) {
-    const dx = Math.cos(angle) * 0.585,
-      dz = Math.sin(angle) * 0.585
-    this.signs.face(
-      0xffffff,
-      [x - dx, y - 0.965, z - dz],
-      [x + dx, y - 0.965, z + dz],
-      [x + dx, y + 0.965, z + dz],
-      [x - dx, y + 0.965, z - dz],
-    )
+    this.signs.face(0xffffff, ...rectangle(x, y, z, 1.17, 1.93, angle))
     const u = (index * 512 + 2) / 2048,
       v = 1026 / 1536
     this.uv.push(u, 1534 / 1536, u + 316 / 2048, 1534 / 1536, u + 316 / 2048, v, u, v)
@@ -113,7 +107,22 @@ export class Lettering {
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.font = bg === '#173545' || bg === '#174069' ? 'bold 57px system-ui' : 'bold 62px Georgia, serif'
-    c.fillText(label, x + 256, y + 54, 464)
+    if (label === '5 past kebab') {
+      c.save()
+      c.translate(x + 78, y + 51)
+      c.scale(0.65, 1)
+      c.lineWidth = 5
+      c.beginPath()
+      c.arc(0, 0, 36, 0, Math.PI * 2)
+      c.moveTo(0, -25)
+      c.lineTo(0, 0)
+      c.lineTo(15, -26)
+      c.stroke()
+      c.fillStyle = '#ffb440'
+      for (let i = 0; i < 3; i++) c.fillRect(-10 + 2 * i, -24 + 7 * i, 20 - 4 * i, 5)
+      c.restore()
+      c.fillText(label, x + 297, y + 49, 357)
+    } else c.fillText(label, x + 256, y + 54, 464)
     return id
   }
   sign(
@@ -128,15 +137,7 @@ export class Lettering {
     ink = '#fff0c7',
   ) {
     const i = this.entry(label, bg, ink)
-    const dx = (Math.cos(angle) * w) / 2,
-      dz = (Math.sin(angle) * w) / 2
-    this.signs.face(
-      0xffffff,
-      [x - dx, y - h / 2, z - dz],
-      [x + dx, y - h / 2, z + dz],
-      [x + dx, y + h / 2, z + dz],
-      [x - dx, y + h / 2, z - dz],
-    )
+    this.signs.face(0xffffff, ...rectangle(x, y, z, w, h, angle))
     const u = ((i % 4) * 512 + 2) / 2048,
       v = (Math.floor(i / 4) * 102 + 2) / 1536
     this.uv.push(u, v + 98 / 1536, u + 508 / 2048, v + 98 / 1536, u + 508 / 2048, v, u, v)
@@ -160,6 +161,7 @@ export class Lettering {
     mat.emissive = new Color(0.94, 0.91, 0.85)
     mat.emissiveMap = map
     mat.cull = CULLFACE_NONE
+    projectFromEye(mat)
     mat.update()
     city.add('Shop and stop signs', this.signs, mat, 850, false, city.detail, this.uv)
     app.on('destroy', () => {

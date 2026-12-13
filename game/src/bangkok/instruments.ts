@@ -1,3 +1,4 @@
+import type { Device } from '../input.ts'
 import {
   block,
   bridgeEnd,
@@ -12,7 +13,7 @@ import { type RideView, railStop } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import type { Text } from '../text.ts'
 
-export function guidance(run: RideView, t: Text, watching: boolean) {
+export function guidance(run: RideView, t: Text, watching: boolean, device: Device) {
   const track = run.nextCrossing
   const gap = track ? track.s - run.s - railStop : Infinity
   if (track && gap < 315 && gap >= -0.1 && track.lights) {
@@ -23,7 +24,12 @@ export function guidance(run: RideView, t: Text, watching: boolean) {
   if (track && !track.lights && gap < 11 && gap > 0 && run.bike.speed < 5) return t.go
   if (run.x > halfMedian) return t.incoming
   if (watching) return ''
-  if (run.impact && run.ticks - run.impact < hz) return t.collision
+  if (run.bike.speed < -0.5) return t.backing
+  if (run.impact && run.ticks - run.impact < 4 * hz) {
+    if (run.bike.speed < 1 && run.cause !== 'barrier' && run.cause !== 'train')
+      return device === 'pad' ? t.backUpPad : device === 'touch' ? t.backUpTouch : t.backUp
+    if (run.ticks - run.impact < hz) return t.collision
+  }
   if (run.s > finishLine - 245) return t.chicken
   if (run.ticks < hz * 3) return t.nightStart
   return ''

@@ -31,7 +31,7 @@ const stores = [
   ['แม่น้ำ', 'RIVER LINE'],
   ['รถไฟฟ้า', 'SKY TRAIN'],
   ['ไทย', 'THAI SILK'],
-  ['แสงจันทร์', 'MOONLIGHT'],
+  ['LEAK CLUB', 'OPEN WHEN IT RAINS'],
   ['เอกมัย', 'EKAMAI'],
   ['ห้างสรรพสินค้า', 'ORCHID'],
   ['กรุงเทพฯ', 'BANGKOK'],
@@ -70,6 +70,7 @@ const vertical = [
   '南洋茶室',
   'ASOK',
 ]
+export const leakClub = 28
 const hues = ['#ff376b', '#21dcea', '#ffb332', '#fa39c2', '#358bfa', '#f56535', '#30e6bc', '#f34271']
 export const thai = 'Tahoma, "Thonburi", "Noto Sans Thai", sans-serif'
 const regions: Rect[] = Array.from({ length: 64 }, (_, i) =>
@@ -283,6 +284,23 @@ export async function printAtlas(app: Application, next: () => Promise<void>) {
       g.lineTo(472, 53)
       g.lineWidth = 8
       g.stroke()
+    } else if (i === leakClub) {
+      g.lineWidth = 6
+      g.strokeStyle = '#74f9ff'
+      g.beginPath()
+      g.moveTo(27, 55)
+      g.lineTo(74, 22)
+      g.lineTo(121, 55)
+      g.moveTo(74, 46)
+      g.bezierCurveTo(70, 60, 39, 98, 74, 100)
+      g.bezierCurveTo(109, 98, 78, 60, 74, 46)
+      g.stroke()
+      g.fillStyle = '#ff86d0'
+      g.font = 'italic 900 61px sans-serif'
+      g.fillText(main, 313, 52, 349)
+      g.fillStyle = '#b4fcff'
+      g.font = 'bold 26px sans-serif'
+      g.fillText(minor, 313, 97, 346)
     } else {
       g.fillStyle = color
       g.shadowColor = color

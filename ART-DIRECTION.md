@@ -8,9 +8,9 @@ Give each job its own light. By the time the player reaches the flooded condo, t
 
 The [chosen concept](docs/art-direction/dreamlike.webp) sets the visual ambition. The [prototype captures](#in-engine-reference) show what we have achieved in the browser so far. The exact colour values, final vehicle models, HUD and handover shots remain open.
 
-The [playable Line 10 gallery](docs/LEVEL-3.md#see-the-route) shows the lower frame interpreted in the main game. Choose **Ride along** to reach the Corniche at about 20 seconds. Later, the same bus crosses the bridge you saw beyond the parapet.
+The [playable Line 10 gallery](docs/LEVEL-3.md#see-the-route) shows the lower frame interpreted in the main game. Open **Practice** and select **Watch** on Line 10 to reach the Corniche at about 20 seconds. Later, the same bus crosses the bridge you saw beyond the parapet.
 
-The [Bangkok gallery](docs/LEVEL-4.md) shows the change from warm daylight to monsoon rain. Use the play button beside **Practice Bangkok** for the opening wheelie, the first commuter train at about 0:34 and the change from gold to cyan on the river bridge at 2:44.
+The [Bangkok gallery](docs/LEVEL-4.md) shows the change from warm daylight to monsoon rain. Open **Practice** and select **Watch** on Bangkok for the opening wheelie, the first commuter train at about 0:34 and the change from gold to cyan on the river bridge at 2:44.
 
 ## What carries across every level
 

@@ -14,6 +14,7 @@ import {
   roadLength,
 } from '../simulation/streets.ts'
 import { Batch, type Point, shade } from '../world/mesh.ts'
+import { signCase } from '../world/signs.ts'
 import { bakery as fournil } from './bakery.ts'
 import type { District } from './district.ts'
 import { type Lettering, shops } from './lettering.ts'
@@ -63,14 +64,12 @@ function windowBay(
   x: number,
   y: number,
   frame: number,
-  wall: number,
   kind: number,
   rng: () => number,
 ) {
   const window = rng() < 0.105 ? 0xffba70 : pick([0x293742, 0x233440, 0x30414d, 0x172b37], rng)
   const w = 1.39,
     h = 2.16
-  base.box(shade(wall, 0.48), x, y, 0.026, w + 0.36, h + 0.21, 0.053)
   base.face(
     window,
     [x - w / 2, y - h / 2, 0.063],
@@ -171,7 +170,7 @@ function row(
   b.box(shade(cornice, 0.72), 0, 4.345, 0.162, width + 0.1, 0.061, 0.41)
   b.box(cornice, 0, floors - 0.239, 0.177, width + 0.242, 0.202, 0.43)
   b.box(trim, 0, floors - 0.078, 0.17, width + 0.449, 0.146, 0.535)
-  b.box(0x403633, 0, floors + 0.032, 0.373, width + 0.536, 0.118, 0.123)
+  b.box(0x403633, 0, floors + 0.032, 0.422, width + 0.536, 0.118, 0.123)
   for (const sign of [-1, 1]) {
     b.box(trim, (w - 0.264) * sign, floors * 0.5, 0.082, 0.496, floors, 0.184)
     for (let j = 0; j < Math.ceil(floors / 0.515); j++) {
@@ -181,7 +180,7 @@ function row(
   for (let i = 0; i < levels; i++)
     for (let j = 0; j < bays; j++) {
       const x = ((j + 0.5) * width) / bays - w
-      windowBay(b, d, x, 6.097 + i * pitch, trim, wall, kind % 4, rng)
+      windowBay(b, d, x, 6.097 + i * pitch, trim, kind % 4, rng)
       if (i === 0 && kind % 2 === 0 && j % 2 === 1) {
         d.box(cornice, x, 4.873, 0.502, 2.375, 0.192, 1.126)
         ironwork(d, x, 4.954, 2.24, 1.046, 11)
@@ -306,17 +305,25 @@ function row(
       }
     }
   if (shop && !bakery) {
-    b.box(0x213437, 0, 3.755, 0.196, width - 0.76, 0.77, 0.319)
-    const name = shops[1 + (kind % (shops.length - 1))]
+    const printWidth = Math.min(width - 0.89, 7.36)
+    signCase(
+      b,
+      0x213437,
+      [0, 3.759, 0.207],
+      [printWidth, 0.711, 0.32],
+      [(width - 0.76 - printWidth) / 2, 0.03],
+    )
+    const kebab = face.x < 0 && face.z > 55 && face.z < 75
+    const name = kebab ? '5 past kebab' : shops[1 + (kind % (shops.length - 1))]
     signs.sign(
       name ?? 'Café',
       face.x - 0.367 * Math.sin(h),
       ground + 3.759,
       face.z + 0.367 * Math.cos(h),
       h,
-      Math.min(width - 0.89, 7.36),
+      printWidth,
       0.711,
-      '#183338',
+      kebab ? '#7a221a' : '#183338',
     )
   }
   // The wing mirrors see the silhouettes, glazing and shop fronts at 160 pixels across.

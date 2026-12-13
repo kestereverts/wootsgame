@@ -22,6 +22,7 @@ import { declarations } from '../../../prototypes/atmosphere/surfaces.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { output } from '../world/exposure.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
+import { projectFromEye } from '../world/projection.ts'
 import type { CityMaps } from './index.ts'
 
 const azimuth = 0.57,
@@ -324,7 +325,7 @@ export function sunlight(
     mat.cull = CULLFACE_NONE
     mat.twoSidedLighting = true
     mat.gloss = 0.25
-    mat.shaderChunksVersion = '2.24'
+    projectFromEye(mat)
     const chunks = mat.getShaderChunks(SHADERLANGUAGE_GLSL)
     chunks.set('litUserDeclarationVS', 'varying vec3 vLocal;')
     chunks.set('litUserMainStartVS', 'vLocal=vertex_position.xyz;')

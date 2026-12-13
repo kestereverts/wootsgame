@@ -23,12 +23,12 @@ import {
 import { drainage, drainageSize } from '../simulation/water.ts'
 import type { Quality } from '../world/light.ts'
 import { Batch } from '../world/mesh.ts'
+import { projection } from '../world/projection.ts'
 import { specular } from './brdf.ts'
 import { instance } from './geometry.ts'
 import { inlays, ironwork } from './ironwork.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { vehicleLights } from './moving-lights.ts'
-import { projection } from './projection.ts'
 import { apron, spanLength } from './wake.ts'
 
 const vertexGLSL = `

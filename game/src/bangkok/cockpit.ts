@@ -16,9 +16,9 @@ import type { RideView } from '../simulation/bangkok.ts'
 import { rearRadius } from '../simulation/motorcycle.ts'
 import { output } from '../world/exposure.ts'
 import { Batch } from '../world/mesh.ts'
+import { projection } from '../world/projection.ts'
 import { Fabric, finish, instance, type Streetscape } from './geometry.ts'
 import { type Lights, withDepth } from './light.ts'
-import { projection } from './projection.ts'
 
 const attributes = { p: SEMANTIC_POSITION, tex: SEMANTIC_TEXCOORD0 }
 const vertexGLSL = `
@@ -67,7 +67,10 @@ void main(){
   vec2 gear=vec2((uv.x-.801)*5.97,(uv.y-.227)*2.522);
   gear.x-=gear.y*.04;
   float neutral=bar(gear,vec2(0.,0.),vec2(0.,1.))+bar(gear,vec2(0.,1.),vec2(.58,0.))+bar(gear,vec2(.58,0.),vec2(.58,1.));
-  c+=vec3(.117,1.,.843)*(gauges.y<.5?neutral:digit(gear,int(gauges.y)))*1.49;
+  float reverse=bar(gear,vec2(0.,0.),vec2(0.,1.))+bar(gear,vec2(0.,1.),vec2(.55,1.))
+    +bar(gear,vec2(.55,1.),vec2(.55,.53))+bar(gear,vec2(.55,.53),vec2(0.,.53))
+    +bar(gear,vec2(.17,.53),vec2(.58,0.));
+  c+=vec3(.117,1.,.843)*(gauges.y<0.?reverse:gauges.y<.5?neutral:digit(gear,int(gauges.y)))*1.49;
   if(uv.x>.608&&uv.x<.656&&uv.y>.309&&uv.y<.375)c+=vec3(.71,.15,.043)*gauges.a;
   if(uv.y>.743 && uv.y<.836 && uv.x>.034 && uv.x<.959){
     float r=(uv.x-.034)/.925;
@@ -249,8 +252,8 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
   return (run: RideView, inside: boolean) => {
     mirrors.enabled = lens.enabled = road.enabled = inside
     const b = run.bike
-    values[0] = b.speed * 3.6
-    values[1] = b.speed < 0.05 ? 0 : b.gear
+    values[0] = Math.abs(b.speed) * 3.6
+    values[1] = b.speed < 0 ? -1 : b.speed < 0.05 ? 0 : b.gear
     values[2] = b.rpm / 10200
     values[3] = b.braking ? 1.3 : 0
     if (!inside) return

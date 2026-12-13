@@ -1,7 +1,19 @@
 import { Brake, command, Header, Horn, Pipe, Recover } from './simulation/commands.ts'
 
 export type Device = 'keyboard' | 'pad' | 'touch'
-export type Shortcut = 'back' | 'pause' | 'camera' | 'sound' | 'confirm' | 'up' | 'down' | 'help' | 'photo'
+export type Shortcut =
+  | 'back'
+  | 'pause'
+  | 'camera'
+  | 'center'
+  | 'sound'
+  | 'confirm'
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'help'
+  | 'photo'
 const keys: Record<string, string> = {
   KeyW: 'drive',
   ArrowUp: 'drive',
@@ -24,6 +36,7 @@ const shortcuts: Record<string, Shortcut> = {
   Escape: 'back',
   KeyP: 'pause',
   KeyC: 'camera',
+  KeyX: 'center',
   KeyV: 'photo',
   KeyM: 'sound',
   KeyH: 'help',
@@ -38,42 +51,18 @@ export function controls(
   dispatch: (action: Shortcut) => void,
   unlock: () => void,
 ) {
-  let device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard'
+  const coarse = matchMedia('(pointer:coarse)')
+  let device: Device = coarse.matches ? 'touch' : 'keyboard'
+  coarse.addEventListener(
+    'change',
+    () => {
+      device = coarse.matches ? 'touch' : 'keyboard'
+    },
+    { signal },
+  )
   const held = new Set<string>()
   const pointers = new Map<number, string>()
-  let pointer = -1,
-    startX = 0,
-    look = 0,
-    padLook = 0
-  window.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (!playing() || !(event.target instanceof HTMLCanvasElement) || pointer !== -1 || event.button !== 0)
-        return
-      event.target.setPointerCapture(event.pointerId)
-      pointer = event.pointerId
-      startX = event.clientX
-    },
-    { signal },
-  )
-  window.addEventListener(
-    'pointermove',
-    (event) => {
-      if (pointer === event.pointerId)
-        look = Math.max(-Math.PI, Math.min(Math.PI, ((startX - event.clientX) * 2 * Math.PI) / innerWidth))
-    },
-    { signal },
-  )
-  window.addEventListener(
-    'lostpointercapture',
-    (event) => {
-      if (pointer === event.pointerId) {
-        pointer = -1
-        look = 0
-      }
-    },
-    { signal },
-  )
+  let padLook = 0
   let padGlance = false,
     padLift = false
   let queued = 0,
@@ -87,6 +76,14 @@ export function controls(
     if (!event.repeat) unlock()
     if (event.code !== 'Enter') device = 'keyboard'
     const { code } = event
+    if (
+      !playing() &&
+      (code === 'ArrowLeft' || code === 'ArrowRight') &&
+      !(event.target instanceof HTMLInputElement)
+    ) {
+      dispatch(code === 'ArrowLeft' ? 'left' : 'right')
+      return
+    }
     if (
       !playing() &&
       (code === 'ArrowUp' || code === 'ArrowDown') &&
@@ -118,7 +115,15 @@ export function controls(
   }
   window.addEventListener('keydown', keydown, { signal })
   window.addEventListener('keyup', (event) => held.delete(event.code), { signal })
-  window.addEventListener('pointerdown', unlock, { signal })
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.pointerType === 'touch') device = 'touch'
+      else if (!coarse.matches) device = 'keyboard'
+      unlock()
+    },
+    { signal },
+  )
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-control]')) {
     const name = button.dataset.control
     if (!name) continue
@@ -126,7 +131,6 @@ export function controls(
       'pointerdown',
       (event) => {
         if (!playing()) return
-        if (event.pointerType === 'touch') device = 'touch'
         event.preventDefault()
         button.setPointerCapture(event.pointerId)
         pointers.set(event.pointerId, name)
@@ -146,8 +150,7 @@ export function controls(
     button.addEventListener('contextmenu', (event) => event.preventDefault(), { signal })
   }
   function clear() {
-    pointer = -1
-    look = padLook = 0
+    padLook = 0
     held.clear()
     pointers.clear()
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
@@ -186,6 +189,7 @@ export function controls(
     if (!playing()) {
       if (pressed & 1) dispatch('confirm')
       else if (pressed & 2) dispatch('back')
+      else if (pressed & 8) dispatch('camera')
       else if (pressed & 4096) dispatch('up')
       else if (pressed & 8192) dispatch('down')
       else if (pressed & 512) dispatch('pause')
@@ -195,7 +199,7 @@ export function controls(
           if (pressed & 16384) slider.stepDown()
           else slider.stepUp()
           slider.dispatchEvent(new Event('input'))
-        }
+        } else dispatch(pressed & 16384 ? 'left' : 'right')
       }
       return
     }
@@ -238,6 +242,6 @@ export function controls(
     sample,
     device: () => device,
     glancing: () => padGlance || !!active('glance'),
-    viewAngle: () => (pointer < 0 ? padLook : look),
+    stickAngle: () => padLook,
   }
 }

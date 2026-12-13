@@ -144,6 +144,7 @@ export async function buildCity(
       signals(run)
       light.update(run, q)
       reflect(mode, q)
+      return mode
     }
     return { root, update, sun: light.sun }
   } finally {

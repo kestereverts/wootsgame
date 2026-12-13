@@ -112,7 +112,7 @@ export function cameras(app: Application, camera: Entity, layer: number, rearLay
     const cab = mode === 'cab'
     left(run, cab, aspect)
     right(run, cab, aspect)
-    const heading = run.heading + (cab ? 0 : look)
+    const heading = run.heading + look
     const sin = Math.sin(heading),
       cos = Math.cos(heading)
     if (mode === 'menu') {
@@ -132,7 +132,7 @@ export function cameras(app: Application, camera: Entity, layer: number, rearLay
       component.fov = 51
     } else if (cab) {
       camera.setPosition(eye)
-      camera.setEulerAngles(0, -run.heading * degrees, 0)
+      camera.setEulerAngles(0, -heading * degrees, 0)
       camera.rotateLocal(-16 + run.suspension.pitch * degrees * 0.72, 0, run.suspension.roll * degrees * 0.57)
       component.fov = Math.max(75, Math.min(89, 2 * degrees * Math.atan(1.48 / aspect)))
     } else {

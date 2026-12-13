@@ -3,7 +3,7 @@ import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
 import { Fabric, finish as f, type Rect, type Streetscape } from './geometry.ts'
 import { pavement } from './pavement.ts'
-import { panel } from './signs.ts'
+import { leakClub, panel } from './signs.ts'
 
 const halfPi = Math.PI / 2
 const tube = [0xff3769, 0x24dcee, 0xffac29, 0xff34bd, 0x4c79fe, 0xff7c42, 0x48ffd9, 0xef3351]
@@ -15,7 +15,7 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
   const canopy = canvas[id % 8] ?? 0x992649
   const closed = random() < 0.18 && style !== 2
   const serial = Math.abs(Math.sin(z * 1.721 + x * 32.54))
-  const menu = serial > 0.69 ? id + 8 : id
+  const menu = style === 3 && z === 21 && id === 2 ? leakClub : serial > 0.69 ? id + 8 : id
   const lamp = style === 1 || (!closed && serial > 0.46)
   b.use(f.cement).box(0x656159, x - 0.27, 2.38, z, 0.47, 4.76, 6)
   b.use(f.matte).box(trim, x - 0.22, 2.1, z, 0.35, 4.2, 5.91)
