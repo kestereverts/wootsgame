@@ -2,11 +2,13 @@
 
 *Harvest a field. Get the grain to Luxembourg City. Get the night shift home.*
 
-A 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? One continuous trip, three vehicles, one stopwatch.
+A 3D driving game in the browser. How fast can you get from a wheat field in the Luxembourg countryside to the railway station in Luxembourg City? The combine and the articulated bus share a single stopwatch.
 
 The first people we want to play it are our friends, especially woot himself.
 
-**Project status** — The [wheat harvest](game/README.md) is playable in Campaign and Practice. It ends when the trailer is full. The truck and bus legs below describe the intended continuation. The two prototypes remain standalone references.
+**Project status** — [Campaign](game/README.md) runs from Level 1 to [Level 3](docs/LEVEL-3.md). The last grain hits the trailer and the camera cuts to fleet 317 outside the bakery. Level 2 delivery stays on the drawing board. Practice either job separately, or choose **Ride along** to watch the Saturday morning service. The prototypes remain independent.
+
+![Fleet 317 at the Corniche, with the bridge across the valley in the distance. Captured in the main game.](docs/art-direction/line10-corniche.webp)
 
 - [Gutland countryside](prototypes/countryside/) — Fly over the wheat field and village, change graphics settings and measure frame times.
 - [Line 10 bendy bus](prototypes/bendy-bus/) — Test articulated steering, braking and parking on a timed route.
@@ -25,7 +27,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. See [controls, records and replay](game/README.md).
+Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. At the bakery, press **E** to kneel and open the doors. Press **E** again to close when clear. See [controls, records and replay](game/README.md).
 
 ## Run a prototype
 
@@ -69,11 +71,11 @@ You start behind the combine. Switch to the cab or the high view. From here you 
 
 Lower the header and cut a path through the wheat. Cut stalks stay cut, so every missed strip and every bit of overlap is visible in the stubble. Take the rows lengthways for fewer turns, or cut around the edges first to give yourself room to swing the combine around.
 
-Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The first release ends here. In the full run you’ll take the wheel as soon as the load is in.
+Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The campaign currently cuts straight to the bus as soon as the load is in.
 
 **Where you save time** — Plan the last pass as carefully as the first. Finish at the wrong end of the field and you'll spend precious seconds driving back over stubble.
 
-### 2. The delivery
+### 2. The delivery · planned
 
 Pull out through that same gate with a trailer full of grain. The farm road leads through a village, then the lanes widen and the skyline of Luxembourg City comes into view.
 
@@ -85,29 +87,28 @@ Stop the trailer over the hopper and tip the load. Across the yard, the night sh
 
 ### 3. The bus route
 
-Open the doors of the bendy bus and let the bakers on. Follow a short city route, picking up and dropping off passengers at each marked stop. The last stop is the railway station.
+Kneel at the bakery and let the night shift on. Follow the valley wall to Ville Haute, choose Centre or Boulevard and cross Pont Adolphe. Pull into the inset bay at Avenue de la Liberté, then pass the parked bus and stop outside Gare Centrale. The station has a high platform. Keep 317 upright here.
 
 The front half of the bus is easy to place. Watch the mirror on the first tight corner and you'll see what the back half is doing. Give it room on the way in, then straighten out alongside the kerb so passengers can use both sets of doors.
 
 The Luxembourg run ends when the last passenger steps off at the station.
 
-**Where you save time** — A smooth stop with both doors in position lets everyone get off at once. Come in crooked and they all have to shuffle out through the front.
+**Where you save time** — A straight stop lets people cross two thresholds in parallel. Catch only one door and some riders have to walk the length of the aisle.
 
 ## Timing the Luxembourg run
 
-The clock starts on your first driving or harvesting input. It keeps running through both handovers. No level menus, loading screens or trips back to a garage.
+The clock starts on your first driving or harvesting input. It continues through the cut from the field to the bakery. The game prepares the city while you harvest.
 
 | Split | Recorded when |
 | --- | --- |
 | Field | The last grain lands in the trailer |
-| Delivery | The trailer finishes emptying into the bakery hopper |
 | Bus | The last passenger steps off at the station |
 
-Show the time gained or lost against your best run at each handover. At the finish, give players a one-click restart and a result they can paste into the group chat.
+Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat.
 
-> **woot · 08:42.6**
+> **Campaign · 06:37.100**
 >
-> Field 03:16.2 · Delivery 02:48.9 · Bus 02:37.5
+> Wheat harvest 02:48.458 · Line 10 03:48.642
 
 Keep the field, traffic and passenger counts consistent between attempts. The first field uses a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
 

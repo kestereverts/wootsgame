@@ -10,6 +10,7 @@ export function profile() {
     'EXT_disjoint_timer_query_webgl2',
   )
   const targets = new Set<string>()
+  const mirrors = new Set(['Left mirror', 'Right mirror', 'Kerb left', 'Kerb right', 'Saloon mirror'])
   const intervals: number[] = []
   const cuts: { mode: string; seconds: number }[] = []
   const pending: WebGLQuery[] = []
@@ -19,9 +20,11 @@ export function profile() {
     links = 0,
     passes = 0,
     peak = 0
+  const linkTimes: string[] = []
   const link = gl.linkProgram.bind(gl)
   gl.linkProgram = (program) => {
     links++
+    linkTimes.push(document.getElementById('clock')?.textContent ?? '')
     link(program)
   }
   let mirrorStart = 0,
@@ -39,7 +42,7 @@ export function profile() {
   }
   device.endRenderPass = (pass: RenderPass) => {
     complete(pass)
-    if (pass.renderTarget?.name === 'Left mirror' || pass.renderTarget?.name === 'Right mirror')
+    if (pass.renderTarget && mirrors.has(pass.renderTarget.name))
       mirrorTriangles += window.submitted - mirrorStart
   }
   const start = () => {
@@ -88,6 +91,7 @@ export function profile() {
         disjoint,
         intervals,
         links,
+        linkTimes,
         peakPasses: peak,
         peakMirrorTriangles,
         targetSizes: [...targets],
@@ -106,6 +110,7 @@ declare global {
         disjoint: number
         intervals: number[]
         links: number
+        linkTimes: string[]
         peakPasses: number
         peakMirrorTriangles: number
         targetSizes: string[]

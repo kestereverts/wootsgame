@@ -8,6 +8,8 @@ Give each job its own light. By the time the player reaches the flooded condo, t
 
 The [chosen concept](docs/art-direction/dreamlike.webp) sets the visual ambition. The [prototype captures](#in-engine-reference) show what we have achieved in the browser so far. The exact colour values, final vehicle models, HUD and handover shots remain open.
 
+The [playable Line 10 gallery](docs/LEVEL-3.md#see-the-route) shows the lower frame interpreted in the main game. Choose **Ride along** to reach the Corniche at about 20 seconds. Later, the same bus crosses the bridge you saw beyond the parapet.
+
 ## What carries across every level
 
 - **Scale and composition.** Give the player a clear foreground action, a route through the middle distance and a landmark beyond it. A steeple, bridge or opening in traffic should help the player decide where to go.

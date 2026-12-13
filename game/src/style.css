@@ -741,3 +741,254 @@
 .pouring :is(.keys, .map, #touch, #dash, [data-do="camera"]) {
   display: none;
 }
+
+.line-job,
+#navigation,
+#remaining,
+.city .job,
+.city #field {
+  display: none;
+}
+#cityLoad {
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px 21px;
+  z-index: 5;
+}
+.city {
+  --glass: #112732e8;
+  --wheat: #ffcb78;
+}
+.city .line-job {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  left: var(--pad);
+  top: var(--pad);
+  padding: 10px 17px 10px 10px;
+}
+.line-job > b {
+  border-radius: 8px;
+  color: #172734;
+  background: var(--wheat);
+  font-size: 23px;
+  display: grid;
+  place-items: center;
+  width: 47px;
+  height: 47px;
+}
+.line-job > div {
+  display: grid;
+  gap: 4px;
+}
+#routeTitle {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 650;
+  font-size: 11px;
+  color: #d4dfe3;
+}
+#nextStop {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+#remaining {
+  font-size: 13px;
+  font-weight: 630;
+  text-align: center;
+  padding: 5px 0;
+}
+.city #navigation,
+.city #remaining {
+  display: block;
+  width: clamp(128px, 11vw, 190px);
+}
+.city .map {
+  background: #0d232bda;
+}
+.city #dash {
+  min-width: 212px;
+}
+@media (max-width: 970px), (max-height: 545px) {
+  .city .line-job {
+    padding: 7px;
+    gap: 7px;
+  }
+  .line-job > b {
+    font-size: 16px;
+    width: 33px;
+    height: 33px;
+  }
+  #nextStop {
+    font-size: 14px;
+  }
+  #routeTitle {
+    font-size: 9px;
+  }
+  .city #navigation,
+  .city #remaining {
+    width: 93px;
+    font-size: 10px;
+  }
+  .city #dash {
+    min-width: 136px;
+  }
+  .city .keys > span:nth-child(3) {
+    display: flex;
+  }
+}
+@media (max-width: 700px), (max-height: 410px) {
+  .city #navigation {
+    width: 80px;
+  }
+  #nextStop {
+    font-size: 12px;
+    max-width: 115px;
+  }
+  .city #tip {
+    font-size: 12px;
+    max-width: 64%;
+  }
+  .city #dash {
+    min-width: 119px;
+  }
+}
+
+.tools [data-control="horn"] {
+  touch-action: none;
+}
+#playing:not(.city) [data-control="horn"],
+#playing.replaying [data-control="horn"] {
+  display: none;
+}
+.tools [data-control="horn"].held {
+  background: var(--wheat);
+  color: #152635;
+}
+.door-lights {
+  display: none;
+  min-width: 28px;
+  min-height: 22px;
+  padding: 0 1px;
+  justify-content: center;
+  touch-action: none;
+}
+.city .door-lights {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+.door-lights i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c9e6ea45;
+}
+.door-lights i.caution {
+  background: transparent;
+  border: 2px solid var(--wheat);
+}
+.door-lights i.clear {
+  background: #84eab5;
+}
+#overlay.arrival {
+  --wheat: #ffcb78;
+}
+#overlay.arrival #results {
+  background: #10232be8;
+  backdrop-filter: blur(16px);
+}
+@media (min-width: 880px) and (min-height: 580px) {
+  #overlay.arrival {
+    place-items: center start;
+    background: linear-gradient(90deg, #0b15216b, transparent 58%);
+    backdrop-filter: none;
+    padding-left: clamp(35px, 6.6vw, 120px);
+  }
+  #overlay.arrival #results {
+    width: min(35vw, 452px);
+  }
+}
+@media (max-width: 970px), (max-height: 545px) {
+  .city #dash .readout {
+    gap: 5px;
+  }
+  .door-lights i {
+    width: 7px;
+    height: 7px;
+  }
+  .city .door-lights {
+    gap: 2px;
+  }
+}
+
+#photo:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  padding-bottom: var(--pad);
+}
+#photo > span {
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 1px 5px #000;
+}
+#photo > div {
+  display: flex;
+  gap: 2px;
+  background: #10232beb;
+  padding: 7px;
+  box-shadow: 0 12px 40px #1311103b;
+  border-radius: 20px;
+  pointer-events: auto;
+}
+#photo button {
+  justify-content: center;
+  min-height: 44px;
+  min-width: 42px;
+  padding: 8px 11px;
+  font-size: 17px;
+}
+@media (max-width: 500px) {
+  #photo button {
+    font-size: 14px;
+    min-height: 38px;
+    min-width: 31px;
+    padding: 6px;
+  }
+}
+#splitSheet {
+  padding-top: 11px;
+  font-size: 14px;
+}
+#splitSheet summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--wheat);
+  padding: 4px 8px;
+}
+#stopTimes > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+}
+#stopTimes span {
+  flex: 1;
+}
+#stopTimes b {
+  font-size: 12px;
+  color: #ffad8b;
+}
+#stopTimes b.gain {
+  color: #8ae5b8;
+}
+@media (max-width: 970px), (max-height: 545px) {
+  .city .door-lights {
+    min-width: 13px;
+  }
+}

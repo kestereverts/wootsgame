@@ -13,7 +13,7 @@ declare global {
     copied: string
   }
 }
-const run = fieldRun(true)
+const run = { ...fieldRun(true), mode: 'practice' as const }
 const key = recordKey(run.mode, run.seed)
 await inspect(async (page) => {
   await page.evaluate(() => {
@@ -268,7 +268,7 @@ await inspect(async (page) => {
   assert.ok((await impressions()).touched > 0)
   await press('Escape')
   await click('home')
-  await click('campaign')
+  await click('practice')
   const data = run.commands
   const down = new Set<string>()
   for (let i = 0; i < data.length; i += 2) {
@@ -324,12 +324,12 @@ await inspect(async (page) => {
   await click('share')
   assert.equal(
     await page.evaluate(() => window.copied),
-    `woot's game · Campaign · Wheat harvest · ${time(run.ticks)}\n95% harvested · ${time(run.targetTick)}`,
+    `woot's game · Practice · Wheat harvest · ${time(run.ticks)}\n95% harvested · ${time(run.targetTick)}`,
   )
   assert.equal(await page.locator('#resultTime').textContent(), time(run.ticks))
   const stored = await page.evaluate((k) => localStorage.getItem(k), key)
   assert.deepEqual(JSON.parse(stored ?? 'null'), run)
-  assert.equal(await page.evaluate((k) => localStorage.getItem(k), recordKey('practice', run.seed)), null)
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), recordKey('campaign', run.seed)), null)
   await page.reload()
   await page.locator('#home').waitFor()
   await page.evaluate(() => {
@@ -337,8 +337,8 @@ await inspect(async (page) => {
   })
   await click('records')
   await capture('records')
-  assert.equal(await page.locator('#campaignBest').textContent(), time(run.ticks))
-  await click('watchCampaign')
+  assert.equal(await page.locator('#practiceBest').textContent(), time(run.ticks))
+  await click('watchPractice')
   await press('q')
   await advance(run.ticks)
   assert.equal(await page.locator('#resultTitle').textContent(), 'Replay complete')

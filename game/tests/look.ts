@@ -39,7 +39,7 @@ await inspect(
     for (const [seconds, view] of poses) {
       if (tick === 0 && seconds > 0) {
         await page.locator('#home [data-do=records]').click()
-        await page.locator('[data-do=watchCampaign]').click()
+        await page.locator('[data-do=watchLegacy]').click()
       }
       const target = Math.round(seconds * hz)
       const next = view === 'cab' ? 1 : view === 'high' ? 2 : 0
@@ -78,7 +78,7 @@ await inspect(
           JSON.stringify({ quality: 'high', sound: false, music: false }),
         )
       },
-      { key: recordKey('campaign', replay.seed), run: replay },
+      { key: recordKey('campaign', replay.seed, replay.rules), run: replay },
     )
   },
   true,

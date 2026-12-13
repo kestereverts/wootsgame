@@ -4,7 +4,7 @@ The goal is to open a link, start harvesting within three seconds and finish the
 
 These are working targets for the game. The [CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes, including browser behavior. Run the full Gutland benchmark separately on comparable hardware.
 
-The game and both prototypes currently load one bundle each. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. Builds fail above 750,000 JavaScript bytes or 5,000,000 total bytes. This is an estimate for these single-scene builds. Measure actual transfers and cold startup separately. Revisit the file set when introducing deferred assets.
+The main game loads the field first and the city on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. Builds fail above 750,000 JavaScript bytes or 5,000,000 total bytes. The check currently includes the deferred city assets as well. Measure actual transfers and cold startup separately.
 
 ## What the player should experience
 
@@ -34,7 +34,7 @@ Report intervals over 50 ms separately. A good average can hide a hitch just as 
 
 Use decimal kB and MB for downloads and binary MiB for memory. Gutland's full tour fails above 200 median draws, 300 peak draws, 1.5 million peak submitted triangles, 256 MiB of tracked textures or 512 MiB of tracked resources. Its frame-time warning flags p95 above 16.7 ms or any interval above 50 ms for review on matching hardware. The memory allowances are provisional.
 
-At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Fetch the truck and rural road while harvesting, then prepare the city during the drive. Check memory while both sides of each handover are resident.
+At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Check memory while both sides of each handover are resident.
 
 ## Why these numbers
 
@@ -52,6 +52,52 @@ Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benc
 | [Original build](../prototypes/countryside/README.md#first-benchmark) | 16.7 ms | 130 | 1,497,932 | 32.4 MiB |
 
 The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
+
+## Main game Line 10
+
+Measured 13 December 2026 in Chrome 159.0.8154.58 on Apple M5, ANGLE Metal, WebGL 2. Source base `7eb50dd` plus the uncommitted Level 3 changes. The production scripts have these SHA-256 digests.
+
+| Bundle | SHA-256 |
+| --- | --- |
+| Entry | `4c5c8c9769d60cf494a7d6ab8c61e904d73a461210f524283c2d735efa2eda04` |
+| Surfaces | `933899f3e7096b0c300e050c1fb4437f2894a8d990f7d1a5da4b29219c4377db` |
+| City | `c2c260dc609d52dccdf7f71db0ac258d1ab130eca70c3c41361a1154795abfbc` |
+
+Both final runs played the complete [Line 10 input trace](../game/src/city/line-10-v2.json) at normal speed and 1920 × 1080 on High. The [test driver](../game/tests/bus-route.ts) regenerates this trace and the test suite compares it with the built-in recording. Rules 2, seed `4755544c414e442d57484541542d3031`, four local splits at 757, 5,915, 16,176 and 27,437 ticks. The mixed drive starts on the directed replay and switches cameras at 22, 47, 63, 86, 109, 122, 151, 179, 191 and 205 seconds. The cab drive uses all three live mirrors. Both measured **60.0 fps**, 13,720 frames and zero intervals over 50 ms.
+
+| Measure | Median | p95 | p99 | Peak |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Mixed draws | 178 | 225 | 234 | 242 |
+| Mixed submitted triangles | 946,019 | 1,373,220 | 1,401,372 | 1,401,660 |
+| Cab interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Cab draws | 193 | 216 | 220 | 222 |
+| Cab submitted triangles | 1,182,490 | 1,373,220 | 1,401,372 | 1,401,660 |
+
+Both peaked at **189.82 MiB** of textures and **303.24 MiB** of tracked GPU resources with the field resident. The counters include all passes. Browser and driver allocations outside the engine are unmeasured. The six warm restarts in the [browser suite](../game/tests/line-browser.ts) held steady at 317,972,684 tracked bytes.
+
+The full build estimate was **4,498,280 bytes**, including 685,574 bytes of JavaScript. [Cold startup](../game/tests/startup.ts) took **1.982 s** to the first observed combine movement at 20 Mbit/s and 20 ms latency with cache disabled. Chrome had transferred 3,409,753 bytes by that point. These are local preview measurements.
+
+### Handover and pacing
+
+[Handover sampling](../game/tests/handover.ts) measured 210 frames while constructing the city. Street assembly reached its final signs after 1.18 s. The test fast-forwards the middle of the harvest, returns to real time one second before the cut and samples 188 frames across the change. It then samples 90 cab and 60 high frames. There were no loading frames, program links or intervals over 16.8 ms during the cut or either camera switch. The game [prepares the engine shader variants](../game/src/city/warm.ts) incrementally against the same directional lighting and view buffer layout as the field.
+
+The computer was in active use. Some earlier runs included long frames. Treat these numbers as local observations. The original harvest replay averaged 55.9 fps with a 33.5 ms maximum in a separate run. Physical phones and representative lower-end hardware remain untested.
+
+At 10× playback, the boulevard peaked at 261 draws and 1,384,382 triangles. Low at 1333 × 750 peaked at 193 draws, 1,316,564 triangles and 214.14 MiB tracked. These are resource checks. The separate accelerated profile recorded zero new links during playback and up to 368,490 triangles across the three mirrors.
+
+Run these from `game/`. Keep GPU profiling, video capture, builds and pacing checks separate.
+
+```sh
+bun run verify
+bun run startup
+bun run handover
+bun run benchmark high bus
+bun run benchmark high bus cab
+LONG=1 RATE=10 bun run benchmark high bus
+RATE=10 bun run benchmark low bus
+PROFILE=1 RATE=10 bun run benchmark high bus
+```
 
 ## Main game harvest
 

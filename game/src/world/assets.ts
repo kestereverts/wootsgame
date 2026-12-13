@@ -24,7 +24,7 @@ const names = [
 ] as const
 export type Maps = Record<(typeof names)[number], Texture>
 
-async function compressed(url: string, signal: AbortSignal) {
+export async function compressed(url: string, signal: AbortSignal) {
   const response = await fetch(`${url}.gz`, { signal })
   if (!response.ok) throw new Error(`Missing asset: ${url}`)
   let contents = await response.arrayBuffer()
@@ -35,10 +35,16 @@ async function compressed(url: string, signal: AbortSignal) {
   }
   return contents
 }
-async function model(name: string, signal: AbortSignal) {
+export async function model(name: string, signal: AbortSignal) {
   const url = `./models/${name}.glb`
   const contents = await compressed(url, signal)
   return new Asset(name, 'container', { url, contents })
+}
+
+export function load(loader: AssetListLoader) {
+  return new Promise<void>((resolve, reject) => {
+    loader.load((error: unknown) => (error ? reject(error) : resolve()))
+  }).finally(() => loader.destroy())
 }
 
 export async function assets(app: Application) {
@@ -50,11 +56,6 @@ export async function assets(app: Application) {
     (name) => new Asset(name, 'texture', { url: `./textures/${name}.webp` }, { srgb: false }),
   )
   const images = new AssetListLoader([panorama, ...surfaces], app.assets)
-  function load(loader: AssetListLoader) {
-    return new Promise<void>((resolve, reject) => {
-      loader.load((error: unknown) => (error ? reject(error) : resolve()))
-    }).finally(() => loader.destroy())
-  }
   try {
     const [combine, truck, bake] = await Promise.all([
       model('combine', controller.signal),

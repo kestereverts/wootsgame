@@ -1,6 +1,7 @@
-import { Brake, command, Header, Pipe, Recover } from './simulation/commands.ts'
+import { Brake, command, Header, Horn, Pipe, Recover } from './simulation/commands.ts'
 
-export type Shortcut = 'back' | 'pause' | 'camera' | 'sound' | 'confirm' | 'up' | 'down' | 'help'
+export type Device = 'keyboard' | 'pad' | 'touch'
+export type Shortcut = 'back' | 'pause' | 'camera' | 'sound' | 'confirm' | 'up' | 'down' | 'help' | 'photo'
 const keys: Record<string, string> = {
   KeyW: 'drive',
   ArrowUp: 'drive',
@@ -14,12 +15,16 @@ const keys: Record<string, string> = {
   KeyE: 'header',
   KeyQ: 'pipe',
   KeyR: 'recover',
+  KeyF: 'horn',
+  ShiftLeft: 'glance',
+  ShiftRight: 'glance',
 }
-const actions: Record<string, number> = { header: Header, pipe: Pipe, recover: Recover }
+const actions: Record<string, number> = { header: Header, pipe: Pipe, recover: Recover, horn: Horn }
 const shortcuts: Record<string, Shortcut> = {
   Escape: 'back',
   KeyP: 'pause',
   KeyC: 'camera',
+  KeyV: 'photo',
   KeyM: 'sound',
   KeyH: 'help',
 }
@@ -33,6 +38,7 @@ export function controls(
   dispatch: (action: Shortcut) => void,
   unlock: () => void,
 ) {
+  let device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard'
   const held = new Set<string>()
   const pointers = new Map<number, string>()
   let pointer = -1,
@@ -68,6 +74,7 @@ export function controls(
     },
     { signal },
   )
+  let padGlance = false
   let queued = 0,
     padDrive = 0,
     padTurn = 0,
@@ -77,6 +84,7 @@ export function controls(
   function keydown(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (!event.repeat) unlock()
+    if (event.code !== 'Enter') device = 'keyboard'
     const { code } = event
     if (
       !playing() &&
@@ -117,6 +125,7 @@ export function controls(
       'pointerdown',
       (event) => {
         if (!playing()) return
+        if (event.pointerType === 'touch') device = 'touch'
         event.preventDefault()
         button.setPointerCapture(event.pointerId)
         pointers.set(event.pointerId, name)
@@ -143,6 +152,7 @@ export function controls(
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
     queued = padDrive = padTurn = 0
     padBrake = false
+    padGlance = false
     waitForRelease = true
   }
   function poll() {
@@ -157,6 +167,7 @@ export function controls(
     if (!pad) {
       previous = padDrive = padTurn = padLook = 0
       padBrake = false
+      padGlance = false
       return
     }
     let buttons = 0
@@ -165,6 +176,7 @@ export function controls(
     previous = buttons
     const drive = (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0)
     const turn = axis(pad.axes[0] ?? 0)
+    if (buttons || turn || Math.abs(drive) > 0.04) device = 'pad'
     if (waitForRelease) {
       if (!buttons && !turn && Math.abs(drive) < 0.04) waitForRelease = false
       return
@@ -181,9 +193,11 @@ export function controls(
     padTurn = turn
     padLook = axis(pad.axes[2] ?? 0) * Math.PI
     padBrake = Boolean(buttons & 2)
+    padGlance = !!(buttons & 2048)
     if (pressed & 1) queued |= Header
     if (pressed & 4) queued |= Pipe
     if (pressed & 16) queued |= Recover
+    if (pressed & 32) queued |= Horn
     if (pressed & 8) dispatch('camera')
     if (pressed & 512) dispatch('pause')
   }
@@ -192,12 +206,23 @@ export function controls(
     for (const value of pointers.values()) if (value === name) return 1
     return 0
   }
-  function sample() {
+  function sample(bus = false) {
     const drive = active('drive') - active('reverse') || padDrive
     const steer = active('right') - active('left') || padTurn
-    const data = command(drive, steer, queued | (active('brake') || padBrake ? Brake : 0))
+    const data = command(
+      drive,
+      steer,
+      (bus ? queued : queued & ~Horn) | (active('brake') || padBrake ? Brake : 0),
+    )
     queued = 0
     return data
   }
-  return { clear, poll, sample, viewAngle: () => (pointer < 0 ? padLook : look) }
+  return {
+    clear,
+    poll,
+    sample,
+    device: () => device,
+    glancing: () => padGlance || !!active('glance'),
+    viewAngle: () => (pointer < 0 ? padLook : look),
+  }
 }

@@ -1,0 +1,132 @@
+import type { Application, Entity, StandardMaterial } from 'playcanvas'
+import type { Quality } from '../world/light.ts'
+import { Batch, draw, only, type Site } from '../world/mesh.ts'
+import type { CityLight } from './sun.ts'
+
+const detailRange = { high: 77, medium: 60, low: 44 }
+
+export class District {
+  readonly app: Application
+  readonly light: CityLight
+  readonly detail: number
+  readonly rear: number
+  readonly tiles = new Map<string, Batch>()
+  readonly reflections = new Map<number, Batch>()
+  readonly groups: {
+    entity: Entity
+    x: number
+    z: number
+    radius: number
+    range: number
+    shadow: boolean
+  }[] = []
+  constructor(app: Application, light: CityLight, detail: number, rear: number) {
+    this.app = app
+    this.light = light
+    this.detail = detail
+    this.rear = rear
+  }
+  add(
+    name: string,
+    b: Batch,
+    mat: StandardMaterial,
+    range = 850,
+    cast = true,
+    layer = this.detail,
+    uv?: number[],
+  ) {
+    if (!b.indices.length) return
+    const mesh = b.mesh(this.app, false, uv)
+    const entity = draw(this.app, name, mesh, mat, cast)
+    if (entity.render) entity.render.layers = layer === this.rear ? [this.detail, this.rear] : [layer]
+    const { center, halfExtents } = mesh.aabb
+    this.groups.push({
+      entity,
+      x: center.x,
+      z: center.z,
+      radius: Math.hypot(halfExtents.x, halfExtents.z),
+      range,
+      shadow: cast,
+    })
+    return entity
+  }
+  lot(x: number, z: number, near = false) {
+    const n = near ? 58 : 138
+    const key = `${near ? 'Close' : 'Block'} ${Math.floor(x / n)} ${Math.floor(z / n)}`
+    let tile = this.tiles.get(key)
+    if (!tile) {
+      tile = new Batch()
+      this.tiles.set(key, tile)
+    }
+    return tile
+  }
+  reflect(b: Batch, x: number, y: number, z: number, h: number) {
+    const key = Math.floor(x / 230) * 100 + Math.floor(z / 230)
+    let tile = this.reflections.get(key)
+    if (!tile) {
+      tile = new Batch()
+      this.reflections.set(key, tile)
+    }
+    this.place(b, x, y, z, h, false, tile)
+  }
+  place(b: Batch, x: number, y: number, z: number, h: number, near = false, tile = this.lot(x, z, near)) {
+    const c = Math.cos(h),
+      s = Math.sin(h)
+    const base = tile.p.length / 3
+    for (let i = 0; i < b.p.length; i += 3) {
+      const u = b.p[i] ?? 0,
+        v = b.p[i + 2] ?? 0
+      tile.p.push(x + c * u - s * v, y + (b.p[i + 1] ?? 0), z + s * u + c * v)
+    }
+    for (const color of b.colors) tile.colors.push(color)
+    for (const index of b.indices) tile.indices.push(base + index)
+  }
+  async flush(yieldFrame: () => Promise<void>) {
+    let work = 0
+    for (const [name, b] of this.tiles) {
+      const close = name.startsWith('Close')
+      this.add(name, b, this.light.masonry, close ? detailRange.high : 395)
+      work += b.p.length
+      if (work > 136000) {
+        work = 0
+        await yieldFrame()
+      }
+    }
+    this.tiles.clear()
+    for (const [id, b] of this.reflections) {
+      const e = this.add(`Reflected façades ${id}`, b, this.light.masonry, 173, false)
+      if (e) only(e, this.rear)
+    }
+    this.reflections.clear()
+  }
+  instance(name: string, b: Batch, mat: StandardMaterial, sites: Site[], cast: boolean, layer?: number) {
+    const e = draw(this.app, name, b.mesh(this.app), mat, cast, sites)
+    if (layer !== undefined) only(e, layer)
+    return e
+  }
+  update(x: number, z: number, quality: Quality) {
+    for (const item of this.groups) {
+      const at = item.entity.getPosition()
+      const distance = Math.hypot(item.x + at.x - x, item.z + at.z - z) - item.radius
+      const show = distance < (item.range === detailRange.high ? detailRange[quality] : item.range)
+      if (item.entity.enabled !== show) item.entity.enabled = show
+      const r = item.entity.render
+      const casts = distance < (quality === 'low' ? 94 : 135)
+      if (show && item.shadow && r && r.castShadows !== casts) r.castShadows = casts
+    }
+  }
+}
+
+export function spire(
+  b: Batch,
+  col: number,
+  x: number,
+  y: number,
+  z: number,
+  rad: number,
+  height: number,
+  tip: number,
+  sides = 8,
+) {
+  b.pole(col, [x, y, z], [x, y + height, z], rad, tip, sides)
+}
