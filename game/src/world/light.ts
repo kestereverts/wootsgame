@@ -438,6 +438,7 @@ export function lighting(
     for (const mat of touched) mat.destroy()
   })
   return {
+    turf: maps.grass,
     ground,
     reflection,
     meadow,

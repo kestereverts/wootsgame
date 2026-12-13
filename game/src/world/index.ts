@@ -7,6 +7,7 @@ import {
   RESOLUTION_AUTO,
   TONEMAP_NEUTRAL,
 } from 'playcanvas'
+import type { BusView } from '../simulation/bus.ts'
 import { cut } from '../simulation/field.ts'
 import { Harvest, headerTime, type View } from '../simulation/harvest.ts'
 import { assets } from './assets.ts'
@@ -78,6 +79,9 @@ export async function landscape(app: Application) {
   resize()
   window.addEventListener('resize', resize)
   app.on('destroy', () => window.removeEventListener('resize', resize))
+  const farm = new Entity('Gutland')
+  for (const node of [...app.root.children]) if (node !== camera) node.reparent(farm)
+  app.root.addChild(farm)
   const opening = new Harvest()
   opening.x = 8
   opening.z = 17
@@ -100,5 +104,9 @@ export async function landscape(app: Application) {
     wheat(p.x, p.z, profiles[q].detail)
     light.update(run, elapsed, q)
   }
-  return { quality, update, trace: tracks.trace, clearTracks: tracks.clear }
+  async function prepare(service: BusView, preheat: boolean) {
+    const { buildCity } = await import('../city/index.ts')
+    return buildCity(app, camera, detail.id, rear.id, sky, light, service, preheat, q)
+  }
+  return { quality, update, trace: tracks.trace, clearTracks: tracks.clear, farm, prepare }
 }

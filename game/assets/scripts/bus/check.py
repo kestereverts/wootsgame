@@ -279,5 +279,8 @@ check_sweep()
 check_suspension()
 check_joint()
 check_motion()
-with tempfile.TemporaryDirectory() as tmp:
-    export(Path(tmp) / "bus.glb")
+if "--" in sys.argv:
+    export(Path(sys.argv[-1]))
+else:
+    with tempfile.TemporaryDirectory() as tmp:
+        export(Path(tmp) / "bus.glb")

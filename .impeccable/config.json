@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "game/index.html"
+        ],
+        "createdAt": "2026-12-13T00:23:54.688Z",
+        "reason": "Agent: the static scan reports zero inset on section.sheet, but game/src/style.css provides padding clamp(20px, 4vmin, 38px) on every side. The rendered records, controls and results screens confirm the inset."
+      }
+    ]
+  }
+}

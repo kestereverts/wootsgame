@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { dischargeTime, hz } from '../src/simulation/harvest.ts'
+import { busReplay } from './bus-route.ts'
 import { inspect } from './preview.ts'
 import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
@@ -10,7 +11,8 @@ declare global {
     submitted: number
   }
 }
-const replay = fieldRun(true)
+const city = process.argv.includes('bus')
+const replay = city ? busReplay(!!process.env.LONG) : fieldRun(true)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
 await inspect(async (page) => {
@@ -19,10 +21,17 @@ await inspect(async (page) => {
       localStorage.setItem(key, JSON.stringify(record))
       localStorage.setItem('woot.settings.1', JSON.stringify({ quality }))
     },
-    { record: replay, key: recordKey('campaign', replay.seed), quality: settings },
+    { record: replay, key: recordKey(replay.mode, replay.seed, replay.rules), quality: settings },
   )
   await page.reload()
   await page.locator('#home [data-do=records]').click()
+  if (city) {
+    await page.evaluate(() => {
+      window.landscape.timeScale = 0
+    })
+    await page.locator('[data-do=watchBus]').click()
+    await page.waitForFunction(() => window.landscape.root.findByName('Luxembourg City')?.enabled)
+  }
   await page.waitForTimeout(1000)
   // Instrument only this bench page. Count the submitted triangles of every
   // pass, including the instances and all shadow cascades.
@@ -62,7 +71,7 @@ await inspect(async (page) => {
 
   if (process.env.PROFILE) await page.evaluate(profile)
   const result = await page.evaluate(
-    async ({ rate, cabOnly, transfer }) => {
+    async ({ rate, cabOnly, transfer, city }) => {
       const app = window.landscape
       const clock = document.getElementById('clock')
       const results = document.getElementById('results')
@@ -70,10 +79,20 @@ await inspect(async (page) => {
       const frames: number[] = [],
         triangles: number[] = [],
         draws: number[] = []
-      const modes = cabOnly
-        ? ['cab', 'transfer']
-        : ['chase', 'cab', 'high', 'chase', 'cab', 'chase', 'transfer']
-      const timings = cabOnly ? [transfer, 180] : [22, 58, 87, 119, 145, transfer, 180]
+      const modes = city
+        ? cabOnly
+          ? ['cab']
+          : ['chase', 'cab', 'high', 'scenic', 'saloon', 'chase', 'cab', 'high', 'scenic', 'saloon', 'chase']
+        : cabOnly
+          ? ['cab', 'transfer']
+          : ['chase', 'cab', 'high', 'chase', 'cab', 'chase', 'transfer']
+      const timings = city
+        ? cabOnly
+          ? []
+          : [22, 47, 63, 86, 109, 122, 151, 179, 191, 205]
+        : cabOnly
+          ? [transfer, 180]
+          : [22, 58, 87, 119, 145, transfer, 180]
       let mode = 0
       const peaks = modes.map((name) => ({
         name,
@@ -104,7 +123,7 @@ await inspect(async (page) => {
         textureMiB: number
         peaks: typeof peaks
       }>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Replay timeout')), 245000)
+        const timer = setTimeout(() => reject(new Error('Replay timeout')), 350000)
         function sample() {
           const ms = app.stats.frameTime
           const elapsed = clock?.textContent ?? ''
@@ -129,9 +148,9 @@ await inspect(async (page) => {
           if (seconds >= (timings[mode] ?? Infinity)) {
             mode++
             window.profileRun?.cut(modes[mode] ?? 'end', seconds)
-            if (!cabOnly && mode < 6) {
+            if (!cabOnly && (city || mode < 6)) {
               window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
-              if (mode === 5) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
+              if (!city && mode === 5) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
             }
           }
           if (results?.hidden) return
@@ -154,14 +173,15 @@ await inspect(async (page) => {
         }
         app.timeScale = rate
         app.on('frameend', sample)
-        document.querySelector<HTMLButtonElement>('[data-do=watchCampaign]')?.click()
+        if (!city) document.querySelector<HTMLButtonElement>('[data-do=watchLegacy]')?.click()
         if (cabOnly) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
       })
     },
     {
       transfer: (replay.ticks - dischargeTime) / hz,
       rate: Number(process.env.RATE ?? 1),
-      cabOnly: process.argv[3] === 'cab',
+      city,
+      cabOnly: process.argv.includes('cab'),
     },
   )
   if (process.env.PROFILE) {
@@ -189,6 +209,6 @@ await inspect(async (page) => {
     result.engineMiB > 512 ||
     result.textureMiB > 256
   ) {
-    throw new Error('Harvest exceeds the resource budgets in docs/PERFORMANCE.md')
+    throw new Error('Run exceeds the resource budgets in docs/PERFORMANCE.md')
   }
 })

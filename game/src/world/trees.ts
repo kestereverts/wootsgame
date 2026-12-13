@@ -69,7 +69,7 @@ function foliageAtlas(app: Application, m: Surfaces) {
   app.on('destroy', () => map.destroy())
 }
 
-class Branches {
+export class Branches {
   readonly wood = new Batch()
   readonly leaves = new Batch()
   readonly uv: number[] = []
@@ -146,7 +146,7 @@ class Branches {
   }
 }
 
-function tree(tall: boolean, close: boolean) {
+export function tree(tall: boolean, close: boolean) {
   const form = new Branches()
   const rng = stream(campaignSeed, tall ? 'avenue' : 'oak')
   const height = tall ? 11.2 : 7.85

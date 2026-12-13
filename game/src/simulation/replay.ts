@@ -1,8 +1,10 @@
-import { validCommand } from './commands.ts'
+import { Bus, originalRouteRules, routeRules } from './bus.ts'
+import { Horn, validCommand } from './commands.ts'
 import { Harvest, hz, rules } from './harvest.ts'
 import { isSeed } from './random.ts'
 
-export type Mode = 'campaign' | 'practice'
+export type Mode = 'campaign' | 'practice' | 'bus'
+export { routeRules }
 export type Replay = {
   format: 1
   rules: number
@@ -12,8 +14,38 @@ export type Replay = {
   targetTick: number
   cutCells: number
   commands: number[]
+  fieldTicks?: number
+  stops?: number[]
 }
 export const maxTicks = hz * 60 * 30
+
+export class Journey {
+  readonly field = new Harvest()
+  readonly bus = new Bus()
+  private mode: Mode = 'practice'
+  private legacy = false
+  get inCity() {
+    return (
+      this.mode === 'bus' || (this.mode === 'campaign' && !this.legacy && this.field.phase === 'finished')
+    )
+  }
+  get finished() {
+    return this.inCity ? this.bus.finished : this.field.phase === 'finished'
+  }
+  get ticks() {
+    return this.field.ticks + this.bus.ticks
+  }
+  reset(mode: Mode, seed: string, version = routeRules) {
+    this.mode = mode
+    this.legacy = version === rules
+    this.field.reset(seed)
+    this.bus.reset(version === originalRouteRules ? originalRouteRules : routeRules)
+  }
+  step(data: number) {
+    if (this.inCity) this.bus.step(data, this.mode === 'campaign')
+    else this.field.step(data)
+  }
+}
 
 export class Recorder {
   private readonly changes = new Uint32Array(2 * maxTicks)
@@ -31,14 +63,16 @@ export class Recorder {
     this.previous = data
   }
 
-  result(run: Harvest, mode: Mode): Replay | null {
-    if (run.phase !== 'finished' || run.ticks > maxTicks) return null
+  result(run: Harvest, mode: Mode, bus?: Bus): Replay | null {
+    const ticks = run.ticks + (bus?.ticks ?? 0)
+    if ((bus ? !bus.finished : run.phase !== 'finished') || ticks > maxTicks) return null
     return {
       format: 1,
-      rules,
+      rules: bus?.version ?? rules,
+      ...(bus ? { fieldTicks: run.ticks, stops: [...bus.splitTicks] } : {}),
       mode,
       seed: run.seed,
-      ticks: run.ticks,
+      ticks,
       targetTick: run.targetTick,
       cutCells: run.cutCells,
       commands: Array.from(this.changes.subarray(0, this.count)),
@@ -67,11 +101,16 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 export function readReplay(value: unknown): Replay {
-  if (!record(value) || value.format !== 1 || value.rules !== rules)
+  if (
+    !record(value) ||
+    value.format !== 1 ||
+    (value.rules !== rules && value.rules !== originalRouteRules && value.rules !== routeRules)
+  )
     throw new Error('Unsupported replay version')
   const { mode, seed, ticks, targetTick, cutCells, commands } = value
   if (
-    (mode !== 'campaign' && mode !== 'practice') ||
+    (mode !== 'campaign' && mode !== 'practice' && mode !== 'bus') ||
+    (value.rules === rules ? mode === 'bus' : mode === 'practice') ||
     !isSeed(seed) ||
     typeof ticks !== 'number' ||
     !Number.isInteger(ticks) ||
@@ -97,20 +136,44 @@ export function readReplay(value: unknown): Replay {
       tick <= previous ||
       tick >= ticks ||
       typeof data !== 'number' ||
-      !validCommand(data)
+      !validCommand(data, value.rules !== rules)
     )
       throw new Error('Invalid input trace')
     trace.push(tick, data)
     previous = tick
   }
-  const replay: Replay = { format: 1, rules, mode, seed, ticks, targetTick, cutCells, commands: trace }
-  const run = new Harvest(seed),
+  const replay: Replay = {
+    format: 1,
+    rules: value.rules,
+    mode,
+    seed,
+    ticks,
+    targetTick,
+    cutCells,
+    commands: trace,
+  }
+  const run = new Journey(),
     player = new Playback(replay)
+  run.reset(mode, seed, value.rules)
   for (let tick = 0; tick < ticks; tick++) {
-    run.step(player.input(tick))
+    const data = player.input(tick)
+    if (!run.inCity && data & Horn) throw new Error('Invalid field command')
+    run.step(data)
     if (run.ticks !== tick + 1) throw new Error('Replay diverged')
   }
-  if (run.phase !== 'finished' || targetTick !== run.targetTick || cutCells !== run.cutCells)
+  if (value.rules !== rules) {
+    const splits: unknown = value.stops
+    if (
+      value.fieldTicks !== run.field.ticks ||
+      !Array.isArray(splits) ||
+      splits.length !== 4 ||
+      run.bus.splitTicks.some((tick, i) => tick !== splits[i])
+    )
+      throw new Error('Replay split mismatch')
+    replay.fieldTicks = run.field.ticks
+    replay.stops = [...run.bus.splitTicks]
+  }
+  if (!run.finished || targetTick !== run.field.targetTick || cutCells !== run.field.cutCells)
     throw new Error('Replay result mismatch')
   return replay
 }

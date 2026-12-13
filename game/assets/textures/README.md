@@ -4,6 +4,8 @@ The JPG sources here are the original 1K maps from [Poly Haven](https://polyhave
 
 | Set | Author | Use |
 | --- | --- | --- |
+| [Worn Asphalt](https://polyhaven.com/a/worn_asphalt) | Amal Kumar | Diffuse aggregate and OpenGL surface normals for the road, repairs, wheel paths and paint |
+| [Plaster Stone Wall 01](https://polyhaven.com/a/plaster_stone_wall_01) | Charlotte Baglioni | Diffuse plaster, masonry detail and wall normals for Luxembourg, with colour reused on the paving |
 | [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel | Diffuse and normal detail aligned along fence posts and rails |
 | [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) | Rob Tuytel | Diffuse and normal detail around trunks and limbs |
 | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | Grass and verge colour at two scales, with a matching normal map |

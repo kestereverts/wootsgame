@@ -1,6 +1,37 @@
 # Level 3 · Saturday, 05:00
 
-Design sketch for the Luxembourg bus leg. The current campaign plan goes straight from the field to the bus. Keep the delivery slot for later. The route, controls and timings below are proposals for discussion.
+The bus leg is playable in the [main game](../game/README.md#line-10). **Start campaign** hands over from the wheat field to fleet 317 on one clock. **Practice Line 10** starts at the bakery. **Ride along** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
+
+![The lower Dreamlike composition in the production renderer, at 20 seconds.](art-direction/line10-corniche.webp)
+
+## See the route
+
+These are frames from the production game. Use **C** to choose chase, cab, high, scenic or saloon. Hold **Shift** to inspect the right mirror. Press **V** to freeze a moment, drag or zoom, and save a PNG. A camera change during a replay takes over from the automatic shots.
+
+| The first service | The drive |
+| --- | --- |
+| ![Boarding at the bakery](art-direction/line10-boarding.webp) | ![The view across the Pétrusse from the cab](art-direction/line10-cab.webp) |
+| The morning crew boards through two real openings. Press **E** to kneel and open, then **E** again to close when clear. | A driver can hold the wheel through the reveal. The player’s choice of driving view stays in control. |
+| ![Two buses meet on the stone arches of Pont Adolphe](art-direction/line10-bridge.webp) | ![Inside fleet 317 on the bridge](art-direction/line10-saloon.webp) |
+| The other driver sounds the horn. Press **F** to answer. | The joint, rails and seats move with the rear carriage. Watch for passengers turning to look. |
+| ![A morning train passing above the road](art-direction/line10-train.webp) | ![Alighting at the railway station](art-direction/line10-gare.webp) |
+| After the park and the signal, head under the railway. | Stay upright on the high kerb. The last person to step off ends the run. |
+
+## From sketch to playable route
+
+The [level guide](../game/README.md#line-10) gives the implemented rules. Press **E** at walking pace in the marked bay to finish braking, kneel where needed and open the available doors. **Q** is an optional manual control. Each platform has a fixed height. The geometry is fictional. It combines streets, architecture and sightlines from several parts of Luxembourg.
+
+The [reference service](../game/src/city/line-10-v2.json) serves both doors at the first three stops, then only the front at the station. With that line it takes 27,437 simulation ticks, or **03:48.642**. The first 20,215 ticks of the [reference harvest](../game/tests/fixtures/harvest-v1.json) bring the combined time to **06:37.100**. A separate [drive test](../game/tests/bus.test.ts) checks both routes with 150 ms between steering corrections.
+
+### Reproduce the gallery
+
+After a production build, use this command in `game/`. It samples the real simulation in order. Camera index 0 keeps the automatic cuts, including the cab, bridge and aisle. The published frames are encoded from the 1920 × 960 PNGs with `cwebp -m 6 -q 92`. Add `HUD=1` for a second set with the controls, or `LONG=1` to take the boulevard.
+
+```sh
+CAPTURES=/tmp/line10 WIDE=1 PNG=1 SHOTS=2.1:0,20:0,23:0,83.37:0,89:0,164.55:0,228.642:0 bun tests/line-look.ts
+```
+
+## Original treatment
 
 The [fleet 317 design](BUS-DESIGN.md) shows the bus from the bend, the kerb and the driver's seat. It sets out the controls, two-door layout, passenger flow and kneeling trials.
 
@@ -74,4 +105,4 @@ These are study links. Keep the photos out of the game assets.
 - [Boulevard Roosevelt](https://commons.wikimedia.org/wiki/File:Luxroosevelt.JPG) · Bubudu57. A convincing mix of old and new. The arc of the lamp posts and stacked direction signs can signal the turn onto the bridge.
 - [Gare Centrale](https://commons.wikimedia.org/wiki/File:Luxembourg_AVL_Mercedes-Benz_Citaro_G_n%C2%B061_L22_Gare_Centrale.JPG) · Occitandu34. Look at the black door seals, exposed wheel hubs and massive mirrors. Down at road level, utility covers interrupt the worn white paint.
 
-Before committing to the full city, judge one continuous drive from the bakery through the bend into the first difficult stop. Can a player recognise the illustration, read the road, place both doors and feel the suspension settle without losing control of the camera?
+Judge one continuous drive from the bakery through the bend into the first difficult stop. Can a player recognise the illustration, read the road, place both doors and feel the suspension settle without losing control of the camera?

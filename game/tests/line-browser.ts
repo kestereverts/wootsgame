@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import type { CameraComponent, Entity } from 'playcanvas'
+import recording from '../src/city/line-10-v2.json'
+import { recordKey, time } from '../src/records.ts'
+import { Brake, Header, Horn, Pipe, Recover } from '../src/simulation/commands.ts'
+import { hz } from '../src/simulation/harvest.ts'
+import type { Replay } from '../src/simulation/replay.ts'
+import { busReplay, campaignReplay } from './bus-route.ts'
+import { inspect } from './preview.ts'
+import { fieldRun } from './route.ts'
+
+const campaign = campaignReplay(),
+  bus = busReplay(),
+  old = fieldRun(true)
+const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
+const bindings = { Brake, Header, Pipe, Recover, Horn }
+
+await inspect(
+  async (page) => {
+    const click = (action: string) => page.locator(`[data-do="${action}"]:visible`).click({ timeout: 4000 })
+    const press = (name: string) => page.keyboard.press(name)
+    const text = (id: string) => page.locator(`#${id}`).textContent()
+    const waitForCity = () =>
+      page.waitForFunction(() => window.landscape.root.findByName('Luxembourg City')?.enabled)
+    const stored = (r: Replay) => page.evaluate((k) => localStorage.getItem(k), key(r))
+    const frame = () =>
+      page.evaluate(() => new Promise<void>((resolve) => window.landscape.once('frameend', () => resolve())))
+    async function capture(name: string) {
+      await frame()
+      if (process.env.CAPTURES)
+        await page.screenshot({ path: `${process.env.CAPTURES}/${name}.jpg`, quality: 94 })
+    }
+    async function advance(ticks: number) {
+      await page.evaluate(
+        ({ ticks, hz }) => {
+          for (let i = 0; i < ticks; i += 12) window.landscape.fire('update', Math.min(12, ticks - i) / hz)
+        },
+        { ticks, hz },
+      )
+    }
+    async function drive(run: Pick<Replay, 'ticks' | 'commands'>) {
+      // Deliver the digital trace as DOM transitions. Only the application's input adapter produces commands.
+      await page.evaluate(
+        ({ run, hz, keys }) => {
+          const held = new Set<string>()
+          function change(code: string, down: boolean) {
+            if (down === held.has(code)) return
+            if (down) held.add(code)
+            else held.delete(code)
+            window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
+          }
+          for (let i = 0; i < run.commands.length; i += 2) {
+            const value = run.commands[i + 1] ?? 0
+            const next = run.commands[i + 2] ?? run.ticks
+            const tick = run.commands[i] ?? 0
+            const longitudinal = (value << 24) >> 24,
+              lateral = (value << 16) >> 24
+            change('KeyW', longitudinal > 0)
+            change('KeyS', longitudinal < 0)
+            change('KeyA', lateral < 0)
+            change('KeyD', lateral > 0)
+            change('Space', !!(value & keys.Brake))
+            for (const [code, bit] of [
+              ['KeyE', keys.Header],
+              ['KeyQ', keys.Pipe],
+              ['KeyR', keys.Recover],
+              ['KeyF', keys.Horn],
+            ] as const) {
+              if (value & bit) {
+                change(code, true)
+                change(code, false)
+              }
+            }
+            for (let t = tick; t < next; t += 12) window.landscape.fire('update', Math.min(12, next - t) / hz)
+          }
+          for (const code of held) change(code, false)
+        },
+        { run, hz, keys: bindings },
+      )
+    }
+    async function pose() {
+      return page.evaluate(() => {
+        const root = window.landscape.root
+        const node = (name: string) => root.findByName(name) as Entity
+        const front = node('Front suspension'),
+          rear = node('Rear suspension')
+        const sill = (name: string) => node(name).getPosition().y
+        const mirrors = (root.findComponents('camera') as CameraComponent[]).filter(
+          (c) => c.entity.name.startsWith('317 · ') && c.entity.enabled,
+        )
+        return {
+          front: sill('Front door A'),
+          rear: sill('Rear door A'),
+          tyre: sill('Steer R'),
+          wheel: sill('Drive R'),
+          eye: sill('Player'),
+          angles: [front.getLocalEulerAngles().z, rear.getLocalEulerAngles().z],
+          door: node('Front door A').getLocalEulerAngles().y,
+          rearDoor: node('Rear door A').getLocalEulerAngles().y,
+          mirrors: mirrors.map((m) => m.renderTarget?.width),
+          resource: window.landscape.stats.vramTotalBytes,
+        }
+      })
+    }
+    await capture('home')
+    await click('campaign')
+    await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
+    assert.equal(
+      await page.evaluate(() => window.landscape.root.findByName('Luxembourg City')?.enabled),
+      false,
+    )
+    await drive(old)
+    await waitForCity()
+    assert.equal(await text('clock'), time(old.ticks))
+    assert.equal(await text('nextStop'), 'Boulangerie')
+    assert.ok(await page.locator('#cityLoad').isHidden())
+    assert.ok(await page.locator('#results').isHidden())
+    assert.equal(await stored(old), null)
+    await capture('handover')
+    await drive(bus)
+    await capture('campaign-result')
+    await page.locator('#splitSheet summary').click()
+    assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), bus.stops?.map(time))
+    await capture('campaign-splits')
+    await page.locator('#splitSheet summary').click()
+    assert.equal(await text('resultTime'), time(campaign.ticks))
+    assert.equal(await text('cutTime'), time(old.ticks))
+    assert.equal(await text('finishTime'), time(bus.ticks))
+    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    assert.equal(await stored(bus), null)
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (s: string) => {
+            window.copied = s
+            return Promise.resolve()
+          },
+        },
+      }),
+    )
+    await click('share')
+    assert.equal(
+      await page.evaluate(() => window.copied),
+      "woot's game · Campaign · " +
+        time(campaign.ticks) +
+        '\nWheat harvest ' +
+        time(old.ticks) +
+        ' · Line 10 ' +
+        time(bus.ticks),
+    )
+    await click('home')
+    await click('ride')
+    await waitForCity()
+    await advance(20 * hz)
+    await capture('ride')
+    await advance(69 * hz)
+    await capture('ride-saloon')
+    await advance(bus.ticks - 89 * hz)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await stored(bus), null)
+    await click('home')
+    await click('bus')
+    await waitForCity()
+    await capture('line')
+    await press('v')
+    await capture('fresh-photo')
+    assert.ok(await page.locator('#photo').isVisible())
+    const eye = () =>
+      page.evaluate(() => window.landscape.root.findByName('Player')?.getPosition().toString())
+    const beforePan = await eye()
+    await click('zoomIn')
+    await page.mouse.move(820, 460)
+    await page.mouse.down()
+    await page.mouse.move(653, 511)
+    await page.mouse.up()
+    await capture('kerb-photo')
+    assert.equal(await eye(), beforePan)
+    await advance(320)
+    assert.equal(await text('clock'), time(0))
+    const [png] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), click('savePhoto')])
+    const bytesPNG = await readFile(await png.path())
+    assert.equal(png.suggestedFilename(), 'Luxembourg-317-0.png')
+    assert.equal(bytesPNG.readUInt32BE(16), 1920)
+    assert.equal(bytesPNG.readUInt32BE(20), 1080)
+    assert.ok(bytesPNG.length > 150000)
+    await press('Escape')
+    assert.ok(await page.locator('#playing').isVisible())
+    assert.equal(await text('clock'), time(0))
+    assert.match((await text('tip')) ?? '', /E · Kneel/)
+    // Take the recorded route but stop steering early. At Ville Haute the bus is
+    // almost a metre from the kerb, coasting at 6 km/h when the driver asks to open.
+    const straight = recording.commands.indexOf(4162)
+    assert.ok(straight > 0)
+    await drive({ ticks: 4704, commands: [0, Header, ...recording.commands.slice(2, straight), 4407, Brake] })
+    assert.equal(await text('nextStop'), 'Ville Haute')
+    assert.equal(await text('speed'), '6')
+    assert.match((await text('tip')) ?? '', /E · Open/)
+    await press('e')
+    await advance(15)
+    assert.equal((await pose()).door, 0)
+    assert.ok(Number(await text('speed')) > 0)
+    await advance(145)
+    const wide = await pose()
+    assert.equal(await text('speed'), '0')
+    assert.ok(Math.abs(wide.door) > 89 && Math.abs(wide.rearDoor) > 89)
+    await capture('wide-stop')
+    await press('Escape')
+    await click('restart')
+    await press('c')
+    await capture('line-cab')
+    await page.keyboard.down('Shift')
+    await frame()
+    await capture('line-mirror')
+    const kerbView = await page.evaluate(
+      () => (window.landscape.root.findByName('Player') as Entity).camera?.fov,
+    )
+    assert.equal(kerbView, 23)
+    await page.keyboard.up('Shift')
+    await frame()
+    const start = await pose()
+    assert.deepEqual(start.mirrors.sort(), [160, 160, 288])
+    await press('q')
+    await advance(73)
+    const half = await pose()
+    assert.ok(start.front - half.front > 0.035 && start.front - half.front < 0.046)
+    await press('Escape')
+    const frozen = await text('clock')
+    await advance(220)
+    assert.equal(await text('clock'), frozen)
+    await click('resume')
+    await press('e')
+    await advance(72)
+    const low = await pose()
+    assert.ok(Math.abs(start.front - low.front - 0.08) < 0.002)
+    assert.ok(Math.abs(start.rear - low.rear - 0.08) < 0.002)
+    assert.equal(start.tyre, low.tyre)
+    assert.equal(start.wheel, low.wheel)
+    assert.ok(Math.abs(low.eye - start.eye) > 0.008)
+    for (const roll of low.angles) assert.ok(roll < -1.7 && roll > -1.9)
+    await press('f')
+    await press('e')
+    await advance(96)
+    assert.ok(Math.abs((await pose()).door) > 89)
+    await capture('line-open')
+    await press('c')
+    await advance(1)
+    assert.equal((await pose()).mirrors.length, 0)
+    await capture('line-high')
+    await press('c')
+    await advance(72)
+    await capture('line-kerb')
+    await press('c')
+    await advance(33)
+    await capture('line-saloon')
+    await press('c')
+    await advance(467)
+    assert.equal(await text('nextStop'), 'Ville Haute')
+    await press('r')
+    await advance(10)
+    await press('Escape')
+    await click('restart')
+    await capture('line-restart')
+    const bytes = (await pose()).resource
+    for (let i = 0; i < 6; i++) {
+      await press('q')
+      await advance(150)
+      await press('Escape')
+      await click('restart')
+      await frame()
+      assert.equal(await text('clock'), time(0))
+    }
+    assert.equal((await pose()).resource, bytes)
+    async function pad(buttons: number) {
+      await page.evaluate((bits) => {
+        const controller = {
+          connected: true,
+          mapping: 'standard',
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, index) => {
+            const pressed = !!(bits & (1 << index))
+            return { pressed, value: Number(pressed) }
+          }),
+        }
+        Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [controller] })
+        window.landscape.fire('update', 0)
+      }, buttons)
+    }
+    await pad(0)
+    await pad(4 | 1)
+    await advance(241)
+    assert.ok(Math.abs((await pose()).door) > 89)
+    await pad(0)
+    await pad(2048)
+    await frame()
+    assert.equal((await pose()).mirrors.length, 3)
+    await pad(0)
+    await pad(1)
+    await advance(516)
+    await pad(0)
+    assert.equal(await text('nextStop'), 'Ville Haute')
+    await pad(128)
+    await advance(66)
+    assert.equal(await text('gearbox'), 'D')
+    await pad(0)
+    await press('Escape')
+    await click('restart')
+    await drive(bus)
+    assert.equal(await text('resultTime'), time(bus.ticks))
+    assert.deepEqual(JSON.parse((await stored(bus)) ?? 'null'), bus)
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), { k: key(old), r: old })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: recordKey('bus', recording.seed, 2),
+      r: recording,
+    })
+    await page.reload()
+    await page.locator('#home').waitFor()
+    await click('records')
+    await capture('line-records')
+    assert.equal(await text('campaignBest'), time(campaign.ticks))
+    assert.equal(await text('legacyBest'), time(old.ticks))
+    assert.equal(await text('busBest'), time(bus.ticks))
+    await click('watchBus2')
+    await waitForCity()
+    await advance(recording.ticks)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(recording.ticks))
+    await click('home')
+    await click('records')
+    await click('watchLegacy')
+    await advance(old.ticks)
+    assert.equal(await text('resultTime'), time(old.ticks))
+    await click('home')
+    await click('records')
+    await click('watchCampaign')
+    await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
+    await advance(old.ticks)
+    await waitForCity()
+    await press('q')
+    await advance(20 * hz)
+    await capture('replay-bend')
+    await advance(bus.ticks - 20 * hz)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(campaign.ticks))
+    assert.deepEqual(JSON.parse((await stored(campaign)) ?? 'null'), campaign)
+    await click('home')
+    const client = await page.context().newCDPSession(page)
+    await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('#locale').click()
+    await click('bus')
+    await waitForCity()
+    await capture('line-portrait')
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'lb')
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
+    const touch = async (name: string) => {
+      const box = await page.locator(`[data-control="${name}"]`).boundingBox()
+      if (!box) throw new Error(`Missing touch control ${name}`)
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+      })
+      await advance(16)
+      if (name === 'glance') assert.equal((await pose()).mirrors.length, 3)
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await touch('glance')
+    await touch('pipe')
+    await touch('header')
+    await advance(223)
+    assert.ok(Math.abs((await pose()).door) > 89)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await capture('line-landscape')
+    await touch('header')
+    await advance(543)
+    assert.equal(await text('nextStop'), 'Ville Haute')
+    await client.detach()
+    await page.evaluate(() => window.landscape.destroy())
+    console.log(
+      'Keyboard campaign, Line 10, saved traces, v1, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      { campaign: time(campaign.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
+    )
+  },
+  undefined,
+  true,
+)

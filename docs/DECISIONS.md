@@ -1,6 +1,6 @@
 # Project decisions
 
-[woot's game](../game/README.md) is the title. The [README](../README.md) describes the connected run. The first playable milestone ends when the grain is in the trailer.
+[woot's game](../game/README.md) is the title. The [README](../README.md) describes the connected run. The current campaign connects the field to the Saturday bus shift. Level 2 delivery remains outside the main game.
 
 ## Main game decisions
 
@@ -14,14 +14,14 @@
 ## Connected run
 
 - **Make it for woot and the group.** A friend should be able to open a link and play in a browser. Use Manuel's real stories and the jokes we share. He drove trucks and buses. The fact that he never farmed is the reason the game starts in a combine.
-- **Race one clock through connected jobs.** Harvest wheat in Luxembourg, deliver the grain by truck to a bakery in Luxembourg City, then carry passengers in an articulated bus. Keep the player in the same run through the handovers. Each job should reward a skill the player can improve on the next attempt.
+- **Race one clock through connected jobs.** Harvest wheat in Gutland, unload into the truck and take over the articulated bus at the bakery. Keep the player in the same run through the handover. Each job should reward a skill the player can improve on the next attempt.
 - **Make the machines feel different.** Keep basic controls familiar. Reward planning the last harvesting pass, lining up the trailer and leaving room for the back of the bus. The route and handling should be learnable across retries.
 - **Make retries comparable.** For a given game version and seed, the same tick-by-tick inputs must reproduce the same run in the live game. Follow the [replay conventions](CONVENTIONS.md#deterministic-runs) so players can tell whether a different line or braking point saved time. Use splits to show where time changed. The individual split triggers are still being worked out.
 - **Use dreamlike realism throughout.** Treat the ordinary tasks seriously. The setting, lighting and palette change with the job. The [art guide](../ART-DIRECTION.md) records the chosen look, the five-level colour script and the two in-engine references.
 
 ## First playable harvest
 
-The campaign opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. In this release the field split doubles as the finish. Record it when the last grain reaches the trailer. The truck will take over on this same clock in the next leg.
+The campaign opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. Record the field split when the last grain reaches the trailer. In harvest practice and original rules 1 recordings, this is the finish. Connected campaigns continue on the same clock through the bus shift.
 
 Give the combine rear-wheel steering, automatic forward and reverse, a header the player can lower and raise, a working reel and an unloading pipe. Reward clean passes and finishing near the truck. Start with one tank large enough for the field. The initial coverage threshold, machine speeds and field dimensions are tuning decisions. A rules change that affects comparisons needs a new version. See [the game guide](../game/README.md) for the playable rules.
 
@@ -30,6 +30,14 @@ The [combine suspension](../game/src/simulation/suspension.ts) follows four whee
 Check the materials from driving distance and from the cab. Players should see the tread on rubber, the grain along a wooden rail and the individual blades around the field. After cutting, leave golden stubble and scattered straw over textured brown soil. Use the Dreamlike concept and Gutland's low pass for comparison. Woot has a seated adult build, ginger hair and a beard. The [driver geometry](../game/assets/sources/README.md) is generic.
 
 Keep editable models, generation code and texture sources separate from deployable files. Check provenance, usage terms, triangle counts and transfer costs alongside the build. Include assets in the same performance checks as procedural scenery.
+
+## Main game Line 10
+
+Play [the Saturday service](LEVEL-3.md) in campaign, bus practice or **Ride along**. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest campaigns under their original version and keep harvest practice on rules 1.
+
+Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and stop the clock on the last alighting step at Gare Centrale. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
+
+Rules 3 use the amber bay for alignment. Allow one door to serve a wide arrival and reward a close, straight approach with two streams. A service request at walking pace can finish braking. Check placement again at rest and kneel automatically when the floor is too high. Keep manual kneeling and the high-platform lockout. Preserve rules 2 stop checks for previously recorded inputs.
 
 ## What we learned from driving Line 10
 
@@ -65,10 +73,10 @@ Target **60 fps at 1080p** on desktop and a playable first scene within **three 
 
 Use the time spent in one job to prepare the next. The player can see the truck from the field before the city needs to be ready. Check the cost of having both environments in memory at the handover.
 
-Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The main game benchmark exercises the cab, both live mirrors, moving cutter, crop mask and transfer shot.
+Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The field benchmark exercises the cutter, crop mask, two mirrors and transfer shot. The city adds three live cab mirrors, reflections on the articulated body, street traffic, boarding and separate camera tours.
 
 ## Still open
 
-- City routes in Luxembourg, the bakery night shift, handover shots, harvest percentage, checkpoint rules and split triggers.
+- Delivery gameplay and where to reintroduce the truck. Route times, kerb tolerances and recovery points can be tuned after more people have driven Line 10.
 - The [Bangkok motorcycle ride and flooded condo](../README.md#two-more-level-ideas-for-thailand) are planned themes with agreed palettes. Their order, the transition to Thailand and whether the condo revolves around clearing water or fixing the leak are proposals.
 - The production HUD, exact colour values, final vehicle assets, lower-end reference hardware and which experiments to keep.

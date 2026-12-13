@@ -1,4 +1,6 @@
 import type { Settings } from './records.ts'
+import { angle } from './simulation/articulation.ts'
+import { type BusView, revs } from './simulation/bus.ts'
 import { headerTime, hz, pipeTime, type View } from './simulation/harvest.ts'
 import { campaignSeed, stream } from './simulation/random.ts'
 
@@ -59,27 +61,136 @@ function soundscape(context: AudioContext) {
   const keys = gain(score),
     note = tone(keys, 'sine', 440)
   const phrase = [69, 73, 76, 0, 74, 73, 69, 0, 66, 69, 73, 0, 71, 69, 64, 0]
+  const blower = breeze(238, 0.99),
+    suspension = breeze(2600, 1.1),
+    compressor = breeze(1540, 4)
+  const sidewall = breeze(111, 4),
+    piston = breeze(856, 3.55),
+    latch = breeze(630, 1.7)
+  const rumble = gain(master),
+    warning = gain(master),
+    bell = gain(master),
+    friend = gain(master),
+    reply = gain(master)
+  const firing = tone(rumble, 'triangle', 108),
+    alternator = tone(rumble, 'sine', 223)
+  tone(warning, 'sine', 876)
+  tone(bell, 'sine', 980)
+  tone(bell, 'sine', 1467)
+  tone(friend, 'triangle', 333)
+  tone(friend, 'triangle', 417)
+  tone(reply, 'triangle', 308)
+  tone(reply, 'triangle', 391)
+  let lastService = '',
+    lastSpeed = 0,
+    lastStop = -1,
+    previousTick = 0
+  let seal = 0,
+    brake = 0,
+    ding = 0
+  function street(bus: BusView | null, t: number, cab: boolean) {
+    const b = bus?.body
+    const velocity = Math.abs(b?.speed ?? 0)
+    const speed = velocity / 16
+    const service = bus?.service ?? ''
+    if (!bus || bus.ticks < previousTick) {
+      lastStop = bus?.stop ?? -1
+      lastSpeed = seal = brake = ding = 0
+      lastService = ''
+    }
+    if (bus) {
+      if (service !== lastService) {
+        if (lastService === 'closing' || lastService === 'opening') seal = t
+        if (service === 'closing') ding = t
+      }
+      if (lastStop >= 0 && lastStop !== bus.stop) ding = t
+      if (!velocity && lastSpeed > 0) brake = t
+    }
+    const shift = bus ? revs(bus) : 710
+    const idle = shift * 0.05 * (1 + 0.013 * Math.sin(t * 9.304) + 0.009 * Math.sin(t * 21.43))
+    const load = b?.throttle ? 1 : 0.52
+    const fader = bus ? (cab ? 0.68 : 1) : 0
+    firing.setTargetAtTime(idle * 3, t, 0.056)
+    alternator.setTargetAtTime(idle * 4.02, t, 0.1)
+    rumble.gain.setTargetAtTime(fader * (0.019 + 0.019 * load), t, 0.08)
+    blower.setTargetAtTime(fader * (0.077 + 0.123 * load + 0.06 * speed), t, load === 1 ? 0.26 : 1.04)
+    sidewall.setTargetAtTime(
+      fader *
+        Math.min(
+          0.39,
+          (b?.scrub ?? 0) * 0.47 + Math.max(0, Math.abs(angle((b?.h ?? 0) - (b?.tail ?? 0))) - 0.43) * 0.23,
+        ) *
+        speed,
+      t,
+      0.103,
+    )
+    const lowering = service === 'lowering'
+    const hiss = lowering ? 0.133 * (1.1 - (bus?.kneel ?? 0) * 0.82) : t - brake < 0.241 && brake ? 0.079 : 0
+    suspension.setTargetAtTime(fader * hiss, t, 0.038)
+    compressor.setTargetAtTime(service === 'rising' ? 0.066 * (0.4 + (bus?.kneel ?? 0)) : 0, t, 0.092)
+    piston.setTargetAtTime(service === 'opening' || service === 'closing' ? 0.096 : 0, t, 0.046)
+    latch.setTargetAtTime(seal && t - seal < 0.078 ? 0.285 : 0, t, 0.017)
+    warning.gain.setTargetAtTime(b && b.speed < -0.1 && (bus?.ticks ?? 0) % 97 < 37 ? 0.052 : 0, t, 0.03)
+    bell.gain.setTargetAtTime(
+      ding && t - ding < 0.083 ? 0.026 : 0,
+      t,
+      ding && t - ding < 0.083 ? 0.009 : 0.176,
+    )
+    const signal = bus?.horn ? (bus.ticks - bus.horn) / hz : 10
+    const answer = bus?.reply ? (bus.ticks - bus.reply) / hz : 10
+    friend.gain.setTargetAtTime(
+      fader * (signal < 0.161 || (signal > 0.252 && signal < 0.496) ? 0.054 : 0),
+      t,
+      0.034,
+    )
+    reply.gain.setTargetAtTime(fader * (answer < 0.31 ? 0.087 : 0), t, 0.021)
+    lastStop = bus?.stop ?? -1
+    lastService = service
+    previousTick = bus?.ticks ?? 0
+    lastSpeed = velocity
+    return idle
+  }
   let last = 0,
     beat = -1
 
-  return (run: View, settings: Settings, menu: boolean, quiet: boolean) => {
+  return (
+    run: View,
+    settings: Settings,
+    menu: boolean,
+    quiet: boolean,
+    city: BusView | null,
+    cab: boolean,
+  ) => {
     const t = context.currentTime
     if (t - last < 0.03 && t >= last) return
     last = t
-    const working = !menu && run.phase !== 'finished' && run.phase !== 'ready' && !quiet
-    const speed = Math.abs(run.speed)
+    const bus = quiet ? null : city
+    const idle = street(bus, t, cab)
+    const working = !menu && !city && run.phase !== 'finished' && run.phase !== 'ready' && !quiet
+    const speed = Math.abs(bus?.body.speed ?? run.speed)
     const spinning = working ? run.header / headerTime : 0
     const cutting = run.lastCut > 0 && run.ticks - run.lastCut < hz * 0.22
-    const frequency = 40 + speed * 3.1 + spinning * 9 + Math.sin(t * 7) * 0.5
+    const frequency = bus ? idle : 40 + speed * 3.1 + spinning * 9 + Math.sin(t * 7) * 0.5
     master.gain.setTargetAtTime(settings.sound && !document.hidden ? 0.5 : 0, t, 0.05)
     score.gain.setTargetAtTime(settings.music ? (menu ? 0.069 : 0.021) : 0, t, 0.45)
-    wind.setTargetAtTime(0.072 + 0.025 * Math.sin(t * 0.61), t, 0.3)
+    wind.setTargetAtTime(
+      bus?.body.speed ? (cab ? 0.04 : 0.076) + speed * 0.009 : 0.072 + 0.025 * Math.sin(t * 0.61),
+      t,
+      0.3,
+    )
     const moving = (run.header > 0 && run.header < headerTime) || (run.pipe > 0 && run.pipe < pipeTime)
     hydraulics.setTargetAtTime(working && moving ? 0.14 : 0, t, 0.054)
-    thud.setTargetAtTime(working && run.impact && run.ticks - run.impact < 12 ? 0.56 : 0, t, 0.032)
+    const impact = bus
+      ? bus.impact && bus.ticks - bus.impact < 12
+      : working && run.impact && run.ticks - run.impact < 12
+    thud.setTargetAtTime(impact ? 0.56 : 0, t, 0.032)
     const call = t % 14.5,
       syllable = call % 0.29
-    bird.gain.setTargetAtTime(call < 0.85 && syllable < 0.13 ? 0.009 : 0, t, 0.021)
+    bird.gain.setTargetAtTime(
+      (!city || bus?.stop === 2) && call < 0.85 && syllable < 0.13 ? 0.009 : 0,
+      t,
+      0.021,
+    )
     chirp.setTargetAtTime(1940 + 530 * Math.sin(syllable * 22) + 190 * call, t, 0.018)
     const next = Math.floor(t / 1.82)
     if (next !== beat) {
@@ -95,10 +206,18 @@ function soundscape(context: AudioContext) {
     diesel.setTargetAtTime(frequency, t, 0.083)
     pump.setTargetAtTime(2.019 * frequency, t, 0.125)
     rotor.setTargetAtTime(89 + speed * 10, t, 0.1)
-    motor.gain.setTargetAtTime(working ? 0.105 : 0, t, 0.15)
+    motor.gain.setTargetAtTime(
+      bus ? (cab ? 0.065 : 0.105) + (bus.body.throttle ? 0.054 : 0) : working ? 0.105 : 0,
+      t,
+      0.15,
+    )
     reel.gain.setTargetAtTime(0.026 * spinning, t, 0.09)
     grain.setTargetAtTime(!working ? 0 : run.phase === 'unloading' ? 0.15 : cutting ? 0.063 : 0, t, 0.125)
-    chassis.setTargetAtTime(working ? 0.18 + speed * 0.04 : 0, t, 0.1)
+    chassis.setTargetAtTime(
+      bus?.body.speed ? 0.085 + speed * 0.014 : working ? 0.18 + speed * 0.04 : 0,
+      t,
+      0.1,
+    )
     for (let i = 0; i < pads.length; i++)
       pads[i]?.setTargetAtTime((0.5 + 0.45 * Math.sin(t * (0.27 + 0.067 * i) + i * 2.9)) / (i + 1), t, 0.38)
   }
@@ -126,7 +245,13 @@ export function audio() {
     unlock,
     destroy,
     suspend,
-    update: (run: View, settings: Settings, menu: boolean, paused: boolean) =>
-      mix?.(run, settings, menu, paused),
+    update: (
+      run: View,
+      settings: Settings,
+      menu: boolean,
+      paused: boolean,
+      bus: BusView | null,
+      cab: boolean,
+    ) => mix?.(run, settings, menu, paused, bus, cab),
   }
 }

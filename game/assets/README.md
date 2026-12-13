@@ -4,12 +4,12 @@ Design against the [Dreamlike concept and Gutland capture](../../ART-DIRECTION.m
 
 ## Rebuilding
 
-[Fleet 317](scripts/bus/README.md) is the Level 3 Blender source. It has a separate generator and export check while the playable game ends at the trailer. The harvest commands below leave the bus untouched.
+[Fleet 317](scripts/bus/README.md) is the Level 3 Blender source. The shared build now exports the bus alongside the field vehicles. The bus generator and motion checks remain separate. The game places the root at the turntable and uses metres throughout.
 
 Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `BLENDER` to an executable path if Blender is outside PATH and the standard macOS location.
 
 - `bun run assets:check` reads the sources and shipped files without starting Blender or cwebp. It checks hashes, GLB structure, triangle and byte counts, named attachment points, required metadata and unregistered exports.
-- `bun run assets` exports the saved editable scenes in background mode, encodes the texture sources, bakes the valley and refreshes the manifest. Review the diff before accepting changes.
+- `bun run assets` exports the saved editable scenes in background mode, bakes the passenger mesh, encodes the texture sources, bakes the valley and refreshes the manifest. Review the diff before accepting changes.
 - `bun run assets -- --generate` rebuilds the scenes from the modelling script before export. **This replaces the generated Blender scenes.** Preserve hand edits first or move the asset to a separate hand-authored source.
 
 ## Ownership and layout
@@ -20,7 +20,7 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 | `scripts/` | Authoring, export and verification code |
 | [`sources/`](sources/README.md) | Driver head geometry, extraction recipe and license |
 | [`textures/`](textures/README.md) | Photo textures and generation notes |
-| `../public/models/` | Gzip-compressed binary glTF exports |
+| `../public/models/` | Gzip-compressed binary glTF vehicles and a shared passenger face |
 | `../public/textures/` | WebP maps |
 | `../public/valley.bin.gz` | Linear RGBA horizon and single-channel cloud transmission |
 | `manifest.json` | Source, attribution, usage terms, SHA-256, mesh triangles, raw and gzip bytes |
@@ -53,5 +53,8 @@ Both vehicles use authored pivots at scale 1, yaw 0. Keep them when replacing th
 | --- | --- | --- |
 | `combine.blend` | Front axle centre projected onto the ground. Rear axle 3.57 m behind. Knife 3.94 m ahead and 10 m wide. The guards extend to 10.132 m. | The front and rear tyre radii are 1.043 m and 0.838 m. At the starting pose the tread is within 1 mm of the soil. The extended outlet sits 6.8 m to the left and 0.33 m behind the front axle. |
 | `truck.blend` | Trailer centre at (−26, −52). Place the visual 5 mm below the pivot to seat the tyres. | The sides enclose the grain. The cab points along −Z to the gate. |
+| `bus.blend` | On the road under the hinge. The front and rear axles are 7.50 m ahead and 4.65 m behind it. | The bus is 18 m long, 2.55 m wide and 3.32 m high. The centre axle is 1.65 m ahead of the hinge. Door centres are 9 m ahead and 3 m behind it. |
 
 The browser check transforms model vertices into world coordinates after a rendered frame. Recheck wheel contact, guard clearance, the unfolded pipe and the load in motion when changing either scene. [Vehicle animation](../src/world/vehicles.ts) owns the moving parts. The [field geometry](../src/simulation/field.ts) owns collision and scoring.
+
+The [Line 10 browser check](../tests/line-browser.ts) measures the doors and wheels through a kneel and plays both legs from keyboard events. [Fleet animation](../src/city/fleet.ts) packs rigid surfaces per moving frame and retains the eight joint targets. The bus export contains 63,245 triangles of stored geometry. Multiple wheels and seats share the meshes. The runtime budget includes their repeated draws, the separate driver, passengers, shadows and extra cameras.

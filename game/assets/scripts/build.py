@@ -16,6 +16,10 @@ ASSETS = SCRIPTS.parent
 GAME = ASSETS.parent
 PUBLIC = GAME / "public"
 TEXTURES = {
+    "asphalt": ("worn_asphalt", "diff", "Amal Kumar", 1024, 82),
+    "asphalt-normal": ("worn_asphalt", "nor_gl", "Amal Kumar", 768, 77),
+    "limestone": ("plaster_stone_wall_01", "diff", "Charlotte Baglioni", 768, 81),
+    "limestone-normal": ("plaster_stone_wall_01", "nor_gl", "Charlotte Baglioni", 512, 76),
     "timber": ("rough_wood", "diff", "Rob Tuytel", 768, 82),
     "timber-normal": ("rough_wood", "nor_gl", "Rob Tuytel", 512, 81),
     "bark": ("bark_brown_02", "diff", "Rob Tuytel", 512, 78),
@@ -27,6 +31,9 @@ TEXTURES = {
     "straw": ("withered_grass", "diff", "Charlotte Baglioni", 768, 80),
 }
 VEHICLES = {
+    "bus": {"Front · coachwork", "Rear · coachwork", "Bellows", "Front door A", "Front door B",
+            "Rear door A", "Rear door B", "Steer L", "Steer R", "Centre L", "Centre R",
+            "Drive L", "Drive R", "Steering wheel", "Speed needle", "Rev needle", "Split mirrors"},
     "combine": {
         "Body",
         "Service fittings",
@@ -124,6 +131,19 @@ def manifest(directory):
                 **measure(dest),
             )
         )
+    face = directory / "models" / "passenger.bin.gz"
+    data = gzip.decompress(face.read_bytes())
+    marker, vertices, triangles = struct.unpack_from("<4sHH", data)
+    if (marker != b"FACE" or len(data) != 8 + 6 * (vertices + triangles)
+            or not 1 <= triangles <= 650 or max(struct.unpack_from(f"<{3 * triangles}H", data, 8 + 6 * vertices)) >= vertices):
+        raise ValueError("Invalid passenger mesh")
+    files.append(dict(
+        source="assets/sources/head.mesh",
+        sourceSha256=digest(ASSETS / "sources" / "head.mesh"),
+        origin="MakeHuman adult head subset, see assets/sources/README.md",
+        usage="CC0-1.0", vertices=vertices, triangles=triangles,
+        export="public/models/passenger.bin.gz", **measure(face),
+    ))
     baked = directory / "valley.bin.gz"
     if len(gzip.decompress(baked.read_bytes())) != 512 * 64 * 4 + 256 * 256:
         raise ValueError("Invalid reflected horizon or cloud mask")
@@ -150,7 +170,7 @@ def manifest(directory):
         )
     )
     return dict(
-        version=2,
+        version=3,
         driver=dict(
             origin="https://github.com/makehumancommunity/makehuman",
             revision="a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
@@ -158,7 +178,7 @@ def manifest(directory):
             source="assets/sources/head.mesh",
             sourceSha256=digest(ASSETS / "sources" / "head.mesh"),
         ),
-        scripts={f.name: digest(f) for f in sorted(SCRIPTS.glob("*.py"))},
+        scripts={str(f.relative_to(SCRIPTS)): digest(f) for f in sorted(SCRIPTS.rglob("*.py"))},
         assets=files,
     )
 
@@ -184,7 +204,12 @@ def main():
             (staging / "textures").mkdir()
             for name in VEHICLES:
                 scene = ASSETS / "blender" / f"{name}.blend"
-                if options.generate:
+                if options.generate and name == "bus":
+                    generated = staging / "bus.blend"
+                    subprocess.run([*base, "--python-exit-code", "1", "--python", str(SCRIPTS / "bus/model.py"),
+                                    "--", str(generated)], check=True, env=env)
+                    shutil.copyfile(generated, scene)
+                elif options.generate:
                     subprocess.run(
                         [
                             *base,
@@ -206,7 +231,7 @@ def main():
                         "--python-exit-code",
                         "1",
                         "--python",
-                        str(SCRIPTS / "export.py"),
+                        str(SCRIPTS / ("bus/check.py" if name == "bus" else "export.py")),
                         "--",
                         str(Path(tmp) / f"{name}.glb"),
                     ],
@@ -217,6 +242,12 @@ def main():
                 (staging / "models" / f"{name}.glb.gz").write_bytes(
                     gzip.compress(glb, compresslevel=9, mtime=0)
                 )
+            face = staging / "passenger.bin"
+            subprocess.run([*base, "--python-exit-code", "1", "--python", str(SCRIPTS / "people.py"),
+                            "--", str(face)], check=True, env=env)
+            (staging / "models" / "passenger.bin.gz").write_bytes(
+                gzip.compress(face.read_bytes(), compresslevel=9, mtime=0)
+            )
             for name, (key, channel, _, size, quality) in TEXTURES.items():
                 source = ASSETS / "textures" / f"{key}_{channel}_1k.jpg"
                 dest = staging / "textures" / f"{name}.webp"
