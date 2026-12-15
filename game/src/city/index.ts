@@ -9,6 +9,7 @@ import { contacts } from './contact.ts'
 import { District } from './district.ts'
 import { fleet } from './fleet.ts'
 import { gardens } from './gardens.ts'
+import { volumes } from './indirect.ts'
 import { cathedral, skyline, station, viaduct } from './landmarks.ts'
 import { Lettering } from './lettering.ts'
 import { pennants } from './pennants.ts'
@@ -34,15 +35,17 @@ export async function buildCity(
   shared: Surfaces,
   service: BusView,
   preheat: boolean,
-  quality: Quality,
+  hdr: boolean,
 ) {
   const abort = new AbortController()
   const cancel = () => abort.abort()
   app.on('destroy', cancel)
   try {
-    const [vehicle, face] = await Promise.all([
+    const [vehicle, face, street, seats] = await Promise.all([
       model('bus', abort.signal),
       compressed('./models/passenger.bin', abort.signal),
+      compressed('./luxembourg.bin', abort.signal),
+      compressed('./saloon.bin', abort.signal),
     ])
     const surfaces = names.map(
       (name) => new Asset(name, 'texture', { url: `./textures/${name}.webp` }, { srgb: false }),
@@ -65,7 +68,7 @@ export async function buildCity(
     function stage() {
       for (const child of [...app.root.children]) if (!keep.has(child)) child.reparent(root)
     }
-    const light = sunlight(app, camera, sky, maps, shared, detail, rear)
+    const light = sunlight(app, camera, sky, maps, shared, detail, rear, volumes(app, street, seats))
     const city = new District(app, light, detail, rear)
     const signs = new Lettering()
     const bus = fleet(app, vehicle.resource, light, detail, rear)
@@ -98,7 +101,12 @@ export async function buildCity(
     lamps(city)
     await next()
     for (const [i, path] of streets.entries()) {
-      await blocks(city, signs, path, i, next)
+      await blocks(signs, path, i, next, ({ face, ground, h, main, detail, reflection, bakery }) => {
+        if (bakery) light.bakery.set([face.x, ground, face.z])
+        city.reflect(reflection, face.x, ground, face.z, h)
+        city.place(main, face.x, ground, face.z, h)
+        city.place(detail, face.x, ground, face.z, h, true)
+      })
       await next()
       await city.flush(next)
       await next()
@@ -112,7 +120,7 @@ export async function buildCity(
     signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)
-    warm(app, root, quality !== 'low')
+    warm(app, root, hdr, { rear })
     const view = viewpoints(app, camera)
     function update(
       run: BusView,

@@ -76,8 +76,8 @@ export function reflections(
   const leading = pane(root, camera, layer, 0),
     trailing = pane(root, camera, layer, 1),
     end = pane(root, camera, layer, 2)
-  const materials = [light.panes, light.windshield]
-  const on = new Float32Array(3)
+  const materials = [light.panes, light.windshield, light.bus]
+  const on = new Float32Array(4)
   for (const material of materials) {
     material.setParameter('reflectFrontVP', leading.matrix)
     material.setParameter('reflectTailVP', trailing.matrix)
@@ -87,7 +87,8 @@ export function reflections(
   const offset = new Vec3()
   return (mode: BusCamera, q: Quality) => {
     const outside = (mode === 'chase' || mode === 'scenic') && q !== 'low'
-    light.panes.opacity = mode === 'saloon' || mode === 'kerb' || mode === 'cab' ? 0.089 : 0.744
+    const inside = mode === 'saloon' || mode === 'kerb' || mode === 'cab'
+    light.panes.opacity = inside ? 0.089 : 0.744
     const eye = offset.sub2(camera.getPosition(), bus.front.getPosition())
     const aft = eye.dot(bus.back.forward) < 0
     const headSide = eye.dot(bus.front.right)
@@ -98,6 +99,7 @@ export function reflections(
     on[0] = Number(!!a)
     on[1] = Number(!!b)
     on[2] = Number(!!c)
+    on[3] = Number(inside)
     for (const material of materials) {
       material.setParameter('reflectFront', a ?? sky)
       material.setParameter('reflectTail', b ?? sky)

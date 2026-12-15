@@ -123,6 +123,10 @@ On the development server, compare one effect at a time with `?indirect=0`, `?re
 
 The [Blender bus](assets/scripts/bus/README.md) keeps the suspension, wheels, dial needles, steering, rocker switches, folding joint and four door leaves on their own frames. High and Medium use the engine's planar renderer for exterior reflections. Both the front and rear saloon have their own plane. The cab has three live mirrors, including the aisle. Reflections, flags, walking, sitting, sound, photos and replay cuts do not control the physics.
 
+[Baked light](assets/README.md#luxembourg-and-fleet-317) follows both routes. The same sky visibility and reflected sunlight reach the buildings and the moving coach. The saloon has its own lighting in the two suspension frames. The bakery lamps illuminate the counter and pavement. The enamel picks up the street from the existing window reflection cameras. On compatible High and Medium devices the city has a separate golden-hour grade with a cooler shadow colour.
+
+In the development build, use `?indirect=0` for uniform sky and ground fill, `?saloon=0` to remove the interior lighting volume or `?cityGrade=0` for the harvest grade. Compare the same [Line 10 recording](../docs/LEVEL-3.md#reproduce-the-gallery) with each switch. Check the boarding step, the cream stripe under the trees, the road from the cab and the aisle on the bridge.
+
 ## Night rendering
 
 [Bangkok](src/bangkok/index.ts) loads during the bus leg or on demand in practice. The [Ducatij](assets/scripts/ducatij/), [traffic fleet](assets/scripts/bangkok/) and thirteen surface and city maps load separately from the opening field. The [material scans](assets/textures/README.md) include aggregate, fractures, concrete and leather. Street cameras supply local reflections, and the headlamp casts shadows from its position on the sprung frame. On High, the HDR camera integrates scattering through the air and darkens contact edges. In helmet view the rear camera feeds the two stem mirrors and a lens effect refracts the street through droplets.

@@ -19,8 +19,9 @@ export function warm(
   app: Application,
   root: Entity,
   hdr: boolean,
-  headlights?: { pass: number; layer: number },
+  secondary: { pass: number; layer: number } | { rear: number },
 ) {
+  const headlights = 'pass' in secondary ? secondary : undefined
   const daylight = !headlights
   const layer = app.scene.layers.getLayerById(LAYERID_WORLD)
   if (!layer) return
@@ -41,6 +42,13 @@ export function warm(
   if (hdr) eye.gammaCorrection = GAMMA_NONE
   depth.toneMapping = daylight ? TONEMAP_NONE : TONEMAP_NEUTRAL
   const projector = headlights ? new Camera(device) : null
+  // The Low player view tone maps directly, but the three cab mirrors still write linear light to sRGB.
+  const mirrors = daylight && !hdr ? new Camera(device) : null
+  if (mirrors) {
+    mirrors.shaderParams.toneMapping = TONEMAP_NONE
+    mirrors.shaderParams.srgbRenderTarget = true
+  }
+  const mirrored = new Set<number>()
   const occluders = new Set<number>()
   const programs = new Set<string>()
   const samples: MeshInstance[] = []
@@ -49,6 +57,12 @@ export function warm(
     for (const sample of render.meshInstances) {
       if (!sample.material || !sample.mesh) continue
       if (headlights && render.layers.includes(headlights.layer)) occluders.add(sample.material.id)
+      if (
+        mirrors &&
+        'rear' in secondary &&
+        (render.layers.includes(LAYERID_WORLD) || render.layers.includes(secondary.rear))
+      )
+        mirrored.add(sample.material.id)
       const key = [
         sample.material.id,
         sample.instancingCount > 0,
@@ -65,6 +79,7 @@ export function warm(
   function stop() {
     view.destroy()
     caster.destroy()
+    mirrors?.destroy()
     projector?.destroy()
     app.off('update', advance)
     app.off('destroy', stop)
@@ -85,6 +100,8 @@ export function warm(
     }
     item.material?.prepareForRender(device, scene)
     item.getShaderInstance(SHADER_FORWARD, lights, scene, eye, format)
+    if (mirrors && item.material && mirrored.has(item.material.id))
+      item.getShaderInstance(SHADER_FORWARD, lights, scene, mirrors.shaderParams, format)
     if (main && hdr && item.material?.depthWrite)
       item.getShaderInstance(SHADER_PREPASS, unlit, scene, depth, format)
     if (main && headlights && projector && item.material && occluders.has(item.material.id))

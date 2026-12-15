@@ -243,7 +243,7 @@ function meshCrowd(app: Application, m: CityLight, figures: Figure[], b: Batch) 
   model.setColors32(b.colors)
   model.setIndices(b.indices)
   model.update()
-  const entity = draw(app, 'Early shift', model, m.solid, true)
+  const entity = draw(app, 'Early shift', model, m.passengers, true)
   const mi = entity.render?.meshInstances[0]
   if (!mi) throw new Error('Empty passenger mesh')
   const bounds = new BoundingBox(new Vec3(), new Vec3(98, 7, 98))

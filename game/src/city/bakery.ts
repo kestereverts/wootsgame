@@ -14,7 +14,7 @@ function loaves(b: Batch, x: number, y: number, z: number) {
   }
 }
 export function bakery(
-  signs: Lettering,
+  signs: Pick<Lettering, 'sign'>,
   b: Batch,
   d: Batch,
   w: number,
