@@ -14,7 +14,7 @@ import { assets } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
 import { verge } from './crops.ts'
-import { exposure } from './exposure.ts'
+import { exposure, type Lighting } from './exposure.ts'
 import { fence } from './fence.ts'
 import { meadow } from './grass.ts'
 import { terrain, woodland } from './land.ts'
@@ -69,7 +69,7 @@ export async function landscape(app: Application) {
   }
   function quality(value: Quality) {
     q = value
-    film(q, atNight)
+    film(q, currentLighting)
     const sun = light.sun.light
     if (sun) {
       sun.shadowResolution = profiles[q].shadow
@@ -109,7 +109,17 @@ export async function landscape(app: Application) {
   const harvestShadows = harvestSun.castShadows
   async function prepare(service: BusView, preheat: boolean) {
     const { buildCity } = await import('../city/index.ts')
-    const city = await buildCity(app, camera, detail.id, rear.id, sky, light, service, preheat, q)
+    const city = await buildCity(
+      app,
+      camera,
+      detail.id,
+      rear.id,
+      sky,
+      light,
+      service,
+      preheat,
+      !!frame && q !== 'low',
+    )
     citySun = city.sun
     return city
   }
@@ -120,15 +130,16 @@ export async function landscape(app: Application) {
     const { buildBangkok } = await import('../bangkok/index.ts')
     return buildBangkok(app, camera, avenue, detail.id, rear.id, preheat, q, frame)
   }
-  let atNight = false
-  function night(value: boolean) {
-    if (value === atNight) return
-    atNight = value
+  let currentLighting: Lighting = 'field'
+  function setLighting(value: Lighting) {
+    if (value === currentLighting) return
+    currentLighting = value
+    const daylight = value !== 'night'
     // A disabled directional light retains its shadow map. Release both day
     // maps during the night leg and let the next daylight view allocate its own.
-    harvestSun.castShadows = harvestShadows && !value
-    if (citySun?.light) citySun.light.castShadows = !value
-    film(q, atNight)
+    harvestSun.castShadows = harvestShadows && daylight
+    if (citySun?.light) citySun.light.castShadows = daylight
+    film(q, currentLighting)
   }
   return {
     camera,
@@ -139,6 +150,6 @@ export async function landscape(app: Application) {
     farm,
     prepare,
     prepareNight,
-    night,
+    setLighting,
   }
 }

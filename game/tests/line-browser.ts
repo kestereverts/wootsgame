@@ -72,7 +72,16 @@ await inspect(
         }
       })
     }
+    const lightingRequests = () =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .map((entry) => new URL(entry.name).pathname)
+          .filter((path) => /\/(luxembourg|saloon)\.bin\.gz$/.test(path))
+          .sort(),
+      )
     await capture('home')
+    assert.deepEqual(await lightingRequests(), [])
     await click('speedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     assert.equal(
@@ -86,6 +95,7 @@ await inspect(
     assert.ok(await page.locator('#cityLoad').isHidden())
     assert.ok(await page.locator('#results').isHidden())
     assert.equal(await stored(old), null)
+    assert.deepEqual(await lightingRequests(), ['/luxembourg.bin.gz', '/saloon.bin.gz'])
     await capture('handover')
     await drive(bus)
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)

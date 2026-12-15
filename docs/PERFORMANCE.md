@@ -154,6 +154,26 @@ The [Bangkok browser suite](../game/tests/bangkok-browser.ts) checks deferred re
 
 ## Main game Line 10
 
+### Golden hour lighting
+
+On 15 December 2026, Chrome 159.0.8154.59 on Apple M5, ANGLE Metal and WebGL 2 played the [rules 3 route](../game/tests/bus-route.ts) from seed `4755544c414e442d57484541542d3031` for 27,437 ticks. The production build used `2ad069c` plus the lighting changes on `feat/luxembourg-lighting`. The High run used the 1920 × 1080 viewport and matching internal resolution, the [mixed camera cuts](../game/tests/benchmark.ts) and normal speed. It averaged **60.0 fps** over 13,720 frames, with no intervals over 50 ms.
+
+| Measure | Median | p95 | p99 | Peak |
+| --- | ---: | ---: | ---: | ---: |
+| Frame interval (ms) | 16.7 | 16.7 | 16.8 | 16.8 |
+| Draw calls | 178 | 225 | 234 | 242 |
+| Submitted triangles | 932,793 | 1,354,406 | 1,382,542 | 1,382,830 |
+
+In matched 10× High resource checks before and after the lighting pass, median and peak draws stayed at 178 and 242 and peak triangle submissions stayed at 1,382,830. Peak tracked textures rose from 189.82 to 192.09 MiB and tracked GPU resources from 301.67 to 303.93 MiB. The [two volumes](../game/assets/README.md#luxembourg-and-fleet-317) add 198,128 compressed bytes to the deferred city load. The [browser test](../game/tests/line-browser.ts) checks that neither loads with the opening field.
+
+The full-speed run used `city-DSec6F5Y.js` before the separate mirror warm-up change for devices without HDR. The [handover check](../game/tests/handover.ts) saw no loading frames or intervals over 50 ms at either transfer. The field-to-bus cut linked no programs. The Bangkok cut linked eight. After both transfers the engine tracked 243.79 MiB of textures and 427.25 MiB total. The [cold start](../game/tests/startup.ts) took 2.183 seconds with the cache disabled, a 20 Mbit/s connection and 20 ms latency on local preview. The initial transfer including audio was 3,867,045 bytes.
+
+On Low, the 28,972-tick boulevard replay initially linked ten shader programs around the first cab switch. One accelerated run took 50.1 ms for a frame at 22.825 s. The [warm-up](../game/src/city/warm.ts) now prepares the linear output used by the sRGB mirrors alongside the directly tone-mapped view. Repeating `LONG=1 RATE=10 PROFILE=1 bun run benchmark low bus` recorded zero links during playback. A separate 10× run without profiling at 1333 × 750 internal resolution recorded 16.7 / 16.7 / 16.8 / 16.8 ms intervals, no frames over 50 ms, 140 median and 192 peak draws, 1,280,458 peak triangles and 214.83 MiB tracked. This exercises the reduced preset on the same M5. Physical phones and lower-end hardware remain untested.
+
+The build including the mirror warm-up (`city-Chlj7Qi-.js`) totals 4,925,850 bytes including 715,649 bytes of scripts before Bangkok, excluding audio. Both remain within budget.
+
+### Earlier Line 10 measurements
+
 Measured 13 December 2026 in Chrome 159.0.8154.58 on Apple M5, ANGLE Metal, WebGL 2. Source base `7eb50dd` plus the uncommitted Level 3 changes. The production scripts have these SHA-256 digests.
 
 | Bundle | SHA-256 |

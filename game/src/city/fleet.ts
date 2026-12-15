@@ -317,6 +317,12 @@ export function fleet(
   const folds = joint.render?.meshInstances.map((mi) => mi.morphInstance) ?? []
   if (!folds?.length || folds.some((f) => !f)) throw new Error('Missing 317 joint morphs')
   const mirrors = assemble(app, model, m, detail, rear)
+  const frontSpace = new Mat4(),
+    rearSpace = new Mat4()
+  for (const material of [m.bus, m.passengers, m.operator]) {
+    material.setParameter('frontSpace', frontSpace.data)
+    material.setParameter('rearSpace', rearSpace.data)
+  }
   const gallery = new Vec3(0.039, 1.733, 4.015),
     saloonEye = new Vec3()
   const operator = driver(app, front, m.operator, detail)
@@ -351,6 +357,8 @@ export function fleet(
     back.setLocalPosition(x, y, 0)
     front.setLocalEulerAngles(b.pitch * deg, 0, (b.roll - roll) * deg)
     back.setLocalEulerAngles(b.pitch * deg, 0, (b.rearRoll - roll) * deg)
+    frontSpace.invert(front.getWorldTransform())
+    rearSpace.invert(back.getWorldTransform())
     if (bend !== previousBend || roll !== previousRoll) {
       const a = Math.sin(bend),
         c = Math.cos(bend) - 1,

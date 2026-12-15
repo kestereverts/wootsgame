@@ -269,6 +269,21 @@ def manifest(directory):
             **measure(baked),
         )
     )
+    for name, script, size, inputs in [
+        ("luxembourg", "luxembourg.ts", 288 * 288 * 7 * 4,
+         ["src/city/daylight.ts", "src/city/blocks.ts", "src/simulation/streets.ts",
+          "src/simulation/articulation.ts", "src/simulation/random.ts"]),
+        ("saloon", "bus/lighting.py", 16 * 108 * 16 * 2, ["assets/blender/bus.blend"]),
+    ]:
+        path = directory / f"{name}.bin.gz"
+        if len(gzip.decompress(path.read_bytes())) != size:
+            raise ValueError(f"Invalid {name} lighting volume")
+        files.append(dict(
+            source=f"assets/scripts/{script}", sourceSha256=digest(SCRIPTS / script),
+            inputs={key: digest(GAME / key) for key in inputs},
+            origin="Line 10 street blocks and sunlight" if name == "luxembourg" else "Fleet 317 saloon and diffusers",
+            usage="Project-owned artwork", export=f"public/{path.name}", **measure(path),
+        ))
     sky = "../prototypes/atmosphere/sunrise.webp"
     files.append(
         dict(
@@ -299,10 +314,38 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--audio", action="store_true")
+    mode.add_argument("--lighting", action="store_true")
     mode.add_argument("--generate", action="store_true")
     options = parser.parse_args()
     index = ASSETS / "manifest.json"
-    if options.audio:
+    blender = (os.getenv("BLENDER") or shutil.which("blender")
+               or "/Applications/Blender.app/Contents/MacOS/Blender")
+    base = [blender, "--background", "--factory-startup", "--disable-autoexec"]
+
+    def lighting(staging):
+        subprocess.run(["bun", SCRIPTS / "luxembourg.ts", staging / "luxembourg.bin.gz"], check=True)
+        subprocess.run([*base, ASSETS / "blender/bus.blend", "--python-exit-code", "1",
+                        "--python", SCRIPTS / "bus/lighting.py", "--", staging / "saloon.bin.gz"],
+                       check=True, env=dict(os.environ, HOME=str(staging), BLENDER_USER_RESOURCES=str(staging)))
+
+    if options.lighting:
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp)
+            lighting(staging)
+            for name in ("luxembourg.bin.gz", "saloon.bin.gz"):
+                shutil.copyfile(staging / name, PUBLIC / name)
+        result = json.loads(index.read_text())
+        result["scripts"]["build.py"] = digest(SCRIPTS / "build.py")
+        result["scripts"]["bus/lighting.py"] = digest(SCRIPTS / "bus/lighting.py")
+        exports = {"public/luxembourg.bin.gz", "public/saloon.bin.gz"}
+        old = [a for a in result["assets"] if a.get("export") not in exports]
+        fresh = manifest(PUBLIC)
+        if old != [a for a in fresh["assets"] if a.get("export") not in exports]:
+            raise SystemExit("Unrelated asset changes. Check the full asset build.")
+        result["assets"] = fresh["assets"]
+        result["scripts"] = dict(sorted(result["scripts"].items()))
+        index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    elif options.audio:
         with tempfile.TemporaryDirectory() as tmp:
             staging = Path(tmp)
             env = dict(os.environ, WOOT_AUDIO_OUTPUT=tmp)
@@ -320,12 +363,6 @@ def main():
                             if not asset.get("export", "").startswith("public/audio/")] + exports
         index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     elif not options.check:
-        blender = (
-            os.getenv("BLENDER")
-            or shutil.which("blender")
-            or "/Applications/Blender.app/Contents/MacOS/Blender"
-        )
-        base = [blender, "--background", "--factory-startup", "--disable-autoexec"]
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, HOME=tmp, BLENDER_USER_RESOURCES=tmp)
             staging = Path(tmp)
@@ -413,8 +450,10 @@ def main():
                 ["bun", str(SCRIPTS / "bake.ts"), str(staging / "valley.bin.gz")],
                 check=True,
             )
+            lighting(staging)
             result = manifest(staging)
-            shutil.copyfile(staging / "valley.bin.gz", PUBLIC / "valley.bin.gz")
+            for name in ("valley.bin.gz", "luxembourg.bin.gz", "saloon.bin.gz"):
+                shutil.copyfile(staging / name, PUBLIC / name)
             for folder in ("models", "textures"):
                 shutil.copytree(staging / folder, PUBLIC / folder, dirs_exist_ok=True)
             index.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")

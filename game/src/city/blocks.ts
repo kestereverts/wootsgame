@@ -16,7 +16,6 @@ import {
 import { Batch, type Point, shade } from '../world/mesh.ts'
 import { signCase } from '../world/signs.ts'
 import { bakery as fournil } from './bakery.ts'
-import type { District } from './district.ts'
 import { type Lettering, shops } from './lettering.ts'
 
 const facades = [0xf1d6ac, 0xecc89d, 0xcba985, 0xe5ddd0, 0xffe6bc, 0xc49270, 0xd3c2a4, 0xe3aa83, 0xc2b0a1]
@@ -132,8 +131,7 @@ function dormer(base: Batch, detail: Batch, x: number, y: number) {
 }
 
 function row(
-  city: District,
-  signs: Lettering,
+  signs: Pick<Lettering, 'sign'>,
   p: RoadPoint,
   side: number,
   width: number,
@@ -346,17 +344,22 @@ function row(
       )
     }
   }
-  city.reflect(reflection, face.x, ground, face.z, h)
-  city.place(b, face.x, ground, face.z, h)
-  city.place(d, face.x, ground, face.z, h, true)
+  // Masonry alpha carries height in metres from -4 to 26 through world-space batching.
+  for (const mesh of [b, d]) {
+    for (let i = 1, j = 3; i < mesh.p.length; i += 3, j += 4) {
+      const y = mesh.p[i] ?? 0
+      mesh.colors[j] = Math.max(0, Math.round((Math.min(y, floors) + 4) * 8.5))
+    }
+  }
+  return { face, ground, h, width, depth, floors, wall, bakery, main: b, detail: d, reflection }
 }
 
 export async function blocks(
-  city: District,
-  signs: Lettering,
+  signs: Pick<Lettering, 'sign'>,
   path: RoadPoint[],
   index: number,
   yieldFrame: () => Promise<void>,
+  place: (building: ReturnType<typeof row>) => void,
 ) {
   let count = 0
   const rng = stream(speedrunSeed, `Quartier ${index}`)
@@ -380,7 +383,7 @@ export async function blocks(
       if (path === approach && p.z > 80 && p.z < 140 && side === 1 && Math.abs(p.z - 108) < 11 && !bakery)
         continue
       if (!bakery && rng() < 0.056 && path !== approach) continue
-      row(city, signs, p, side, w, Math.floor(rng() * 113), rng, bakery)
+      place(row(signs, p, side, w, Math.floor(rng() * 113), rng, bakery))
       if (++count % 8 === 0) await yieldFrame()
     }
   }

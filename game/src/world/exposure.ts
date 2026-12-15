@@ -27,6 +27,8 @@ function supportsSamples(app: Application, samples: number) {
   return counts instanceof Int32Array && counts.includes(samples)
 }
 
+export type Lighting = 'field' | 'city' | 'night'
+
 export function exposure(app: Application, camera: CameraComponent) {
   const device = app.graphicsDevice
   const samples = 4
@@ -62,7 +64,9 @@ export function exposure(app: Application, camera: CameraComponent) {
     rain.steps = 11
     app.on('destroy', () => frame.destroy())
   }
-  function setExposure(quality: Quality, night = false) {
+  function setExposure(quality: Quality, lighting: Lighting) {
+    const night = lighting === 'night'
+    const city = lighting === 'city' && enabled('cityGrade')
     if (!frame) return
     frame.enabled = quality !== 'low'
     const lens = frame.getEffect('visor')
@@ -72,10 +76,14 @@ export function exposure(app: Application, camera: CameraComponent) {
     frame.volumetricFog.enabled = night && quality !== 'low' && enabled('scattering')
     frame.volumetricFog.scale = quality === 'high' ? 0.5 : 0.31
     frame.volumetricFog.localSteps = quality === 'high' ? 10 : 6
-    frame.bloom.threshold = night ? 0.94 : 1.16
-    frame.grading.saturation = night ? 0.943 : 1.035
+    frame.bloom.threshold = night ? 0.94 : city ? 1.09 : 1.16
+    frame.grading.saturation = night ? 0.943 : city ? 0.976 : 1.035
     frame.grading.mixerBlue.set(night ? -0.003 : -0.017, night ? 0.002 : 0.014, night ? 0.985 : 1.025)
     frame.grading.mixerRed.set(night ? 1.008 : 1.02, night ? 0.002 : -0.012, 0)
+    if (city) {
+      frame.grading.mixerBlue.set(-0.034, 0.016, 1.063)
+      frame.grading.mixerRed.set(1.042, -0.014, -0.016)
+    }
     frame.bloom.intensity = enabled('grade') ? (night ? 0.083 : quality === 'high' ? 0.039 : 0.023) : 0
     frame.update()
   }

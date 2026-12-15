@@ -14,6 +14,7 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 
 - `bun run assets:check` reads the sources and shipped files without starting Blender or cwebp. It checks hashes, GLB structure, triangle and byte counts, named attachment points, required metadata and unregistered exports.
 - `bun run assets` exports the saved editable scenes in background mode, bakes the passenger mesh, encodes the texture sources, bakes the valley and refreshes the manifest. Review the diff before accepting changes.
+- `bun run assets -- --lighting` rebuilds the two Line 10 lighting volumes with Bun and Blender. It leaves the models, textures and audio alone. The full asset build includes both volumes.
 - `bun run assets -- --generate` rebuilds the scenes from the modelling script before export. **This replaces the generated Blender scenes.** Preserve hand edits first or move the asset to a separate hand-authored source.
 
 ## Ownership and layout
@@ -29,6 +30,7 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 | `../public/models/` | Gzip-compressed binary glTF vehicles and a shared passenger face |
 | `../public/textures/` | WebP maps |
 | `../public/valley.bin.gz` | Linear RGBA horizon and single-channel cloud transmission |
+| `../public/luxembourg.bin.gz`, `../public/saloon.bin.gz` | Line 10 street and interior lighting, loaded with the bus |
 | `manifest.json` | Source, attribution, usage terms, SHA-256, mesh triangles, raw and gzip bytes |
 
 Keep proprietary source material and working backups outside the public directory. Register new assets and document rights before use. Include any required credits. Store the source and build recipe alongside the export. For generated assets record the tool, settings and inputs. Pin the toolchain for reproduction. Compare exported GLBs, since Blender can change internal save metadata.
@@ -51,6 +53,14 @@ The [baker](scripts/bake.ts) follows [the same placement and sun angles](../src/
 The first 131,072 bytes after decompression are a 512 × 64 RGBA8 horizon. Alpha masks the sky. Mip levels soften the reflection on rough materials. The remaining 65,536 bytes are a tileable 256 × 256 R8 map of cloud gaps from the cosmetic `cloud breaks` stream. Sample along the sun direction for consistent illumination in the air and on surfaces. The panorama supplies sky colour. The directional light supplies the specular sun.
 
 The [manifest](manifest.json) records the baker, layout, terrain, field dimensions and random stream source hashes. To check a bake independently, run `bun assets/scripts/bake.ts /tmp/valley.bin.gz` and compare it with the shipped file. Keep the standing crop out of the bake. The [runtime lighting](../src/world/daylight.ts) uses the live harvest mask for ground colour.
+
+## Luxembourg and fleet 317
+
+The [street baker](scripts/luxembourg.ts) runs the [seeded generator](../src/city/blocks.ts) along both routes. It rasterises the footprint, eaves, approximate roof slope and plaster reflectance of each block at half-metre spacing. Each probe traces 96 directions over the upper hemisphere. A hit can return one warm bounce if the wall faces the sun and the path to the sun is clear. Trees, small architectural details, bridges and moving objects are outside this approximation. Their direct shadows remain live.
+
+The [grid](../src/city/daylight.ts) has seven 288 × 288 horizontal layers, 3 m between probes and 7 m between layers. Underground samples move up to street height. The bake fades to open sky between 19 and 29 m from the road. In the linear RGBA8 atlas, red stores sky visibility and green stores reflected energy at six times its average value. Blue and alpha store the horizontal direction weighted by energy at three times scale, with 128 as zero. The [surface shader](../src/city/indirect.ts) interpolates between layers and uses the surface normal to favour light arriving from the facing side.
+
+The [saloon baker](scripts/bus/lighting.py) reads the neutral pose of the editable bus and casts rays against the actual interior. It omits doors, glazing, lamps and moving bellows. Each cell stores local visibility from 32 rays within 48 cm and light received from the ceiling strips. The RG8 atlas stacks 16 horizontal slices of 16 × 108 samples at six samples per metre. Local X runs across the coach, Z runs back from the nose and height starts at the 32 cm floor. The front and rear suspension transforms put the light on the seats, passengers and driver as the vehicle articulates. Update the emitter positions in the baker if the fixtures in [saloon.py](scripts/bus/saloon.py) move.
 
 ## Model details
 

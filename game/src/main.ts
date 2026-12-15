@@ -495,7 +495,7 @@ function game(
     scene.farm.enabled = !((drivingBus && city) || (riding && night))
     if (city) city.root.enabled = drivingBus
     if (night) night.root.enabled = riding
-    scene.night(riding && !!night)
+    scene.setLighting(riding && night ? 'night' : drivingBus && city ? 'city' : 'field')
     const picture = screen === 'photo' ? photo.view : null
     if (screen === 'playing' || picture)
       ui.cameraControls(input.device(), mouse.active(), !!orbit, journey.ticks < 900)
