@@ -61,22 +61,22 @@ function silk(length: number) {
         const a = j / 16
         const height = 7.1 + Math.sin(a * Math.PI) * (2.68 + 0.69 * Math.sin(a * 6.28 + offset))
         const next: Point = [s * (1.03 + 11.82 * a), height, -i + 0.92 * Math.sin(a * 6.28 + offset)]
-        b.use(f.metal).pole(0x5b4b76, prev, next, 0.157, 0.157, 5)
-        b.use(f.tube).pole(
+        b.use(f.metal).openPole(0x5b4b76, prev, next, 0.157, 0.157, 6)
+        b.use(f.tube).openPole(
           color,
           [prev[0], prev[1] - 0.181, prev[2]],
           [next[0], next[1] - 0.181, next[2]],
           0.071,
           0.071,
-          5,
+          6,
         )
         if ((j + i) % 7 === 0)
-          b.use(f.lamp).orb(0x6bf7ff, [next[0], height - 0.33, next[2]], 0.112, 0.153, 0.112, 6)
+          b.use(f.lamp).orb(0x6bf7ff, [next[0], height - 0.33, next[2]], 0.112, 0.153, 0.112, 6, 4)
         prev = next
       }
       if (i % 16 === 0) {
-        b.use(f.metal).pole(steel, [s * 12.934, 0.21, -i], [s * 12.83, 7.19, -i], 0.118, 0.133, 6)
-        b.pole(steel, [s * 1.089, 0.31, -i], [s * 1.089, 7.32, -i], 0.139, 0.099, 6)
+        b.use(f.metal).openPole(steel, [s * 12.934, 0.21, -i], [s * 12.83, 7.19, -i], 0.118, 0.133, 6)
+        b.openPole(steel, [s * 1.089, 0.31, -i], [s * 1.089, 7.32, -i], 0.139, 0.099, 6)
       }
     }
     for (const x of [1.052, 12.884]) {
@@ -89,7 +89,17 @@ function silk(length: number) {
 
 export function roofs(city: Streetscape) {
   for (const [a, b] of expressway) city.add('Makkasan · expressway', motorway(b - a), a, 558)
-  for (const [a, b] of ribbons) city.add('Pratunam · silk arcade', silk(b - a), a, 498)
+  for (const [a, b] of ribbons) {
+    const half = (b - a) * 0.5
+    city.add(
+      'Pratunam · silk arcade',
+      silk(b - a).distanceMeshes(city.app, 110 + half, 0.14),
+      a + half,
+      498 + half,
+      0,
+      half,
+    )
+  }
 }
 
 export const coverGLSL = `

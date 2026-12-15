@@ -38,24 +38,30 @@ function carriage() {
       b.use(f.train).box(i % 3 === 0 ? 0xffdda3 : 0x9fe5fa, x, 2.58, z + s * 0.15, 1.12, 0.899, 0.027)
       if (i % 3 !== 1) {
         const shift = i % 2 ? 0.164 : -0.296
-        b.use(f.matte).orb(0x313247, [x + shift, 2.283, z + s * 0.17], 0.241, 0.252, 0.069, 8)
-        b.orb(0x232737, [x + shift + 0.04, 2.595 + (i % 3) * 0.06, z + s * 0.17], 0.124, 0.153, 0.071, 8)
-        b.pole(
-          0x323445,
-          [x + shift, 2.339, z + s * 0.19],
-          [x + shift + 0.046, 2.589, z + s * 0.18],
-          0.055,
-          0.052,
-          6,
+        const pz = z + s * 0.175
+        b.use(f.matte).face(
+          0x313247,
+          [x + shift - 0.24, 2.1, pz],
+          [x + shift + 0.24, 2.1, pz],
+          [x + shift + 0.2, 2.46, pz],
+          [x + shift - 0.2, 2.46, pz],
+        )
+        const hy = 2.595 + (i % 3) * 0.06
+        b.face(
+          0x232737,
+          [x + shift - 0.09, hy - 0.14, pz],
+          [x + shift + 0.15, hy - 0.14, pz],
+          [x + shift + 0.17, hy + 0.12, pz],
+          [x + shift - 0.07, hy + 0.12, pz],
         )
       }
-      b.use(f.metal).box(steel, x, 2.946, z + s * 0.174, 1.164, 0.036, 0.035)
-      if (door) b.use(f.matte).box(rubber, x, 2.58, z + s * 0.19, 0.07, 1.01, 0.028)
+      b.use(f.metal).bar(steel, x, 2.946, z + s * 0.174, 1.164, 0.036, 0.035)
+      if (door) b.use(f.matte).bar(rubber, x, 2.58, z + s * 0.19, 0.07, 1.01, 0.028)
     }
     for (const x of [-17.2, -2.8]) {
       b.box(rubber, x, 0.517, s * 1.1, 2.72, 0.617, 0.232)
       for (const d of [-0.84, 0.84])
-        b.pole(steel, [x + d, 0.45, s * 0.71], [x + d, 0.45, s * 1.28], 0.419, 0.416, 12)
+        b.pole(steel, [x + d, 0.45, s * 0.71], [x + d, 0.45, s * 1.28], 0.419, 0.416, 6)
     }
   }
   for (const end of [-0.086, -19.914]) {
@@ -75,6 +81,9 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
   signs.use(f.lamp)
   for (const k of [-1, 1]) signs.pole(red, [0.254 * k, 0, 0], [0.254 * k, 0, 0.12], 0.154, 0.154, 12)
   const redLight = signs.bake(city.app)
+  const shadowHull = new Fabric()
+  shadowHull.use(f.rail).box(steel, -trainLength * 0.5, 2.15, 0, trainLength, 3.6, 2.9)
+  const trainShadow = shadowHull.bake(city.app)
   const gates = railways().map((t) => {
     const train = passengerTrain()
     const station = new Entity(`Level crossing ${t.s}`)
@@ -123,21 +132,34 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
     instance(station, 'Crossbucks and tracks', b.bake(city.app), city.surface)
     const cars = new Entity('Commuter train')
     station.addChild(cars)
+    const coaches: { near: Entity; far: Entity }[] = []
     for (let j = 0; j < trainLength / 20; j++) {
-      const car = instance(cars, 'Stainless coach', train.body, city.surface)
+      const car = new Entity('Stainless coach')
+      cars.addChild(car)
+      const near = instance(car, 'Stainless coach', train.body.near, city.surface, city.detail)
+      const far = instance(car, 'Stainless coach · distant', train.body.far, city.surface, city.detail)
+      instance(car, 'Stainless coach · reflection', train.body.far, city.surface, city.reflected)
       instance(car, 'Carriage glass', train.panes, train.windows)
       car.setLocalPosition(-j * 20, 0, 0)
+      coaches.push({ near, far })
     }
+    instance(cars, 'Commuter train · shadow', trainShadow, city.surface, light.beam.layer)
     cars.setLocalEulerAngles(0, t.direction < 0 ? 180 : 0, 0)
-    return { station, parts, cars }
+    return { station, parts, cars, coaches, reach: train.body.reach }
   })
   return (run: RideView) => {
     for (let i = 0; i < gates.length; i++) {
       const span = gates[i],
         t = run.crossings[i]
       if (!t || !span) continue
-      span.station.enabled = Math.abs(t.s - run.s) < 396
+      const gap = Math.abs(t.s - run.s)
+      span.station.enabled = gap < 396
       if (!span.station.enabled) continue
+      const close = gap < span.reach
+      for (const coach of span.coaches) {
+        coach.near.enabled = close
+        coach.far.enabled = !close
+      }
       span.cars.setLocalPosition(t.nose, 0, 0)
       for (const part of span.parts) {
         part.gate.setLocalEulerAngles(0, 0, -part.side * 82 * (1 - t.boom))

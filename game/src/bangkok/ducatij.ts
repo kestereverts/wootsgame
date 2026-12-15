@@ -224,7 +224,14 @@ type Panel = { mesh: Mesh; joint: number; finish: number; radius: number; arm: n
 
 // Like Fleet 317, pack opaque surfaces together. Keep the local coordinates for
 // the grain and tread, and transform each vertex by its own animated joint.
-function panels(lights: Lights, bike: Entity, name: string, parts: Panel[], material: ShaderMaterial) {
+function panels(
+  lights: Lights,
+  bike: Entity,
+  name: string,
+  parts: Panel[],
+  material: ShaderMaterial,
+  layer: number,
+) {
   let count = 0,
     total = 0
   for (const p of parts) {
@@ -265,12 +272,120 @@ function panels(lights: Lights, bike: Entity, name: string, parts: Panel[], mate
   result.setUvs(0, tags, 4)
   result.setIndices(indices)
   result.update()
-  const draw = instance(bike, name, result, material)
+  const draw = instance(bike, name, result, material, layer)
   if (draw.render) for (const part of draw.render.meshInstances) part.cull = false
   return draw
 }
 
-export function ducatij(lights: Lights, root: Entity, asset: ContainerResource) {
+function reflectionPanels(
+  lights: Lights,
+  bike: Entity,
+  name: string,
+  parts: Panel[],
+  material: ShaderMaterial,
+  layer: number,
+) {
+  const outPos: number[] = [],
+    outNorm: number[] = [],
+    outCol: number[] = [],
+    outTag: number[] = [],
+    outIdx: number[] = []
+  for (const { mesh, joint, finish, radius, arm } of parts) {
+    const count = mesh.vertexBuffer.numVertices
+    const rawPos = new Float32Array(count * 3),
+      rawNorm = new Float32Array(count * 3),
+      rawCol = new Float32Array(count * 4)
+    const size = mesh.primitive[0]?.count ?? 0
+    const rawIdx = new Uint32Array(size)
+    mesh.getPositions(rawPos)
+    mesh.getNormals(rawNorm)
+    mesh.getColors(rawCol)
+    mesh.getIndices(rawIdx)
+    const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
+    const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
+    const step = finish === 7 ? 0.025 : 0.065
+    const hash = new Map<number, number>()
+    const mapped = new Uint32Array(count)
+    const weights = new Uint16Array(count)
+    const px = new Float32Array(count * 3),
+      nx = new Float32Array(count * 3),
+      cx = new Float32Array(count * 4)
+    for (let i = 0; i < count; i++) {
+      const x = rawPos[i * 3] ?? 0,
+        y = rawPos[i * 3 + 1] ?? 0,
+        z = rawPos[i * 3 + 2] ?? 0
+      const key =
+        Math.round(x / step) +
+        256 +
+        (Math.round(y / step) + 256) * 512 +
+        (Math.round(z / step) + 256) * 262144
+      let j = hash.get(key)
+      if (j === undefined) {
+        j = hash.size
+        hash.set(key, j)
+      }
+      mapped[i] = j
+      weights[j] = (weights[j] ?? 0) + 1
+      px[j * 3] = (px[j * 3] ?? 0) + x
+      px[j * 3 + 1] = (px[j * 3 + 1] ?? 0) + y
+      px[j * 3 + 2] = (px[j * 3 + 2] ?? 0) + z
+      nx[j * 3] = (nx[j * 3] ?? 0) + (rawNorm[i * 3] ?? 0)
+      nx[j * 3 + 1] = (nx[j * 3 + 1] ?? 0) + (rawNorm[i * 3 + 1] ?? 0)
+      nx[j * 3 + 2] = (nx[j * 3 + 2] ?? 0) + (rawNorm[i * 3 + 2] ?? 0)
+      for (let k = 0; k < 4; k++) cx[j * 4 + k] = (cx[j * 4 + k] ?? 0) + (rawCol[i * 4 + k] ?? 0) / scale
+    }
+    const base = outPos.length / 3
+    const capacity = hash.size
+    for (let j = 0; j < capacity; j++) {
+      const w = weights[j] ?? 1
+      const len = Math.hypot(nx[j * 3] ?? 0, nx[j * 3 + 1] ?? 0, nx[j * 3 + 2] ?? 0)
+      outPos.push((px[j * 3] ?? 0) / w, (px[j * 3 + 1] ?? 0) / w, (px[j * 3 + 2] ?? 0) / w)
+      outNorm.push(
+        len > 0.001 ? (nx[j * 3] ?? 0) / len : 0,
+        len > 0.001 ? (nx[j * 3 + 1] ?? 0) / len : 1,
+        len > 0.001 ? (nx[j * 3 + 2] ?? 0) / len : 0,
+      )
+      outCol.push(
+        (cx[j * 4] ?? 0) / w,
+        (cx[j * 4 + 1] ?? 0) / w,
+        (cx[j * 4 + 2] ?? 0) / w,
+        (cx[j * 4 + 3] ?? 0) / w,
+      )
+      outTag.push(joint, finish, radius, arm)
+    }
+    const faces = new Set<number>()
+    for (let i = 0; i < size; i += 3) {
+      const a = mapped[rawIdx[i] ?? 0] ?? 0,
+        b = mapped[rawIdx[i + 1] ?? 0] ?? 0,
+        c = mapped[rawIdx[i + 2] ?? 0] ?? 0
+      if (a === b || a === c || b === c) continue
+      const lo = Math.min(a, b, c),
+        hi = Math.max(a, b, c)
+      const fkey = (lo * capacity + a + b + c - lo - hi) * capacity + hi
+      if (faces.has(fkey)) continue
+      faces.add(fkey)
+      outIdx.push(base + a, base + b, base + c)
+    }
+  }
+  const result = new Mesh(lights.app.graphicsDevice)
+  result.setPositions(outPos)
+  result.setNormals(outNorm)
+  result.setColors(outCol)
+  result.setUvs(0, outTag, 4)
+  result.setIndices(outIdx)
+  result.update()
+  const draw = instance(bike, name, result, material, layer)
+  if (draw.render) for (const part of draw.render.meshInstances) part.cull = false
+  return draw
+}
+
+export function ducatij(
+  lights: Lights,
+  root: Entity,
+  asset: ContainerResource,
+  detail: number,
+  reflected: number,
+) {
   const bike = new Entity('Motorcycle')
   root.addChild(bike)
   const model = asset.instantiateRenderEntity()
@@ -300,9 +415,10 @@ export function ducatij(lights: Lights, root: Entity, asset: ContainerResource) 
       group.push({ mesh: mi.mesh, joint, finish, radius, arm })
     }
   }
-  panels(lights, bike, '404 · fairing and chassis', frame, solid)
-  const upperBody = panels(lights, bike, '404 · racing leathers', upper, solid)
-  panels(lights, bike, '404 · flyscreen', glass, tint)
+  panels(lights, bike, '404 · fairing and chassis', frame, solid, detail)
+  const upperBody = panels(lights, bike, '404 · racing leathers', upper, solid, detail)
+  panels(lights, bike, '404 · flyscreen', glass, tint, detail)
+  reflectionPanels(lights, bike, '404 · reflection', [...frame, ...upper], solid, reflected)
   const bank = part(bike, 'Ducatij 404 R'),
     lift = part(bike, 'Wheelie'),
     body = part(bike, 'Sprung frame'),

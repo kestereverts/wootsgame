@@ -64,7 +64,7 @@ export function reflections(app: Application, root: Entity) {
   function collect() {
     for (const c of root.findComponents('render') as RenderComponent[]) {
       if (
-        /^(Shop houses|Rooftop print|Wat at night|The night market|Festival lanterns|Fried chicken|Chao Phraya · illuminated stays|Pratunam · silk arcade)/.test(
+        /^(Shop houses|The night market|Festival lanterns|Pratunam · silk arcade) · reflection$|^(Rooftop print|Wat at night|Fried chicken|Chao Phraya · illuminated stays)$/.test(
           c.entity.name,
         )
       )

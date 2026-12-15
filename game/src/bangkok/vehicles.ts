@@ -11,7 +11,14 @@ type Geometry = {
 
 // Cluster only within the same finish and rigid part. Keep lamp lenses and
 // decals finer than paint so the reflected brake lights don't wink out.
-export function cluster(source: Geometry, spacing: number) {
+export function cluster(
+  source: Geometry,
+  spacing: number,
+  tyreSize = 0.019,
+  lensSize = 0.033,
+  decalSize = 0.029,
+  axle?: Float32Array,
+) {
   const count = source.positions.length / 3
   const hash = new Map<number, number>()
   const mapped = new Uint32Array(count)
@@ -20,12 +27,17 @@ export function cluster(source: Geometry, spacing: number) {
     normals = new Float32Array(count * 3),
     colors = new Float32Array(count * 4),
     uv = new Float32Array(count * 2)
+  const peakRadial = axle ? new Float32Array(count) : null
+  const wheelGroup = axle ? new Uint8Array(count) : null
+  const grounded = axle ? new Uint8Array(count) : null
+  const wheelRadius = axle?.[0] ?? 0
   for (let i = 0; i < count; i++) {
     const tag = Math.round((source.colors[4 * i + 3] ?? 0) * 255)
     const finish = tag % 32
+    const group = tag >> 5
     const lens = finish >= 3 && finish <= 5
     const decal = finish >= 13 && finish <= 19
-    const size = finish === 8 ? 0.019 : lens ? 0.033 : decal ? 0.029 : spacing
+    const size = finish === 8 ? tyreSize : lens ? lensSize : decal ? decalSize : spacing
     const x = source.positions[i * 3] ?? 0,
       y = source.positions[i * 3 + 1] ?? 0,
       z = source.positions[i * 3 + 2] ?? 0
@@ -38,6 +50,13 @@ export function cluster(source: Geometry, spacing: number) {
     }
     mapped[i] = j
     weights[j] = (weights[j] ?? 0) + 1
+    if (peakRadial && wheelGroup && grounded && (group === 1 || group === 2)) {
+      wheelGroup[j] = group
+      const station = axle?.[group] ?? 0
+      const radial = Math.hypot(y - wheelRadius, z - station)
+      if (radial > (peakRadial[j] ?? 0)) peakRadial[j] = radial
+      if (y < 0.0005) grounded[j] = 1
+    }
     for (let k = 0; k < 3; k++) {
       points[j * 3 + k] = (points[j * 3 + k] ?? 0) + (source.positions[i * 3 + k] ?? 0)
       normals[j * 3 + k] = (normals[j * 3 + k] ?? 0) + (source.normals[i * 3 + k] ?? 0)
@@ -54,6 +73,26 @@ export function cluster(source: Geometry, spacing: number) {
       points[3 * j + k] = (points[3 * j + k] ?? 0) / weight
       colors[4 * j + k] = (colors[4 * j + k] ?? 0) / weight
       normals[3 * j + k] = length > 0.001 ? (normals[3 * j + k] ?? 0) / length : Number(k === 1)
+    }
+    if (peakRadial && wheelGroup && grounded) {
+      const group = wheelGroup[j] ?? 0
+      if (group === 1 || group === 2) {
+        const station = axle?.[group] ?? 0
+        if (grounded[j]) {
+          points[3 * j + 1] = 0
+          points[3 * j + 2] = station
+        } else {
+          const dy = (points[3 * j + 1] ?? 0) - wheelRadius
+          const dz = (points[3 * j + 2] ?? 0) - station
+          const cur = Math.hypot(dy, dz)
+          const target = Math.min(wheelRadius, peakRadial[j] ?? cur)
+          if (cur > 0.0001 && target > cur) {
+            const k = target / cur
+            points[3 * j + 1] = wheelRadius + dy * k
+            points[3 * j + 2] = station + dz * k
+          }
+        }
+      }
     }
   }
   const indices: number[] = []
@@ -80,7 +119,7 @@ export function cluster(source: Geometry, spacing: number) {
   }
 }
 
-export function middleDistance(app: Application, mesh: Mesh, scooter: boolean) {
+function readGeometry(mesh: Mesh): Geometry {
   const count = mesh.vertexBuffer.numVertices
   const positions = new Float32Array(count * 3),
     normals = new Float32Array(count * 3),
@@ -95,7 +134,10 @@ export function middleDistance(app: Application, mesh: Mesh, scooter: boolean) {
   const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
   const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
   for (let i = 0; i < colors.length; i++) colors[i] = (colors[i] ?? 0) / scale
-  const data = cluster({ positions, normals, colors, uv, indices }, scooter ? 0.069 : 0.129)
+  return { positions, normals, colors, uv, indices }
+}
+
+function buildMesh(app: Application, data: ReturnType<typeof cluster>) {
   const result = new Mesh(app.graphicsDevice)
   result.setPositions(data.positions)
   result.setNormals(data.normals)
@@ -104,6 +146,17 @@ export function middleDistance(app: Application, mesh: Mesh, scooter: boolean) {
   result.setIndices(data.indices)
   result.update()
   return result
+}
+
+export function middleDistance(app: Application, mesh: Mesh, scooter: boolean, axle?: Float32Array) {
+  const source = readGeometry(mesh)
+  return {
+    mid: buildMesh(
+      app,
+      cluster(source, scooter ? 0.069 : 0.129, scooter ? 0.048 : 0.068, 0.033, 0.029, axle),
+    ),
+    wet: buildMesh(app, cluster(source, scooter ? 0.145 : 0.22, 0.095, 0.055, 0.09)),
+  }
 }
 
 export function distant(app: Application, scooter: boolean) {

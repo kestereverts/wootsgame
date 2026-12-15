@@ -117,22 +117,21 @@ export function planting(b: Fabric, z: number, rand: () => number) {
       s = Math.sin(a)
     const color = shade(tint, 0.48 + rand() * 0.69)
     let base = -1
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6,
+    for (let i = 0; i < 5; i++) {
+      const t = i / 5,
         r = Math.sin(0.015 + t * 3.1)
       const y = 0.418 + t * h + bend * Math.sin(t * 2.96)
       const w = width * r
       const dx = x + c * l * t * t,
         dz = z + s * l * t * t
       const bright = 0.322 + 0.73 * t
-      const next = b.point([dx - s * w, y - 0.017 * r, dz + c * w], shade(color, bright * 0.65))
-      b.point([dx, y, dz], shade(color, bright * 1.12))
-      b.point([dx + s * w, y - 0.024 * r, dz - c * w], shade(color, bright * 0.78))
-      if (base >= 0)
-        for (let k = 0; k < 2; k++)
-          b.indices.push(base + k, next + k, next + k + 1, base + k, next + k + 1, base + k + 1)
+      const next = b.point([dx - s * w, y - 0.012 * r, dz + c * w], shade(color, bright * 0.68))
+      b.point([dx + s * w, y - 0.018 * r, dz - c * w], shade(color, bright * 0.98))
+      if (base >= 0) b.indices.push(base, next, next + 1, base, next + 1, base + 1)
       base = next
     }
+    const tip = b.point([x + c * l, 0.418 + h + bend * Math.sin(2.96), z + s * l], shade(color, 1.05))
+    b.indices.push(base, tip, base + 1)
   }
 }
 
@@ -140,11 +139,11 @@ export function palm(b: Fabric, x: number, z: number, seed: string, high = false
   const rand = stream(speedrunSeed, seed)
   const h = (high ? 6.31 : 4.7) + rand() * 1.7
   const crown: Point = [x + 0.21, h, z + 0.19]
-  b.use(f.matte).pole(0x6a5246, [x, 0.17, z], [x - 0.13, h * 0.54, z - 0.11], 0.173, 0.129, 8)
-  b.pole(0x6a5a46, [x - 0.13, h * 0.54, z - 0.11], crown, 0.13, 0.11, 8)
-  b.use(f.cement).pole(0x596257, [x, 0.16, z], [x, 0.59, z], 0.615, 0.68, 10)
-  b.use(f.matte).pole(0x30291f, [x, 0.59, z], [x, 0.61, z], 0.65, 0.66, 10)
-  b.pole(0x606d36, [x + 0.143, h - 0.97, z + 0.113], crown, 0.121, 0.189, 10)
+  b.use(f.matte).openPole(0x6a5246, [x, 0.17, z], [x - 0.13, h * 0.54, z - 0.11], 0.173, 0.129, 6)
+  b.openPole(0x6a5a46, [x - 0.13, h * 0.54, z - 0.11], crown, 0.13, 0.11, 6)
+  b.use(f.cement).pole(0x596257, [x, 0.16, z], [x, 0.59, z], 0.615, 0.68, 8)
+  b.use(f.matte).pole(0x30291f, [x, 0.59, z], [x, 0.61, z], 0.65, 0.66, 8)
+  b.openPole(0x606d36, [x + 0.143, h - 0.97, z + 0.113], crown, 0.121, 0.189, 6)
   for (let j = 0; j < 16; j++) {
     const a = j * 2.399 + rand() * 0.174,
       length = 1.84 + rand() * 1.64
