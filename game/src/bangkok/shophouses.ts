@@ -73,9 +73,11 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
     const eave = 1.08 + random() * 1.46
     const front = 3.12 - 0.41 * serial
     b.use(f.canvas)
-    for (let j = 0; j < 12; j++) {
-      const left = z - 2.89 + j * 0.48,
-        right = z - 2.89 + (j + 1) * 0.48,
+    const strips = id % 3 === 0 ? 12 : 1
+    const step = 5.76 / strips
+    for (let j = 0; j < strips; j++) {
+      const left = z - 2.89 + j * step,
+        right = z - 2.89 + (j + 1) * step,
         paint = j % 2 || id % 3 > 0 ? canopy : 0xd9c899
       b.face(paint, [x, 3.82, left], [x, 3.82, right], [x + eave, front, right], [x + eave, front, left])
       b.face(
@@ -97,7 +99,7 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
     )
     b.use(f.metal)
     for (const k of [-1, 1])
-      b.pole(trim, [x, 2.48, z + k * 2.7], [x + eave, front - 0.017, z + k * 2.7], 0.036, 0.036, 4)
+      b.openPole(trim, [x, 2.48, z + k * 2.7], [x + eave, front - 0.017, z + k * 2.7], 0.036, 0.036, 4)
   }
   if (!closed && random() < 0.47) {
     b.use(f.metal).box(0x82736b, x + 0.75, 0.682, z - 1.11, 1.08, 0.96, 2.35)
@@ -105,7 +107,7 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
     b.use(f.enamel).panel(panel(menu), x + 1.305, 0.799, z - 1.11, 1.82, 0.481, -halfPi)
     b.use(f.metal)
     for (const dz of [-2.143, -0.115]) {
-      b.box(0x7d817f, x + 1.12, 1.629, z + dz, 0.052, 0.91, 0.057)
+      b.bar(0x7d817f, x + 1.12, 1.629, z + dz, 0.052, 0.91, 0.057)
     }
     b.box(0xa6a7a4, x + 0.929, 2.066, z - 1.124, 0.69, 0.038, 2.246)
     b.use(f.tube).box(0xffdda3, x + 1.211, 2.02, z - 1.11, 0.039, 0.037, 1.73)
@@ -117,12 +119,13 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
         [x + 1, 1.39, z - 2.1 + i * 0.36],
         0.15,
         0.124,
+        5,
       )
     for (const dz of [0.86, 1.63]) {
       b.use(f.matte).box(canopy, x + 1.462, 0.667, z + dz, 0.39, 0.066, 0.379)
       for (const a of [-1, 1])
         for (const k of [-1, 1])
-          b.box(canopy, x + 1.46 + k * 0.151, 0.414, z + dz + a * 0.139, 0.04, 0.46, 0.045, 0, 0.81)
+          b.bar(canopy, x + 1.46 + k * 0.151, 0.414, z + dz + a * 0.139, 0.04, 0.46, 0.045)
     }
   }
 }
@@ -170,13 +173,13 @@ function flats(b: Fabric, x: number, z: number, height: number, index: number) {
     const y = 4.94 + (i * height) / 3
     b.use(f.cement).box(0x928782, x + 0.37, y, z, 0.88, 0.18, 5.92)
     b.use(f.metal)
-    for (const dz of [-2.69, 2.69]) b.box(trim, x + 0.76, y + 0.49, z + dz, 0.072, 0.91, 0.071)
+    for (const dz of [-2.69, 2.69]) b.bar(trim, x + 0.76, y + 0.49, z + dz, 0.072, 0.91, 0.071)
     b.box(trim, x + 0.76, y + 0.87, z, 0.071, 0.069, 5.46)
-    for (let j = 0; j < 8; j++) b.box(trim, x + 0.766, y + 0.46, z - 2.37 + j * 0.668, 0.038, 0.82, 0.039)
+    for (let j = 0; j < 6; j++) b.bar(trim, x + 0.766, y + 0.46, z - 2.25 + j * 0.9, 0.038, 0.82, 0.039)
     const dz = z + (index % 2 ? 2.16 : -2.16)
     b.box(0x918c89, x + 0.48, y + 0.52, dz, 0.55, 0.72, 1.05)
     b.box(0x373d47, x + 0.761, y + 0.51, dz, 0.023, 0.55, 0.63)
-    for (let j = 0; j < 4; j++) b.box(0x757983, x + 0.79, y + 0.34 + j * 0.12, dz, 0.038, 0.043, 0.66)
+    for (let j = 0; j < 2; j++) b.bar(0x757983, x + 0.79, y + 0.4 + j * 0.22, dz, 0.038, 0.048, 0.66)
   }
   b.use(f.cement).box(0x82797a, x - 0.4, 4.81 + height, z, 2.14, 0.28, 6.11)
   b.box(trim, x - 2.41, 5.14 + height, z, 1.4, 0.74, 2.25)
@@ -208,8 +211,8 @@ function arcade(index: number) {
       b.use(f.matte).box(0x99172b, edge + 0.83, 5, z, 0.86, 0.54, 6.11)
       for (let k = 0; k < 3; k++) {
         const tz = z - 2 + k * 2
-        b.use(f.lantern).orb(0xff491d, [edge + 1.23, 4.36, tz], 0.35, 0.431, 0.35)
-        b.use(f.metal).box(0xffcb49, edge + 1.23, 3.85, tz, 0.075, 0.28, 0.075)
+        b.use(f.lantern).orb(0xff491d, [edge + 1.23, 4.36, tz], 0.35, 0.431, 0.35, 8, 4)
+        b.use(f.metal).bar(0xffcb49, edge + 1.23, 3.85, tz, 0.075, 0.28, 0.075)
       }
     }
   }
@@ -289,20 +292,20 @@ function bundle(b: Fabric, x: number, z: number, random: () => number) {
   for (let i = 0; i < 4; i++) {
     const u = x + 0.19 * side,
       v = z - 0.112 + i * 0.069
-    b.pole(black, [u, 0.197, v], [u, 4.617, v], 0.026, 0.027, 5)
-    b.cable(black, [u, 4.617, v], [x + 0.522 * side, 6.047, z + i * 0.15], 0.029, 0.49, 5)
+    b.openPole(black, [u, 0.197, v], [u, 4.617, v], 0.026, 0.027, 4)
+    b.cable(black, [u, 4.617, v], [x + 0.522 * side, 6.047, z + i * 0.15], 0.029, 0.49, 4)
   }
   if (Math.abs(z % 60) < 1) {
     const u = x + side * 0.519,
       v = z - 0.247
     b.use(f.metal).box(0x7d7771, u, 7.85, v, 0.735, 1.36, 0.891)
-    for (let i = 0; i < 8; i++) {
-      b.box(0x57595b, u - side * 0.391, 7.842, v - 0.362 + i * 0.098, 0.116, 1.098, 0.039)
+    for (let i = 0; i < 6; i++) {
+      b.bar(0x57595b, u - side * 0.391, 7.842, v - 0.35 + i * 0.14, 0.116, 1.098, 0.042)
     }
     for (const a of [-1, 0, 1]) {
       const e = z + a * 0.275 - 0.23
-      b.pole(0x29221e, [u, 8.48, e], [u, 8.87, e], 0.047, 0.062, 6)
-      b.cable(black, [u, 8.88, e], [u - side * 0.51, 9.21, e + 0.338], 0.019, 0.31, 5)
+      b.openPole(0x29221e, [u, 8.48, e], [u, 8.87, e], 0.047, 0.062, 5)
+      b.cable(black, [u, 8.88, e], [u - side * 0.51, 9.21, e + 0.338], 0.019, 0.31, 4)
     }
     b.box(0x493f3a, x + 0.36 * side, 7.082, v, 1.13, 0.157, 1.039)
   }
@@ -314,24 +317,24 @@ function bundle(b: Fabric, x: number, z: number, random: () => number) {
       [x - side * (0.25 + random() * 0.45), y, z - 30],
       0.017 + random() * 0.037,
       random() + 0.636,
-      11,
+      9,
     )
     if (i % 3 === 0)
-      b.cable(black, [x, y, z], [x + side * 4.4, 6.11 + random() * 3, z - 3 - i], 0.032, 0.57, 6)
+      b.cable(black, [x, y, z], [x + side * 4.4, 6.11 + random() * 3, z - 3 - i], 0.032, 0.57, 5)
   }
   for (const dz of [-1.12, -0.91, 0.54, 1.31, 1.44]) {
     const radius = 0.27 + random() * 0.27
     const y = 5.72 + random() * 0.42
     const dx = x - side * 0.35
     let last: Point = [dx, y - radius, z + dz]
-    for (let i = 1; i <= 13; i++) {
-      const a = (i / 13) * Math.PI * 2
+    for (let i = 1; i <= 9; i++) {
+      const a = (i / 9) * Math.PI * 2
       const curr: Point = [
         dx + 0.065 * Math.sin(a),
         y - radius * Math.cos(a),
         z + dz + radius * Math.sin(a) * 0.76,
       ]
-      b.pole(black, last, curr, 0.043, 0.043, 4)
+      b.cable(black, last, curr, 0.043, 0, 1)
       last = curr
     }
   }

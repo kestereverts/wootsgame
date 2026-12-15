@@ -48,7 +48,7 @@ function pier(b: Fabric, x: number, z: number, y: number, junction: boolean) {
   }
 }
 
-function girder(b: Fabric, a: Point, c: Point, color: number) {
+function girder(b: Fabric, a: Point, c: Point, color: number, brackets = true) {
   const x = c[0] - a[0],
     z = c[2] - a[2]
   const angle = Math.atan2(z, x),
@@ -74,13 +74,36 @@ function girder(b: Fabric, a: Point, c: Point, color: number) {
     section(3.788 * side, -1.18, 0.096, 0.088, 0x423e42, f.metal)
     section(4.814 * side, -0.144, 0.176, 0.09, 0x494647, f.metal)
     section(3.576 * side, -1.902, 0.074, 0.108, 0x555654, f.metal)
-    for (let j = 0; j < 3; j++) {
-      const t = (j + 0.26) / 3
+    if (!brackets) continue
+    for (let j = 0; j < 2; j++) {
+      const t = (j + 0.3) / 2
       const u = a[0] + x * t + side * dx * 4.252,
         z0 = a[2] + z * t + side * dz * 4.252
       b.use(f.metal).box(0x48494a, u, a[1] - 1.241, z0, 0.102, 0.127, 1.482, angle)
       b.box(0x565654, u + side * dx * 0.369, a[1] - 0.708, z0 + side * dz * 0.369, 0.09, 1.203, 0.107, angle)
     }
+  }
+}
+
+function flyoverDeck(b: Fabric, a: Point, c: Point, color: number) {
+  const x = c[0] - a[0],
+    z = c[2] - a[2]
+  const angle = Math.atan2(z, x),
+    length = Math.hypot(x, z) + 0.18
+  const dx = -Math.sin(angle),
+    dz = Math.cos(angle)
+  const px = (a[0] + c[0]) / 2,
+    pz = (a[2] + c[2]) / 2
+  function section(offset: number, y: number, w: number, h: number, tint: number, kind = f.cement, top = 1) {
+    b.use(kind).box(tint, px + offset * dx, a[1] + y, pz + offset * dz, length, h, w, angle, top)
+  }
+  section(0, -0.55, 9.82, 0.729, grey)
+  for (const side of [-1, 1]) {
+    section(2.42 * side, -1.34, 2.66, 1.211, ribs, f.cement, 1.36)
+    section(2.42 * side, -1.96, 2.86, 0.19, grey)
+    section(4.591 * side, 0.276, 0.488, 1.145, grey)
+    section(4.853 * side, 0.676, 0.099, 0.094, color, f.tube)
+    section(2.26 * side, -2.066, 0.136, 0.075, color, f.tube)
   }
 }
 
@@ -136,7 +159,7 @@ export async function viaducts(city: Streetscape, next: () => Promise<void>) {
   const terminal = shaped.bake(city.app)
   for (const line of elevated) {
     await next()
-    let straight: ReturnType<Fabric['bake']> | undefined
+    let straight: ReturnType<Fabric['distanceMeshes']> | undefined
     for (let base = line.start; base < line.end; base += block) {
       const bend = base === line.start || base + block === line.end
       if (!bend && straight) {
@@ -145,10 +168,29 @@ export async function viaducts(city: Streetscape, next: () => Promise<void>) {
       }
       const b = new Fabric()
       const tint = base < 1350 ? pale : base < 3200 ? pink : base > 4750 ? honey : 0x8db4ff
-      for (let j = 0; j < block; j += 10) {
+      if (!bend) {
+        girder(b, [0, 13.1, 0], [0, 13.1, -block], tint, false)
+        for (let j = 0; j < block; j += 10) {
+          for (const side of [-1, 1]) {
+            b.use(f.metal).box(0x48494a, side * 4.252, 13.1 - 1.241, -j - 5, 1.482, 0.127, 0.102)
+            b.box(0x565654, side * 4.621, 13.1 - 0.708, -j - 5, 0.107, 1.203, 0.09)
+          }
+        }
+      } else if (base === line.start) {
+        for (let j = 0; j < 120; j += 15) {
+          const s = base + j
+          girder(b, [alignment(line, s), 13.1, -j], [alignment(line, s + 15), 13.1, -j - 15], tint)
+        }
+        girder(b, [0, 13.1, -120], [0, 13.1, -block], tint, false)
+      } else {
+        girder(b, [0, 13.1, 0], [0, 13.1, -180], tint, false)
+        for (let j = 180; j < block; j += 15) {
+          const s = base + j
+          girder(b, [alignment(line, s), 13.1, -j], [alignment(line, s + 15), 13.1, -j - 15], tint)
+        }
+      }
+      for (let j = 0; j < block; j += 30) {
         const s = base + j
-        girder(b, [alignment(line, s), 13.1, -j], [alignment(line, s + 10), 13.1, -j - 10], tint)
-        if (j % 30) continue
         const u = Math.abs(junctionOffset(s)) === 30 ? s + Math.sign(junctionOffset(s)) * 5 : s
         const x = alignment(line, u)
         if ((divided(u) && Math.abs(x) < 0.1) || Math.abs(x) > 14.2) {
@@ -158,7 +200,7 @@ export async function viaducts(city: Streetscape, next: () => Promise<void>) {
             b.use(f.lamp).box(0xffefd0, x + k * 3.85, 10.24, base - u, 0.514, 0.194, 1.25)
         }
       }
-      const mesh = b.bake(city.app)
+      const mesh = b.distanceMeshes(city.app, 240, 0.25, [f.train])
       if (!bend) straight = mesh
       city.add('Skytrain · twin viaduct', mesh, base + 150, 550, 0, 150)
     }
@@ -187,13 +229,13 @@ function flyover(y: number, angle: number, curvature: number, color: number) {
   function point(x: number): Point {
     return [x, y, angle * x + curvature * x * x]
   }
-  for (let u = -126; u < 126; u += 9) {
+  for (let u = -126; u < 126; u += 18) {
     const a = point(u),
-      d = point(u + 9)
-    girder(b, a, d, color)
+      d = point(u + 18)
+    flyoverDeck(b, a, d, color)
     if (u % 36 === 0 && u !== 0) {
       pier(b, a[0], a[2], y - 2.1, false)
-      b.use(f.metal).pole(rail, [u, y, a[2]], [u, y + 5, a[2]], 0.087)
+      b.use(f.metal).openPole(rail, [u, y, a[2]], [u, y + 5, a[2]], 0.087, 0.087, 5)
       b.use(f.lamp).box(honey, u, y + 5, a[2], 0.54, 0.21, 0.51)
     }
   }

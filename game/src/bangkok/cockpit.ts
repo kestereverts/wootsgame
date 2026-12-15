@@ -1,6 +1,5 @@
 import {
   Entity,
-  LAYERID_WORLD,
   PIXELFORMAT_SRGBA8,
   RENDERTARGET_ORIGIN_TOP,
   type RenderComponent,
@@ -195,11 +194,11 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
   // traffic positions, with no second copy of the wheel spokes or the market stalls.
   for (const item of city.root.findComponents('render') as RenderComponent[]) {
     if (
-      /^(Gulf storm|Skytrain ·|Crosstown viaduct|Stainless coach|Metro coach|Rapid transit|Crossbucks|Folding barrier|Rail warning|Overhead signs|Covered footbridge|Station platforms|Flyover|Expressway crossbeam|Chao Phraya|Yaowarat ·|Talat Noi ·|Makkasan ·|Pratunam ·)/.test(
+      /^(Gulf storm|Skytrain · twin viaduct · reflection|Crosstown viaduct|Stainless coach · reflection|Metro coach|Rapid transit|Crossbucks|Folding barrier|Rail warning|Overhead signs|Covered footbridge|Station platforms|Flyover|Expressway crossbeam|Chao Phraya|Yaowarat ·|Talat Noi ·|Makkasan ·|Pratunam · silk arcade · reflection)/.test(
         item.entity.name,
       )
     )
-      item.layers = [LAYERID_WORLD, rear]
+      item.layers = [...item.layers, rear]
   }
   const proxy = new Fabric()
   for (let i = 0; i <= finishLine / block; i++) {

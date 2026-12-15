@@ -53,11 +53,7 @@ export function projector(app: Application) {
     node.setLocalPosition(0, 0.866 - rearRadius, -1.709)
     node.setLocalEulerAngles(-3.1, 0, 0)
     for (const c of root.findComponents('render') as RenderComponent[]) {
-      if (
-        /^Traffic · .* · water$|^(Median|Soi junction|Kerb and footpath|Folding barrier|Crossbucks and tracks|Stainless coach)$/.test(
-          c.entity.name,
-        )
-      )
+      if (/^(Soi junction|Kerb and footpath|Folding barrier|Crossbucks and tracks)$/.test(c.entity.name))
         c.layers = [...c.layers, layer.id]
     }
   }

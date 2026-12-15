@@ -8,7 +8,7 @@ import {
   sectorLength,
 } from '../simulation/avenue.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
-import { Fabric, finish as f, type Streetscape } from './geometry.ts'
+import { Fabric, finish as f, instance, type Streetscape } from './geometry.ts'
 import { planting } from './planting.ts'
 import { panel } from './signs.ts'
 
@@ -26,7 +26,17 @@ function median() {
   b.use(f.matte).box(0x352f31, 0, 0.399, 0, 2.77, 0.044, span - 0.34)
   for (const s of [-1, 1]) {
     for (let i = 0; i < span; i += 2) {
-      b.use(f.kerb).box(i % 4 ? ivory : tar, s * 1.61, 0.215, i - span / 2 + 1, 0.108, 0.376, 2)
+      b.use(f.kerb).kerbBlock(
+        i % 4 ? ivory : tar,
+        s * 1.61,
+        0.215,
+        i - span / 2 + 1,
+        0.108,
+        0.376,
+        2,
+        i === 0,
+        i + 2 >= span,
+      )
       if (i % 8 === 0) b.use(f.tube).box(0xff9f23, s * 1.681, 0.278, i - span / 2 + 0.19, 0.045, 0.086, 0.173)
     }
     const z = s * (span / 2 - 0.48)
@@ -52,13 +62,33 @@ function median() {
   return b
 }
 
+function medianCaster() {
+  const b = new Fabric()
+  b.use(f.cement).box(cement, 0, 0.194, 0, 2 * halfMedian, 0.388, span, 0, 0.94)
+  for (const s of [-1, 1]) {
+    const z = s * (span / 2 - 0.48)
+    b.use(f.matte).box(tar, 0, 1.069, z, 1.25, 1.1, 0.15)
+  }
+  return b
+}
+
 function pavements(river: boolean) {
   const b = new Fabric()
   const length = river ? 300 : 260
   for (const s of [-1, 1]) {
     b.use(f.tile).box(0x778698, s * (kerb + 3.03), 0.067, 0, 6.06, 0.233, length)
     for (let i = 0; i < length; i += 2) {
-      b.use(f.kerb).box(i % 4 ? red : ivory, s * (kerb + 0.075), 0.114, i - length / 2 + 1, 0.184, 0.228, 2)
+      b.use(f.kerb).kerbBlock(
+        i % 4 ? red : ivory,
+        s * (kerb + 0.075),
+        0.114,
+        i - length / 2 + 1,
+        0.184,
+        0.228,
+        2,
+        i === 0,
+        i + 2 >= length,
+      )
     }
     if (!river) {
       for (const across of [-1, 1]) {
@@ -144,8 +174,9 @@ function intersection(b: Fabric, random: () => number) {
   }
 }
 
-export function streets(city: Streetscape) {
+export function streets(city: Streetscape, beam: number) {
   const centre = median().distanceMeshes(city.app, 172, 0.021),
+    centreShadow = medianCaster().bake(city.app),
     walk = pavements(false).bake(city.app),
     river = pavements(true).bake(city.app)
   const crossing = new Fabric()
@@ -155,7 +186,10 @@ export function streets(city: Streetscape) {
   for (let i = -1; i <= finishLine / block + 1; i++) {
     const s = i * block
     const overRiver = s === 6300
-    if (!overRiver && s !== 6600) city.add('Median', centre, s, 416)
+    if (!overRiver && s !== 6600) {
+      const strip = city.add('Median', centre, s, 416)
+      instance(strip, 'Median · shadow', centreShadow, city.surface, beam)
+    }
     city.add('Kerb and footpath', overRiver ? river : walk, s, 415, 0, s === 6600 ? 10 : 0)
     const junction = s + block / 2
     if (overRiver || trains.some((t) => t.s === junction)) continue

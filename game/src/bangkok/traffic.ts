@@ -247,11 +247,11 @@ export async function traffic(
   for (const [i, kind] of vehicleTypes.entries()) {
     const mesh = fleet[i]?.resource?.renders[0]?.resource?.meshes?.[0]
     if (!mesh) throw new Error(`Missing Bangkok ${kind}`)
-    const body = middleDistance(lights.app, mesh, kind === 'scooter')
+    const { mid, wet } = middleDistance(lights.app, mesh, kind === 'scooter', axles[kind])
     kit[kind] = {
       close: row(lights, root, kind, mat, mesh, ' · close', detail),
-      mid: row(lights, root, kind, mat, body, '', detail),
-      wet: row(lights, root, kind, mat, body, ' · water', reflected),
+      mid: row(lights, root, kind, mat, mid, '', detail),
+      wet: row(lights, root, kind, mat, wet, ' · water', reflected),
     }
     await next()
   }
@@ -261,6 +261,8 @@ export async function traffic(
   const farBike = row(lights, root, 'scooter', mat, scooterShape, ' · distant', undefined, true)
   const rearCar = row(lights, root, 'compact', mat, carShape, ' · mirror', rear, true)
   const rearBike = row(lights, root, 'scooter', mat, scooterShape, ' · mirror', rear, true)
+  const beamCar = row(lights, root, 'compact', mat, carShape, ' · shadow', lights.beam.layer, true)
+  const beamBike = row(lights, root, 'scooter', mat, scooterShape, ' · shadow', lights.beam.layer, true)
   return (run: RideView, helmet: boolean) => {
     const eye = camera.getPosition()
     const ray = camera.forward
@@ -280,7 +282,8 @@ export async function traffic(
       const sideways = Math.abs(dx * ray.z - dz * ray.x) * span
       const margin = v.half + 2.58
       const casts = v.s > run.s && v.s - run.s < 34 && Math.abs(run.x - v.x) < (v.s - run.s) * 0.75 + 1
-      if (!casts && (forward < -margin || sideways > (forward + margin) * halfWidth * span + margin)) continue
+      if (casts) (small ? beamBike : beamCar).place(v)
+      if (forward < -margin || sideways > (forward + margin) * halfWidth * span + margin) continue
       if (d > 93) {
         if (small) farBike.place(v)
         else farCar.place(v)
@@ -298,6 +301,8 @@ export async function traffic(
     }
     farCar.draw()
     farBike.draw()
+    beamCar.draw()
+    beamBike.draw()
     if (helmet) {
       rearCar.draw()
       rearBike.draw()

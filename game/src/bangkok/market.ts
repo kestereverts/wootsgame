@@ -13,16 +13,16 @@ const vermilion = 0xbe171d,
 const jade = 0x12675b,
   steel = 0x344354
 function lantern(b: Fabric, x: number, y: number, z: number, r: number) {
-  b.use(f.lantern).orb(0xff2914, [x, y, z], r, r * 1.14, r, 10)
-  b.use(f.metal).pole(lacquer, [x, y + r, z], [x, y + r * 1.2, z], r * 0.49, r * 0.48)
-  b.pole(0x6f2825, [x, y - r, z], [x, y - r * 1.27, z], r * 0.39, r * 0.42)
-  b.use(f.tube).pole(gold, [x, y - r * 1.23, z], [x, y - r * 1.89, z], r * 0.056, r * 0.077, 5)
+  b.use(f.lantern).orb(0xff2914, [x, y, z], r, r * 1.14, r, 8, 5)
+  b.use(f.metal).openPole(lacquer, [x, y + r, z], [x, y + r * 1.2, z], r * 0.49, r * 0.48, 5)
+  b.openPole(0x6f2825, [x, y - r, z], [x, y - r * 1.27, z], r * 0.39, r * 0.42, 5)
+  b.use(f.tube).openPole(gold, [x, y - r * 1.23, z], [x, y - r * 1.89, z], r * 0.056, r * 0.077, 4)
 }
 
 function eaves(b: Fabric, x: number, y: number, z: number, w: number, h: number) {
   const half = w * 0.5,
     depth = h * 1.27
-  const rows = 32
+  const rows = 18
   function arch(t: number) {
     return y + 0.17 * h * t * t + 0.48 * h * t ** 8
   }
@@ -36,8 +36,8 @@ function eaves(b: Fabric, x: number, y: number, z: number, w: number, h: number)
         q: Point = [v, arch(c), z + s * depth]
       b.use(f.metal)
       b.face(0x363141, p, q, [x + c * half * 0.91, arch(c) + h, z], [x + a * half * 0.91, arch(a) + h, z])
-      b.pole(0xa85923, p, [x + a * half * 0.91, arch(a) + h, z], 0.081, 0.054, 6)
-      b.use(f.tube).pole(gold, p, q, 0.073, 0.073, 5)
+      b.openPole(0xa85923, p, [x + a * half * 0.91, arch(a) + h, z], 0.081, 0.054, 5)
+      b.use(f.tube).openPole(gold, p, q, 0.073, 0.073, 4)
       b.use(f.metal).box(lacquer, u, arch(a) - 0.31, z + s * depth * 0.81, 0.264, 0.51, depth * 0.42)
       b.use(f.train).box(brass, u, arch(a) - 0.397, z + s * depth * 0.99, 0.213, 0.201, 0.154)
     }
@@ -166,7 +166,7 @@ function stall(b: Fabric, x: number, z: number, id: number, side: number) {
   b.use(f.metal)
   for (const k of [-1, 1]) {
     for (const h of [-1, 1])
-      b.pole(steel, [x + k * 1.73, 0.14, z + h * 2.3], [x + k * 1.73, 3.43, z + h * 2.3], 0.049)
+      b.openPole(steel, [x + k * 1.73, 0.14, z + h * 2.3], [x + k * 1.73, 3.43, z + h * 2.3], 0.049, 0.049, 4)
     b.use(f.matte).face(
       roof,
       [x + k * 2, 3.19, z - 2.42],
@@ -191,15 +191,15 @@ function stall(b: Fabric, x: number, z: number, id: number, side: number) {
   b.use(f.lamp).box(0xffd697, x + face, 2.81, z, 0.17, 0.071, 3.53)
   for (let j = 0; j < 8; j++) {
     const p = z - 1.83 + 0.519 * j
-    b.use(f.train).pole(
+    b.use(f.train).openPole(
       j % 2 ? 0xc44014 : 0xcd9631,
       [x + face, 1.32, p],
       [x + face, 1.48, p],
       0.222,
       0.158,
-      8,
+      6,
     )
-    b.use(f.matte).orb(0xffab3d, [x + face, 1.476, p], 0.148, 0.074, 0.142)
+    b.use(f.matte).orb(0xffab3d, [x + face, 1.476, p], 0.148, 0.074, 0.142, 5, 2)
   }
   lantern(b, x + face * 1.61, 2.639, z - 1.75, 0.294)
 }
@@ -250,7 +250,7 @@ export async function nightMarket(city: Streetscape, next: () => Promise<void>) 
     for (const s of [-1, 1])
       strand.use(f.metal).pole(steel, [s * 14, 0.2, z], [s * 14, 9.33, z], 0.064, 0.068, 5)
   }
-  const lamps = strand.bake(city.app)
+  const lamps = strand.distanceMeshes(city.app, 95, 0.08)
   for (const s of [4756, 4890, 5869, 5982, 7091, 7141, 7214, 7264])
     city.add('Festival lanterns', lamps, s, 329, 0, 0)
   const sign = new Fabric()

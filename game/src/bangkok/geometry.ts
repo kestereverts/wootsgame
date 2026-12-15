@@ -95,10 +95,95 @@ export class Fabric extends Batch {
     }
   }
 
-  orb(color: number, p: Point, w: number, h: number, d: number, sides = 8) {
+  bar(c: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const hw = w * 0.5,
+      hh = h * 0.5,
+      hd = d * 0.5
+    const l0: Point = [x - hw, y - hh, z - hd],
+      l1: Point = [x - hw, y - hh, z + hd],
+      l2: Point = [x + hw, y - hh, z + hd],
+      l3: Point = [x + hw, y - hh, z - hd]
+    const r0: Point = [x - hw, y + hh, z - hd],
+      r1: Point = [x - hw, y + hh, z + hd],
+      r2: Point = [x + hw, y + hh, z + hd],
+      r3: Point = [x + hw, y + hh, z - hd]
+    this.face(c, l0, l1, r1, r0)
+    this.face(c, l1, l2, r2, r1)
+    this.face(c, l2, l3, r3, r2)
+    this.face(c, l3, l0, r0, r3)
+  }
+
+  kerbBlock(
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    capStart = false,
+    capEnd = false,
+  ) {
+    const hw = w * 0.5,
+      hh = h * 0.5,
+      hd = d * 0.5
+    const l0: Point = [x - hw, y - hh, z - hd],
+      l1: Point = [x - hw, y - hh, z + hd],
+      l2: Point = [x + hw, y - hh, z + hd],
+      l3: Point = [x + hw, y - hh, z - hd]
+    const r0: Point = [x - hw, y + hh, z - hd],
+      r1: Point = [x - hw, y + hh, z + hd],
+      r2: Point = [x + hw, y + hh, z + hd],
+      r3: Point = [x + hw, y + hh, z - hd]
+    this.face(c, r0, r1, r2, r3)
+    this.face(c, l0, l1, r1, r0)
+    this.face(c, l2, l3, r3, r2)
+    if (capStart) this.face(c, l3, l0, r0, r3)
+    if (capEnd) this.face(c, l1, l2, r2, r1)
+  }
+
+  openPole(c: number, a: Point, b: Point, r: number, tip = r, sides = 5) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      dz = b[2] - a[2]
+    const len = Math.hypot(dx, dy, dz) || 1
+    const ux = dx / len,
+      uy = dy / len,
+      uz = dz / len
+    const rx0 = Math.abs(uy) > 0.9 ? 0 : -uz,
+      ry0 = Math.abs(uy) > 0.9 ? uz : 0,
+      rz0 = Math.abs(uy) > 0.9 ? -uy : ux
+    const rlen = Math.hypot(rx0, ry0, rz0) || 1
+    const rx = rx0 / rlen,
+      ry = ry0 / rlen,
+      rz = rz0 / rlen
+    const ax = uy * rz - uz * ry,
+      ay = uz * rx - ux * rz,
+      az = ux * ry - uy * rx
+    const low = this.p.length / 3
+    for (let i = 0; i < sides; i++) {
+      const t = (i * Math.PI * 2) / sides
+      const u = Math.cos(t) * r,
+        v = Math.sin(t) * r
+      this.point([a[0] + rx * u + ax * v, a[1] + ry * u + ay * v, a[2] + rz * u + az * v], c)
+    }
+    const high = this.p.length / 3
+    for (let i = 0; i < sides; i++) {
+      const t = (i * Math.PI * 2) / sides
+      const u = Math.cos(t) * tip,
+        v = Math.sin(t) * tip
+      this.point([b[0] + rx * u + ax * v, b[1] + ry * u + ay * v, b[2] + rz * u + az * v], c)
+    }
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides
+      this.indices.push(low + i, low + j, high + j, low + i, high + j, high + i)
+    }
+  }
+
+  orb(color: number, p: Point, w: number, h: number, d: number, sides = 8, rings = 6) {
     let last = -1
-    for (let i = 0; i <= 6; i++) {
-      const a = (i / 6) * 3.12 - 1.56,
+    for (let i = 0; i <= rings; i++) {
+      const a = (i / rings) * 3.12 - 1.56,
         r = Math.cos(a)
       const base = this.p.length / 3
       for (let j = 0; j < sides; j++) {
@@ -122,7 +207,7 @@ export class Fabric extends Batch {
 
   // Keep the large surfaces and light sources of each street frontage. Bolts,
   // stalks and other subpixel triangles drop out well beyond the side probes.
-  distanceMeshes(app: Application, reach: number, minArea: number) {
+  distanceMeshes(app: Application, reach: number, minArea: number, keep?: readonly number[]) {
     const far = new Fabric()
     const vertices = new Int32Array(this.p.length / 3).fill(-1)
     const threshold = 4 * minArea ** 2
@@ -131,7 +216,14 @@ export class Fabric extends Batch {
         b = 3 * (this.indices[i + 1] ?? 0),
         c = 3 * (this.indices[i + 2] ?? 0)
       const kind = this.colors[(4 * a) / 3 + 3]
-      if (kind !== finish.tube && kind !== finish.lamp && kind !== finish.print && kind !== finish.beacon) {
+      if (
+        kind !== finish.tube &&
+        kind !== finish.lamp &&
+        kind !== finish.print &&
+        kind !== finish.beacon &&
+        kind !== finish.lantern &&
+        (!keep || kind === undefined || !keep.includes(kind))
+      ) {
         const x = (this.p[b] ?? 0) - (this.p[a] ?? 0),
           y = (this.p[b + 1] ?? 0) - (this.p[a + 1] ?? 0),
           z = (this.p[b + 2] ?? 0) - (this.p[a + 2] ?? 0)
@@ -179,16 +271,20 @@ export class Streetscape {
   readonly app: Application
   readonly root: Entity
   readonly surface: Material
+  readonly detail: number
+  readonly reflected: number
   private readonly strips: {
     root: Entity
     s: number
     extent: number
     levels: { near: Entity; far: Entity; reach: number } | undefined
   }[] = []
-  constructor(app: Application, root: Entity, surface: Material) {
+  constructor(app: Application, root: Entity, surface: Material, detail: number, reflected: number) {
     this.app = app
     this.root = root
     this.surface = surface
+    this.detail = detail
+    this.reflected = reflected
   }
   add(
     name: string,
@@ -204,10 +300,11 @@ export class Streetscape {
       root = new Entity(`Group · ${name}`)
       this.root.addChild(root)
       levels = {
-        near: instance(root, name, geometry.near, this.surface),
-        far: instance(root, `${name} · distant`, geometry.far, this.surface),
+        near: instance(root, name, geometry.near, this.surface, this.detail),
+        far: instance(root, `${name} · distant`, geometry.far, this.surface, this.detail),
         reach: geometry.reach,
       }
+      instance(root, `${name} · reflection`, geometry.far, this.surface, this.reflected)
     } else {
       const geometryMesh = geometry instanceof Fabric ? geometry.bake(this.app) : geometry
       root = instance(this.root, name, geometryMesh, this.surface)

@@ -23,12 +23,13 @@ const drops =
   coverGLSL +
   `
 uniform float roof;
+uniform vec3 rainOrigin;
 void main(){
-  vec3 volume=vec3(34.,14.,48.);
+  vec3 volume=vec3(32.,13.,28.);
   float t=weather.x;
   vec3 fall=vec3(-1.12,-6.8-seed.x*3.4,.63);
-  vec3 delta=mod(seed.xyz*volume+fall*t-view_position,volume)-volume*.5;
-  vec3 p=view_position+delta;
+  vec3 p=rainOrigin+mod(seed.xyz*volume+fall*t-rainOrigin,volume)-volume*.5;
+  vec3 delta=p-view_position;
   vec3 flow=fall+weather.y*vec3(-sin(ridePose.z),0.,cos(ridePose.z));
   float d=length(delta);
   float q=fract(seed.y*984.);
@@ -60,12 +61,14 @@ varying vec4 tint;
 void main(){
   float r2=dot(particle,particle);
   #ifdef MIST
+    if(r2>=.986)discard;
     vec2 p=curl+particle*.111;
     float fold=noise2d(p*4.14);
     float eddy=.16+fold*.51+noise2d(p*9.62+fold)*.81+noise2d(p*28.4-fold)*.42;
     float envelope=exp(-3.8*r2)*(1.-smoothstep(.54,.986,r2));
     float power=envelope*eddy*eddy;
   #else
+    if(max(abs(particle.x),abs(particle.y))>=1.)discard;
     float power=(1.-smoothstep(.08,1.,abs(particle.x)))*(1.-smoothstep(.2,1.,abs(particle.y)));
   #endif
   #ifdef SCENE_DEPTHMAP_LINEAR
@@ -94,8 +97,8 @@ function particles(
   }
   const device = lights.app.graphicsDevice
   const mesh = new Mesh(device)
-  mesh.setPositions([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0])
-  mesh.setIndices([0, 1, 2, 0, 2, 3])
+  mesh.setPositions(mist ? [0, 2, 0, -1.7320508, -1, 0, 1.7320508, -1, 0] : [-1, -1, 0, 3, -1, 0, -1, 3, 0])
+  mesh.setIndices([0, 1, 2])
   mesh.update()
   const mat = lights.bind(
     new ShaderMaterial({
@@ -122,15 +125,22 @@ function particles(
   return { mat, density }
 }
 
-export function rain(lights: Lights, root: Entity, detail: number) {
-  const shower = particles(lights, root, detail, 'Monsoon streaks', 27400, drops)
+export function rain(lights: Lights, root: Entity, detail: number, camera: Entity) {
+  const shower = particles(lights, root, detail, 'Monsoon streaks', 14500, drops)
   const spray = particles(lights, root, detail, 'Tyre spray', 27600, thrown)
   const mist = particles(lights, root, detail, 'Suspended spray', 7050, thrown, true)
+  const rainOrigin = new Float32Array(3)
+  shower.mat.setParameter('rainOrigin', rainOrigin)
   const wake = new Wake()
   const { map, wiped } = wake.texture(lights)
   spray.mat.setParameter('contacts', map)
   mist.mat.setParameter('contacts', map)
   function update(run: RideView, q: Quality, roof: number) {
+    const eye = camera.getPosition()
+    const ahead = camera.forward
+    rainOrigin[0] = eye.x + ahead.x * 9
+    rainOrigin[1] = eye.y + ahead.y * 9
+    rainOrigin[2] = eye.z + ahead.z * 9
     wake.upload(map, wiped, run)
     shower.mat.setParameter('roof', roof)
     shower.density(q === 'high' ? 1 : q === 'low' ? 0.38 : 0.66)

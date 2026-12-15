@@ -39,14 +39,13 @@ function traveller(
     b,
     shirt,
     [
-      [0, 0.781, 0.0, 0.144, 0.123],
-      [0, 1.116, 0, 0.167, 0.112],
+      [0, 0.85, 0.0, 0.148, 0.12],
       [0, 1.348, -0.013, 0.191, 0.116],
       [0, 1.433, -0.021, 0.096, 0.092],
     ],
-    9,
+    6,
   )
-  b.pole(skin, [0, 1.33, 0], [0, 1.56, 0], 0.065, 0.053, 7)
+  b.openPole(skin, [0, 1.33, 0], [0, 1.56, 0], 0.065, 0.053, 5)
   face(b, i, skin, hair, head)
   const phone = i % 4 === 0
   for (const k of [-1, 1]) {
@@ -58,11 +57,12 @@ function traveller(
       raised ? 1.793 : phone ? 1.363 : 0.951,
       raised ? -0.078 : -0.316,
     ]
-    b.pole(shirt, a, elbow, 0.072, 0.054, 7)
-    b.pole(skin, elbow, hand, 0.047, 0.034, 6)
+    b.openPole(shirt, a, elbow, 0.072, 0.054, 5)
+    b.openPole(skin, elbow, hand, 0.047, 0.034, 5)
     if (phone) b.box(0x151f2a, 0, 1.368, -0.324, 0.114, 0.163, 0.018)
-    b.orb(skin, hand, 0.046, 0.054, 0.041, 6)
-    if (i % 2 === 0) b.pole(0x302926, [k * 0.133, 1.411, 0.012], [k * 0.114, 1.087, -0.121], 0.017, 0.02, 5)
+    b.box(skin, hand[0], hand[1], hand[2], 0.08, 0.09, 0.07)
+    if (i % 2 === 0)
+      b.openPole(0x302926, [k * 0.133, 1.411, 0.012], [k * 0.114, 1.087, -0.121], 0.017, 0.02, 4)
   }
   for (let j = start; j < b.p.length; j += 3) {
     const u = b.p[j] ?? 0,
@@ -78,15 +78,15 @@ function bogie(b: Fabric, x: number) {
   for (const s of [-1, 1]) {
     const h = s * 1.193
     for (const d of [-0.983, 0.983]) {
-      b.pole(dark, [x + d, 0.421, h * 0.613], [x + d, 0.421, h], 0.412, 0.412, 18)
-      b.pole(0x4c4a4b, [x + d, 0.421, h], [x + d, 0.421, h * 1.028], 0.317, 0.329, 18)
+      b.pole(dark, [x + d, 0.421, h * 0.613], [x + d, 0.421, h], 0.412, 0.412, 10)
+      b.pole(0x4c4a4b, [x + d, 0.421, h], [x + d, 0.421, h * 1.028], 0.317, 0.329, 10)
       b.box(frame, x + d, 0.419, h * 1.034, 0.292, 0.296, 0.113)
-      b.pole(0x757576, [x + d, 0.42, h * 1.043], [x + d, 0.42, h * 1.107], 0.071, 0.066, 8)
-      for (let j = 0; j < 4; j++) b.box(0x606161, x + d * 0.55, 0.559 + j * 0.057, h, 0.311, 0.024, 0.185)
+      b.pole(0x757576, [x + d, 0.42, h * 1.043], [x + d, 0.42, h * 1.107], 0.071, 0.066, 6)
+      for (let j = 0; j < 2; j++) b.box(0x606161, x + d * 0.55, 0.57 + j * 0.11, h, 0.311, 0.036, 0.185)
     }
     b.box(0x484748, x, 0.413, h * 1.021, 2.417, 0.141, 0.184)
     b.box(dark, x, 0.723, h * 1.027, 3.034, 0.123, 0.176)
-    b.pole(steel, [x - 0.41, 0.461, h * 1.13], [x + 0.43, 0.6, h * 1.116], 0.032, 0.04)
+    b.openPole(steel, [x - 0.41, 0.461, h * 1.13], [x + 0.43, 0.6, h * 1.116], 0.032, 0.04, 5)
   }
 }
 
@@ -132,7 +132,7 @@ function coupe(city: Streetscape, head: Head, style: number) {
     b.box(frame, x, 0.647, 0, 1.957, 0.52, 1.938)
     for (const s of [-1, 1]) {
       b.box(dark, x, 0.587, s * 0.991, 1.473, 0.316, 0.065)
-      for (let j = 0; j < 5; j++) b.box(0x737576, x, 0.457 + j * 0.061, s * 1.057, 1.476, 0.023, 0.039)
+      for (let j = 0; j < 3; j++) b.bar(0x737576, x, 0.47 + j * 0.11, s * 1.057, 1.476, 0.028, 0.039)
     }
   }
   b.use(f.rail).box(steel, -10, 3.573, 0, 19.831, 0.322, 2.92, 0, 0.936)
@@ -141,7 +141,7 @@ function coupe(city: Streetscape, head: Head, style: number) {
   b.use(f.interior).box(inside, -10, 3.281, 0, 19.69, 0.184, 2.779)
   for (const x of [-15.76, -4.24]) {
     b.use(f.rail).box(0xb8b8b2, x, 4.087, 0, 4.237, 0.351, 1.86, 0, 0.922)
-    for (let i = 0; i < 13; i++) b.box(0x3c474c, x - 1.602 + i * 0.258, 4.274, 0, 0.164, 0.027, 1.421)
+    for (let i = 0; i < 7; i++) b.box(0x3c474c, x - 1.56 + i * 0.52, 4.274, 0, 0.28, 0.027, 1.421)
   }
   for (const s of [-1, 1]) {
     const z = 1.413 * s
@@ -186,12 +186,16 @@ function coupe(city: Streetscape, head: Head, style: number) {
       }
       window(b, glazing, x, s, door)
       b.use(f.interior)
-      b.box(0xbab4a5, x + 0.63, 2.117, s * 0.748, 0.044, 1.971, 0.042)
+      b.bar(0xbab4a5, x + 0.63, 2.117, s * 0.748, 0.044, 1.971, 0.042)
       const t = x + rand() * 0.294
-      b.box(0xa6a499, t, 2.878, s * 0.916, 0.029, 0.19, 0.037)
-      for (const k of [-1, 1])
-        b.pole(0xe5ac4e, [t, 2.791, s * 0.916], [t + k * 0.073, 2.698, s * 0.916], 0.012, 0.011, 4)
-      b.box(0xe5ac4e, t, 2.695, s * 0.916, 0.171, 0.024, 0.021)
+      b.face(
+        0xa6a499,
+        [t - 0.015, 2.79, s * 0.916],
+        [t + 0.015, 2.79, s * 0.916],
+        [t + 0.015, 2.97, s * 0.916],
+        [t - 0.015, 2.97, s * 0.916],
+      )
+      b.face(0xe5ac4e, [t - 0.085, 2.695, s * 0.916], [t + 0.085, 2.695, s * 0.916], [t, 2.795, s * 0.916])
     }
     for (const x of [-19.672, -0.32]) b.use(f.rail).box(steel, x, 2.513, z, 0.457, 1.13, 0.124)
   }
@@ -221,7 +225,7 @@ function coupe(city: Streetscape, head: Head, style: number) {
     b.use(f.rail).box(dark, end + s * 0.08, 0.796, 0, 0.363, 0.481, 0.382)
     b.box(steel, end + s * 0.149, 1.928, 0, 0.029, 0.073, 2.674)
   }
-  return { body: b.bake(city.app), panes: glazing.bake(city.app) }
+  return { body: b.distanceMeshes(city.app, 82, 0.085), panes: glazing.bake(city.app) }
 }
 const redLine = 0xc53124
 

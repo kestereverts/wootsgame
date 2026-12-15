@@ -9,8 +9,8 @@ const roof = 0x34304a
 const glass = 0x1c3455
 
 function spire(b: Fabric, x: number, y: number, z: number, r: number, c: number) {
-  b.use(f.metal).pole(roof, [x, y, z], [x, y + r * 2, z], 0.081 * r, 0.018 * r)
-  b.use(f.tube).pole(c, [x, y + 0.38 * r, z], [x, y + 0.41 * r, z], r, r, 14)
+  b.use(f.metal).openPole(roof, [x, y, z], [x, y + r * 2, z], 0.081 * r, 0.018 * r, 5)
+  b.use(f.tube).openPole(c, [x, y + 0.38 * r, z], [x, y + 0.41 * r, z], r, r, 10)
   b.use(f.beacon).box(0xff261f, x, y + r * 2, z, 0.49, 0.61, 0.49)
 }
 
@@ -68,12 +68,12 @@ function crown(b: Fabric, sign: number, id: number) {
     const x = sign * (38 + i * 3),
       z = -i * 26,
       y = 31 + i * 19
-    b.use(f.windows).pole(0x163154, [x, 0, z], [x, 2 * y, z], 14, 14, 24)
+    b.use(f.windows).pole(0x163154, [x, 0, z], [x, 2 * y, z], 14, 14, 18)
     b.use(f.tube)
     for (let n = 0; n < 5; n++)
-      b.pole(c, [x, 2 * y - n * 3.3, z], [x, 2 * y + 0.23 - n * 3.3, z], 14.22, 14.22, 24)
-    b.use(f.curtain).pole(0x31376a, [x, y * 2, z], [x, y * 2 + 9.3, z], 12, 9.3, 18)
-    b.use(f.metal).pole(roof, [x, y * 2 + 9.3, z], [x, y * 2 + 10.45, z], 9.3, 8.8, 18)
+      b.openPole(c, [x, 2 * y - n * 3.3, z], [x, 2 * y + 0.23 - n * 3.3, z], 14.22, 14.22, 18)
+    b.use(f.curtain).openPole(0x31376a, [x, y * 2, z], [x, y * 2 + 9.3, z], 12, 9.3, 14)
+    b.use(f.metal).pole(roof, [x, y * 2 + 9.3, z], [x, y * 2 + 10.45, z], 9.3, 8.8, 14)
     spire(b, x, y * 2 + 10, z, 6.12, c)
   }
 }
