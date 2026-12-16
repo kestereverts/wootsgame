@@ -1,5 +1,6 @@
-import { Color, CULLFACE_NONE, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
+import { Color, CULLFACE_NONE, PIXELFORMAT_SRGBA8, StandardMaterial } from 'playcanvas'
 import { stopNames } from '../simulation/streets.ts'
+import { sceneAtlas } from '../world/assets.ts'
 import { Batch } from '../world/mesh.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { rectangle } from '../world/signs.ts'
@@ -144,29 +145,18 @@ export class Lettering {
   }
   finish(city: District) {
     const app = city.app
-    const map = new Texture(app.graphicsDevice, {
-      name: 'Enseignes',
-      width: this.canvas.width,
-      height: this.canvas.height,
-      format: PIXELFORMAT_SRGBA8,
-      flipY: false,
-      mipmaps: true,
-    })
-    map.setSource(this.canvas)
-    map.anisotropy = 8
+    const atlas = sceneAtlas(app, 'Enseignes', this.canvas, PIXELFORMAT_SRGBA8, 8)
     const mat = new StandardMaterial()
     mat.name = 'Lettering'
     mat.useLighting = false
     mat.diffuse = Color.BLACK
     mat.emissive = new Color(0.94, 0.91, 0.85)
-    mat.emissiveMap = map
+    mat.emissiveMap = atlas.texture
     mat.cull = CULLFACE_NONE
     projectFromEye(mat)
     mat.update()
     city.add('Shop and stop signs', this.signs, mat, 850, false, city.detail, this.uv)
-    app.on('destroy', () => {
-      mat.destroy()
-      map.destroy()
-    })
+    app.on('destroy', () => mat.destroy())
+    return atlas
   }
 }

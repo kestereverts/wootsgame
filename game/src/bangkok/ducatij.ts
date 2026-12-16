@@ -379,12 +379,13 @@ function reflectionPanels(
   return draw
 }
 
-export function ducatij(
+export async function ducatij(
   lights: Lights,
   root: Entity,
   asset: ContainerResource,
   detail: number,
   reflected: number,
+  next: () => Promise<void>,
 ) {
   const bike = new Entity('Motorcycle')
   root.addChild(bike)
@@ -418,6 +419,7 @@ export function ducatij(
   panels(lights, bike, '404 · fairing and chassis', frame, solid, detail)
   const upperBody = panels(lights, bike, '404 · racing leathers', upper, solid, detail)
   panels(lights, bike, '404 · flyscreen', glass, tint, detail)
+  await next()
   reflectionPanels(lights, bike, '404 · reflection', [...frame, ...upper], solid, reflected)
   const bank = part(bike, 'Ducatij 404 R'),
     lift = part(bike, 'Wheelie'),

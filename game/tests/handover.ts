@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { recordKey } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
-import { inspect } from './preview.ts'
+import { inspect, trackMemory } from './preview.ts'
 
 const trace = fullSpeedrun()
 const at = trace.fieldTicks
@@ -10,6 +10,7 @@ if (!at) throw new Error('Missing field split')
 
 await inspect(
   async (page) => {
+    const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
     const stats = await page.evaluate(
       async ({ at, hz, busEnd }) => {
@@ -102,7 +103,7 @@ await inspect(
       },
       { at, hz, busEnd: trace.ticks - night.ticks },
     )
-    console.log(JSON.stringify(stats, null, 2))
+    console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
     assert.equal(stats.cityActive, true)
     assert.equal(stats.transfer.waits, 0)
     assert.equal(stats.nightActive, true)

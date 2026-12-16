@@ -15,22 +15,22 @@ export type Settings = {
 } & Record<Channel, boolean> &
   typeof defaultLevels
 const prefix = 'woot.settings.1'
+export const recordPrefix = 'woot.best.1.'
 export function recordKey(mode: Mode, seed: string, version = currentRules(mode)) {
-  return `woot.best.1.${version}.${storedMode(mode)}.${seed}`
+  return `${recordPrefix}${version}.${storedMode(mode)}.${seed}`
 }
 
-function read(key: string): unknown {
+function read(key: string, fallback: string | null = null) {
   try {
-    const data = localStorage.getItem(key)
-    if (data) return JSON.parse(data)
+    return localStorage.getItem(key)
   } catch {
-    return null
+    return fallback
   }
 }
 
-function save(key: string, data: unknown) {
+function save(key: string, data: string) {
   try {
-    localStorage.setItem(key, JSON.stringify(data))
+    localStorage.setItem(key, data)
     return true
   } catch {
     return false
@@ -38,7 +38,6 @@ function save(key: string, data: unknown) {
 }
 
 export function preferences(): Settings {
-  const data = read(prefix)
   const settings: Settings = {
     language: 'en',
     quality: matchMedia('(pointer:coarse)').matches ? 'medium' : 'high',
@@ -47,6 +46,12 @@ export function preferences(): Settings {
     ambience: true,
     music: true,
     ...defaultLevels,
+  }
+  let data: unknown
+  try {
+    data = JSON.parse(read(prefix) ?? 'null')
+  } catch {
+    return settings
   }
   if (!data || typeof data !== 'object') return settings
   if ('language' in data && data.language === 'lb') settings.language = 'lb'
@@ -65,14 +70,12 @@ export function preferences(): Settings {
 }
 
 export function savePreferences(settings: Settings) {
-  return save(prefix, settings)
+  return save(prefix, JSON.stringify(settings))
 }
 
-export function best(mode: Mode, seed = speedrunSeed, version = currentRules(mode)) {
-  const data = read(recordKey(mode, seed, version))
-  if (!data) return null
+function storedReplay(data: string, mode: Mode, seed: string, version: number) {
   try {
-    const replay = readReplay(data)
+    const replay = readReplay(JSON.parse(data))
     if (replay.rules === version && replay.mode === mode && replay.seed === seed) return replay
   } catch {
     return null
@@ -80,8 +83,38 @@ export function best(mode: Mode, seed = speedrunSeed, version = currentRules(mod
   return null
 }
 
-export function keep(replay: Replay) {
-  return save(recordKey(replay.mode, replay.seed, replay.rules), { ...replay, mode: storedMode(replay.mode) })
+export function personalBests() {
+  const cache = new Map<string, { data: string; replay: Replay | null }>()
+  const unsaved = new Map<string, Replay>()
+
+  function best(mode: Mode, version = currentRules(mode), seed = speedrunSeed) {
+    const key = recordKey(mode, seed, version)
+    let entry = cache.get(key)
+    const data = read(key, entry?.data)
+    if (data === null) {
+      cache.delete(key)
+      entry = undefined
+    } else if (data !== entry?.data) {
+      entry = { data, replay: storedReplay(data, mode, seed, version) }
+      cache.set(key, entry)
+    }
+    const local = unsaved.get(key)
+    if (local && (!entry?.replay || local.ticks < entry.replay.ticks)) return local
+    return entry?.replay ?? null
+  }
+
+  function keep(replay: Replay) {
+    const key = recordKey(replay.mode, replay.seed, replay.rules)
+    const data = JSON.stringify({ ...replay, mode: storedMode(replay.mode) })
+    if (!save(key, data)) {
+      unsaved.set(key, replay)
+      return false
+    }
+    cache.set(key, { data, replay })
+    unsaved.delete(key)
+    return true
+  }
+  return { best, keep }
 }
 
 export function time(ticks: number) {

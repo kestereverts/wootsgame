@@ -36,6 +36,8 @@ Use decimal kB and MB for downloads and binary MiB for memory. Gutland's full to
 
 At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Prepare Bangkok during the first bus stop. Check memory while both sides of each handover are resident.
 
+The main game keeps the original canvases for the wheat and the two cities’ signs. Only the active scene needs its full-size GPU copies and daylight shadow map. The [handover check](../game/tests/handover.ts) tracks peak texture and total GPU memory on every rendered frame through both switches. The [practice check](../game/tests/loading-browser.ts) delays one texture, switches jobs in both orders at a 2560 × 1440 viewport and checks that revisiting each scene restores its artwork and mipmaps within budget.
+
 ## Why these numbers
 
 In a local replay of [Slopwater](https://games.tslop.org/slopwater/) on the M5, the underwater sequence sustained about 60 fps at 1080p with roughly 1.22 million triangles and 158 draw calls per frame at the median. On a simulated 4K display the [published build](https://games.tslop.org/slopwater/assets/index-DuBhJ3t9.js) rendered at 2191 × 1232 internally. That informed our choice to spend more of the frame on scene detail and cap the number of pixels shaded.

@@ -9,6 +9,7 @@ import {
   junctionHalf,
   junctionOffset,
   kerb,
+  laneWidth,
   moveTraffic,
   railways,
   sectorLength,
@@ -25,7 +26,9 @@ import { speedrunSeed } from './random.ts'
 
 export const firstNightRules = 4
 export const forwardOnlyRules = 5
-export const nightRules = 6
+export const reverseRules = 6
+const safeRecoveryRules = 7
+export const nightRules = safeRecoveryRules
 export const frontExtent = 1.752,
   backExtent = 0.318
 export const railStop = crossingSetback + frontExtent
@@ -70,7 +73,10 @@ export class NightRide {
   }
 
   reset(seed = speedrunSeed, version = nightRules) {
-    this.version = version === firstNightRules || version === forwardOnlyRules ? version : nightRules
+    this.version =
+      version === firstNightRules || version === forwardOnlyRules || version === reverseRules
+        ? version
+        : nightRules
     if (this.version === firstNightRules && !(this.bike instanceof MotorcycleV4))
       this.bike = new MotorcycleV4()
     if (this.version !== firstNightRules && !(this.bike instanceof Motorcycle)) this.bike = new Motorcycle()
@@ -86,26 +92,33 @@ export class NightRide {
     for (const track of this.crossings) track.setTime(0)
   }
 
-  private clear(x: number, s: number) {
-    for (const track of this.crossings) if (Math.abs(track.s - s) < 12) return false
+  private vacant(x: number, s: number) {
     for (const other of this.traffic) {
       if (Math.abs(x - other.x) < other.width + 0.7 && Math.abs(other.s - s) < other.half + 4) return false
     }
     return true
   }
+  private tryRecovery(s: number) {
+    for (const track of this.crossings) if (Math.abs(track.s - s) < 12) return false
+    for (let lane = 0; lane < 5; lane++) {
+      const x = startX + (lane % 2 ? -1 : 1) * Math.ceil(lane / 2) * (laneWidth / 2)
+      if (!this.vacant(x, s)) continue
+      this.x = x
+      this.s = s
+      return true
+    }
+    return false
+  }
+
   private recover() {
     this.recoveries++
     this.recovery = hz
     this.bike.upright(0)
     this.liftDistance = 0
-    for (let d = Math.max(0, this.s - 6); d > 0; d -= 4) {
-      for (let lane = 0; lane < 5; lane++) {
-        const x = startX + (lane % 2 ? -1 : 1) * Math.ceil(lane / 2) * 1.75
-        if (!this.clear(x, d)) continue
-        this.x = x
-        this.s = d
-        return
-      }
+    for (let d = this.s - 6; d > 0; d -= 4) if (this.tryRecovery(d)) return
+    if (this.version >= safeRecoveryRules) {
+      this.tryRecovery(0)
+      return
     }
     this.s = 0
     this.x = startX
@@ -237,6 +250,7 @@ export class NightRide {
     } else if (dist < 1.58 + frontExtent && dist > -1.58 - backExtent && track.spans(this.x)) {
       this.strike('train', 0)
       this.s = Math.max(0, track.s - railStop - 0.05)
+      if (this.version >= safeRecoveryRules && !this.vacant(this.x, this.s)) this.recover()
     }
   }
 
@@ -259,7 +273,7 @@ export class NightRide {
     const previous = this.s
     if (b instanceof Motorcycle) {
       const walk = b.speed === 0 && this.s > 0 && throttle(data) < 0 && !(data & Brake)
-      if (this.version === nightRules && (b.speed < 0 || walk)) b.walkBack(data)
+      if (this.version >= reverseRules && (b.speed < 0 || walk)) b.walkBack(data)
       else b.onRoad(data, this.x, this.s)
       this.x += b.across / hz
       this.s += b.forward / hz

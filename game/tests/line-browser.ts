@@ -10,6 +10,7 @@ import { hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
 import { busReplay, speedrunReplay } from './bus-route.ts'
+import recovery from './fixtures/bangkok-recovery-v6.json'
 import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
@@ -20,6 +21,7 @@ const firstTwo = speedrunReplay(),
   savedSpeedrun = { ...speedrun, mode: 'campaign' },
   earlier = fullSpeedrun(firstTwo, readReplay(oldNight)),
   fifth = fullSpeedrun(firstTwo, readReplay(forward)),
+  sixth = fullSpeedrun(firstTwo, readReplay(recovery)),
   bus = busReplay(),
   old = fieldRun(true)
 const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
@@ -134,6 +136,11 @@ await inspect(
       }),
     )
     await click('share')
+    await press('m')
+    assert.equal(await text('share'), 'Result copied')
+    assert.equal(await text('firstLabel'), 'Wheat harvest')
+    assert.equal(await text('secondLabel'), 'Line 10')
+    await press('m')
     assert.equal(
       await page.evaluate(() => window.copied),
       "woot's game · Speedrun · " +
@@ -338,6 +345,10 @@ await inspect(
       k: key(fifth),
       r: { ...fifth, mode: 'campaign' },
     })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(sixth),
+      r: { ...sixth, mode: 'campaign' },
+    })
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
@@ -396,6 +407,13 @@ await inspect(
     assert.deepEqual(JSON.parse((await stored(fifth)) ?? 'null'), { ...fifth, mode: 'campaign' })
     await click('home')
     await click('records')
+    await click('watchSpeedrun6')
+    await page.evaluate((dt) => window.landscape.fire('update', dt), sixth.ticks / hz)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(sixth.ticks))
+    assert.deepEqual(JSON.parse((await stored(sixth)) ?? 'null'), { ...sixth, mode: 'campaign' })
+    await click('home')
+    await click('records')
     await click('watchSpeedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     await advance(old.ticks)
@@ -444,7 +462,7 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v6, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v7, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
       { speedrun: time(speedrun.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
     )
   },

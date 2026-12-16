@@ -607,8 +607,7 @@
   }
   #tip:empty,
   .replaying .keys,
-  #touch,
-  .replaying #touch {
+  #touch {
     display: none;
   }
 }
@@ -781,7 +780,7 @@
     }
   }
   @media (pointer: coarse) {
-    #touch {
+    #playing:not(.replaying) #touch {
       position: absolute;
       left: var(--pad);
       right: var(--pad);

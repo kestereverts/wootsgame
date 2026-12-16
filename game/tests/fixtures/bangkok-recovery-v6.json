@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "rules": 6,
+  "mode": "bangkok",
+  "seed": "4755544c414e442d57484541542d3031",
+  "ticks": 70357,
+  "targetTick": 0,
+  "cutCells": 0,
+  "commands": [0, 127, 13230, 65536, 17000, 127],
+  "districts": [10701, 23324, 34842, 46375, 58831, 70357],
+  "strikes": 352,
+  "passes": 4,
+  "wheelieMm": 0
+}

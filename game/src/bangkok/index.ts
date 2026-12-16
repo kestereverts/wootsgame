@@ -117,6 +117,7 @@ export async function buildBangkok(
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
     const street = reflections(app, root)
+    const atlas = await printAtlas(app, next)
     const light = lights(
       app,
       {
@@ -135,15 +136,17 @@ export async function buildBangkok(
         plaster: texture(plaster),
         leatherNormal: texture(leatherNormal),
         leatherRoughness: texture(leatherRoughness),
-        signs: await printAtlas(app, next),
+        signs: atlas.texture,
       },
       street,
     )
     await next()
     const reflected = new Layer({ name: 'Reflected traffic' })
     app.scene.layers.insert(reflected, 1)
-    const rider = ducatij(light, root, vehicle.resource, detail, reflected.id)
+    const rider = await ducatij(light, root, vehicle.resource, detail, reflected.id, next)
+    await next()
     const water = rain(light, root, detail, camera)
+    await next()
     const air = scattering(root, light.beam.node)
     const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
     const view = director(light, camera)
@@ -214,7 +217,7 @@ export async function buildBangkok(
       road(run.s, q)
       return mode
     }
-    return { root, update, trace: water.trace }
+    return { root, update, trace: water.trace, atlas }
   } finally {
     app.off('destroy', cancel)
   }

@@ -28,7 +28,7 @@
       <symbol id="restart" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 1.5 6"/></symbol>
       <symbol id="pad" viewBox="0 0 24 24"><path d="M8 6q4 1 8 0 5-1 6 9 1 7-6 1H8q-7 6-6-1Q3 5 8 6ZM6 11h4m-2-2v4m7-1h.1m2.8-2h.1"/></symbol>
       <symbol id="pin" viewBox="0 0 24 24"><path d="M19.5 10c0 5-7.5 12-7.5 12S4.5 15 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
-      <symbol id="share" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+      <symbol id="shareicon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
     </defs>
   </svg>
   <div id="loading" role="status"><svg aria-hidden="true"><use href="#wheat"/></svg><span data-i="loading">Preparing the field…</span></div>
@@ -201,6 +201,8 @@
         <button type="button" class="watch" data-do="watchBus"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
         <div class="record"><span data-i="bangkok"></span><b id="bangkokBest"></b></div>
         <button type="button" class="watch" data-do="watchBangkok"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
+        <button type="button" class="watch" data-do="watchBangkok6" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun6" hidden></button>
         <button type="button" class="watch" data-do="watchBangkok5" hidden></button>
         <button type="button" class="watch" data-do="watchSpeedrun5" hidden></button>
         <button type="button" class="watch" data-do="watchBangkok4" hidden></button>
@@ -217,15 +219,15 @@
         <div id="resultMode"></div>
         <strong id="resultTime"></strong>
         <div id="comparison"></div>
-        <div class="record"><span id="firstLabel" data-i="target"></span><b id="cutTime"></b></div>
-        <div class="record"><span id="secondLabel" data-i="finish"></span><b id="finishTime"></b></div>
+        <div class="record"><span id="firstLabel"></span><b id="cutTime"></b></div>
+        <div class="record"><span id="secondLabel"></span><b id="finishTime"></b></div>
         <div class="record" id="rideRecord" hidden><span data-i="bangkok"></span><b id="rideTime"></b></div>
         <p id="rideStats" hidden></p>
         <details id="splitSheet" hidden><summary id="splitTitle"></summary><div id="stopTimes"></div></details>
         <div id="notice"></div>
         <nav>
           <button type="button" data-do="retry" class="primary"><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>
-          <button type="button" data-do="share"><svg aria-hidden="true"><use href="#share"/></svg><span id="share" data-i="share"></span></button>
+          <button type="button" data-do="share"><svg aria-hidden="true"><use href="#shareicon"/></svg><span id="share"></span></button>
           <button type="button" data-do="watchLast"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
           <button type="button" data-do="photo" hidden><svg aria-hidden="true"><use href="#camera"/></svg><span data-i="photo"></span></button>
           <button type="button" data-do="home"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>

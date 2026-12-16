@@ -7,6 +7,7 @@ import {
   FILTER_LINEAR,
   PIXELFORMAT_R8,
   PIXELFORMAT_RGBA8,
+  type PIXELFORMAT_SRGBA8,
   Texture,
 } from 'playcanvas'
 import sky from '../../../prototypes/atmosphere/sunrise.webp?url'
@@ -23,6 +24,32 @@ const names = [
   'straw',
 ] as const
 export type Maps = Record<(typeof names)[number], Texture>
+
+export function sceneAtlas(
+  app: Application,
+  name: string,
+  canvas: HTMLCanvasElement,
+  format: typeof PIXELFORMAT_RGBA8 | typeof PIXELFORMAT_SRGBA8,
+  anisotropy: number,
+) {
+  // Keep the material binding while the scene is hidden. A 1×1 texture would
+  // disable mipmaps when PlayCanvas recalculates the number of levels on resize.
+  const texture = new Texture(app.graphicsDevice, {
+    name,
+    width: 2,
+    height: 2,
+    format,
+    anisotropy,
+    mipmaps: true,
+  })
+  app.on('destroy', () => texture.destroy())
+  return {
+    texture,
+    show: () => texture.setSource(canvas),
+    hide: () => texture.resize(2, 2),
+  }
+}
+export type SceneAtlas = ReturnType<typeof sceneAtlas>
 
 export async function compressed(url: string, signal: AbortSignal) {
   const response = await fetch(`${url}.gz`, { signal })
@@ -42,9 +69,11 @@ export async function model(name: string, signal: AbortSignal) {
 }
 
 export function load(loader: AssetListLoader) {
+  // Completion detaches this list's handlers. In PlayCanvas 2.24.4 destroy() also
+  // detaches the handlers of other lists still loading from the same registry.
   return new Promise<void>((resolve, reject) => {
     loader.load((error: unknown) => (error ? reject(error) : resolve()))
-  }).finally(() => loader.destroy())
+  })
 }
 
 export async function assets(app: Application) {

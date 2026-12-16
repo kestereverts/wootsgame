@@ -10,7 +10,7 @@ import {
 import type { BusView } from '../simulation/bus.ts'
 import { cut } from '../simulation/field.ts'
 import { Harvest, headerTime, type View } from '../simulation/harvest.ts'
-import { assets } from './assets.ts'
+import { assets, type SceneAtlas } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
 import { verge } from './crops.ts'
@@ -49,6 +49,8 @@ export async function landscape(app: Application) {
   const tracks = wheelMarks(app, light)
   const grass = meadow(app, light.meadow, light.sprigs, detail.id)
   const wheat = crops(app, light, detail.id, rear.id)
+  const atlases: Record<Lighting, SceneAtlas[]> = { field: wheat.atlases, city: [], night: [] }
+  for (const atlas of atlases.field) atlas.show()
   const particles = chaff(app, detail.id)
   const machinery = vehicles(app, combine, truck, detail.id)
   light.finish()
@@ -101,7 +103,7 @@ export async function landscape(app: Application) {
     particles(run, dt, mode === 'menu')
     const p = camera.getPosition()
     grass(p.x, p.z, profiles[q].grass)
-    wheat(p.x, p.z, profiles[q].detail)
+    wheat.update(p.x, p.z, profiles[q].detail)
     light.update(run, elapsed, q)
   }
   let citySun: Entity | undefined
@@ -121,6 +123,7 @@ export async function landscape(app: Application) {
       !!frame && q !== 'low',
     )
     citySun = city.sun
+    atlases.city.push(city.atlas)
     return city
   }
   const avenue = new Entity('Bangkok')
@@ -128,17 +131,19 @@ export async function landscape(app: Application) {
   app.root.addChild(avenue)
   async function prepareNight(preheat: boolean) {
     const { buildBangkok } = await import('../bangkok/index.ts')
-    return buildBangkok(app, camera, avenue, detail.id, rear.id, preheat, q, frame)
+    const night = await buildBangkok(app, camera, avenue, detail.id, rear.id, preheat, q, frame)
+    atlases.night.push(night.atlas)
+    return night
   }
   let currentLighting: Lighting = 'field'
   function setLighting(value: Lighting) {
     if (value === currentLighting) return
+    for (const atlas of atlases[currentLighting]) atlas.hide()
     currentLighting = value
-    const daylight = value !== 'night'
-    // A disabled directional light retains its shadow map. Release both day
-    // maps during the night leg and let the next daylight view allocate its own.
-    harvestSun.castShadows = harvestShadows && daylight
-    if (citySun?.light) citySun.light.castShadows = daylight
+    // Disabling a light's parent alone retains its shadow map.
+    harvestSun.castShadows = harvestShadows && value === 'field'
+    if (citySun?.light) citySun.light.castShadows = value === 'city'
+    for (const atlas of atlases[value]) atlas.show()
     film(q, currentLighting)
   }
   return {

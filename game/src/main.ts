@@ -7,8 +7,8 @@ import { display, type EarlierRuns, element, type Screen } from './display.ts'
 import { controls, type Shortcut } from './input.ts'
 import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
-import { best, channels, keep, preferences, savePreferences, time } from './records.ts'
-import { firstNightRules, forwardOnlyRules } from './simulation/bangkok.ts'
+import { channels, personalBests, preferences, recordPrefix, savePreferences, time } from './records.ts'
+import { firstNightRules, forwardOnlyRules, reverseRules } from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import { hz } from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
@@ -76,13 +76,7 @@ function game(
       })
   }
   const recorder = new Recorder()
-  const records = {
-    speedrun: best('speedrun'),
-    practice: best('practice'),
-    bus: best('bus'),
-    bangkok: best('bangkok'),
-    legacy: best('speedrun', speedrunSeed, 1),
-  }
+  const { best, keep } = personalBests()
   let earlier: EarlierRuns | undefined
   let screen: Screen = 'home'
   let parent: 'home' | 'pause' | 'playing' = 'home'
@@ -168,13 +162,10 @@ function game(
       camera = 'chase'
       manualCamera = false
     }
-    const previous = playback && playback.replay.rules !== records[mode]?.rules ? null : records[mode]
     last = playback?.replay ?? recorder.result(run, mode, busState() ?? undefined, bikeState() ?? undefined)
+    const previous = playback ? null : best(mode, last?.rules, run.seed)
     let saved = true
-    if (!playback && last && (!previous || last.ticks < previous.ticks)) {
-      records[mode] = last
-      saved = keep(last)
-    }
+    if (!playback && last && (!previous || last.ticks < previous.ticks)) saved = keep(last)
     ui.results(run, mode, previous, !!playback, !!last, saved, busState(), bikeState())
     show('results')
   }
@@ -250,6 +241,24 @@ function game(
     else if (screen === 'settings' || screen === 'controls') show(parent)
     else if (screen !== 'home') action('home')
   }
+  function watch(mode: Mode, version?: number) {
+    const replay = best(mode, version)
+    if (replay) start(mode, replay)
+  }
+  function refreshRecords() {
+    earlier = new Map([
+      ['watchSpeedrun6', best('speedrun', reverseRules)],
+      ['watchBangkok6', best('bangkok', reverseRules)],
+      ['watchSpeedrun5', best('speedrun', forwardOnlyRules)],
+      ['watchBangkok5', best('bangkok', forwardOnlyRules)],
+      ['watchSpeedrun4', best('speedrun', firstNightRules)],
+      ['watchBangkok4', best('bangkok', firstNightRules)],
+      ['watchSpeedrun3', best('speedrun', routeRules)],
+      ['watchSpeedrun2', best('speedrun', originalRouteRules)],
+      ['watchBus2', best('bus', originalRouteRules)],
+    ])
+    ui.records(best('speedrun'), best('practice'), best('bus'), best('speedrun', 1), earlier, best('bangkok'))
+  }
   function action(name: string) {
     if (name !== 'sound') sound.press(name === 'back' || name === 'home')
     const previous = earlier?.get(name)
@@ -280,16 +289,7 @@ function game(
         start('bus', demonstration)
         break
       case 'records':
-        earlier ??= new Map([
-          ['watchSpeedrun5', best('speedrun', speedrunSeed, forwardOnlyRules)],
-          ['watchBangkok5', best('bangkok', speedrunSeed, forwardOnlyRules)],
-          ['watchSpeedrun4', best('speedrun', speedrunSeed, firstNightRules)],
-          ['watchBangkok4', best('bangkok', speedrunSeed, firstNightRules)],
-          ['watchSpeedrun3', best('speedrun', speedrunSeed, routeRules)],
-          ['watchSpeedrun2', best('speedrun', speedrunSeed, originalRouteRules)],
-          ['watchBus2', best('bus', speedrunSeed, originalRouteRules)],
-        ])
-        ui.records(records.speedrun, records.practice, records.bus, records.legacy, earlier, records.bangkok)
+        refreshRecords()
         show('records')
         break
       case 'controls':
@@ -298,19 +298,19 @@ function game(
         show(name)
         break
       case 'watchSpeedrun':
-        if (records.speedrun) start('speedrun', records.speedrun)
+        watch('speedrun')
         break
       case 'watchBangkok':
-        if (records.bangkok) start('bangkok', records.bangkok)
+        watch('bangkok')
         break
       case 'watchBus':
-        if (records.bus) start('bus', records.bus)
+        watch('bus')
         break
       case 'watchLegacy':
-        if (records.legacy) start('speedrun', records.legacy)
+        watch('speedrun', 1)
         break
       case 'watchPractice':
-        if (records.practice) start('practice', records.practice)
+        watch('practice')
         break
       case 'watchLast':
         if (last) start(last.mode, last)
@@ -413,6 +413,13 @@ function game(
     )
   }
   window.addEventListener('blur', blur, { signal })
+  window.addEventListener(
+    'storage',
+    ({ key }) => {
+      if (screen === 'records' && (key === null || key.startsWith(recordPrefix))) refreshRecords()
+    },
+    { signal },
+  )
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -426,7 +433,9 @@ function game(
       scene.update(run, 'cab', 0)
       return
     }
-    input.poll()
+    if (document.hidden || !document.hasFocus()) {
+      if (screen === 'playing') blur()
+    } else input.poll()
     if (screen === 'playing') {
       accumulator += dt * hz
       while (accumulator >= 1) {

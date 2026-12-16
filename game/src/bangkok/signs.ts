@@ -1,5 +1,6 @@
-import { type Application, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas'
+import { type Application, PIXELFORMAT_SRGBA8 } from 'playcanvas'
 import { districts } from '../simulation/avenue.ts'
+import { sceneAtlas } from '../world/assets.ts'
 import type { Rect } from './geometry.ts'
 
 const stores = [
@@ -352,16 +353,5 @@ export async function printAtlas(app: Application, next: () => Promise<void>) {
     g.restore()
     if (i % 8 === 7) await next()
   }
-  const map = new Texture(app.graphicsDevice, {
-    name: 'Soi signs',
-    width: 2048,
-    height: 2048,
-    format: PIXELFORMAT_SRGBA8,
-    flipY: false,
-    mipmaps: true,
-  })
-  map.setSource(sheet)
-  map.anisotropy = 8
-  app.on('destroy', () => map.destroy())
-  return map
+  return sceneAtlas(app, 'Soi signs', sheet, PIXELFORMAT_SRGBA8, 8)
 }
