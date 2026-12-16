@@ -79,7 +79,7 @@ await inspect(
     await wait()
     await capture('ready')
     await checkFreeLook(page)
-    assert.equal(await lazy(), 19)
+    assert.equal(await lazy(), 21)
     const fleet = await page.evaluate(() => {
       const root = window.landscape.root
       const entries = []

@@ -112,7 +112,11 @@ The dipped headlight uses the same shadow map for rain and the road. The elevate
 
 ### Light through the railway gate
 
-Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. The red beacons follow the crossing clock.
+![A weathered Thai crossbuck and a pair of hooded red signals above the barrier at the second crossing.](art-direction/bangkok-crossing.webp)
+
+Look for ระวัง รถไฟ on the enamel blades above each pair of signal heads. One [warning phase](../game/src/bangkok/crossing.ts) drives the LED lenses, halo, light in the rain and spill on nearby surfaces. The outer two arm lamps alternate with the middle lamp. The crossing schedule, bell and collisions still belong to the simulation. The [model guide](../game/assets/README.md#bangkok-crossing-hardware) covers the pivot, counterweight and painted surfaces.
+
+Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. Each pair of red lights alternates every 0.55 seconds while the crossing warning is active. The lamps go dark when the gate reopens.
 
 The [source records](../game/src/bangkok/emitters.ts) follow up to 64 nearby vehicles and 64 shop signs. [WebGPU compute](../game/src/bangkok/clusters.ts) groups those lights into four-metre cells in world space. A rear view, the reflection camera and the main camera can use the same cells. A light leaving the screen can still reach a surface in view.
 

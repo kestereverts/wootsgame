@@ -1,5 +1,6 @@
 import { trainLength, type Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
+import { warningPhase } from './crossing.ts'
 
 export const coachLength = 20
 export const windowsPerCoach = 13
@@ -71,7 +72,7 @@ export class Emitters {
       railway[0] = -crossing.s
       railway[1] = crossing.nose
       railway[2] = crossing.direction
-      railway[3] = Number(crossing.lights && run.ticks % 66 < 43)
+      railway[3] = crossing.lights ? warningPhase(run.ticks) : 0
       grid[3] = crossing.boom
     }
     let count = 0

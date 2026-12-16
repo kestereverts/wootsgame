@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import type { Entity, StorageBuffer } from 'playcanvas'
+import { gateX, lampOffset, lampY, lampZ } from '../src/bangkok/crossing.ts'
 import {
   coachLength,
   glassZ,
@@ -21,7 +22,18 @@ await inspect(
     await sceneReady(page)
     await page.keyboard.press('c')
     const result = await page.evaluate(
-      async ({ windowBase, signBase, lastWindowX, windowY, glassZ, windows }) => {
+      async ({
+        windowBase,
+        signBase,
+        lastWindowX,
+        windowY,
+        glassZ,
+        windows,
+        gateX,
+        lampOffset,
+        lampY,
+        lampZ,
+      }) => {
         const app = window.landscape
         const device = app.graphicsDevice
         const input = device.scope.resolve('emitters').getValue() as StorageBuffer
@@ -195,7 +207,36 @@ await inspect(
         const sheltered = fallingRain()
         draw(3)
         const outside = fallingRain()
+        // Inspect both sides at the second crossing. A shared mesh switch would
+        // light both lenses even if the light-volume phase were correct.
+        const warnings = []
+        for (const dt of [16, 0.55, 0.55, 2]) {
+          app.fire('update', dt)
+          const z = (track[0] ?? 0) + lampZ
+          for (const side of [-1, 1]) {
+            const x = side * gateX
+            eye.setPosition(x, lampY, z + 4)
+            eye.setEulerAngles(0, 0, 0)
+            lens.fov = 36
+            app.render()
+            pixels.drawImage(canvas, 0, 0)
+            const red = [-lampOffset, lampOffset].map((offset) => {
+              const p = lens.worldToScreen(
+                eye
+                  .getPosition()
+                  .clone()
+                  .set(x + offset, lampY, z),
+              )
+              const area = pixels.getImageData(p.x - 12, p.y - 12, 24, 24).data
+              let sum = 0
+              for (let i = 0; i < area.length; i += 4) sum += area[i] ?? 0
+              return Math.round(sum / (24 * 24))
+            })
+            warnings.push(red)
+          }
+        }
         const res = {
+          warnings,
           sheltered,
           outside,
           warm,
@@ -225,11 +266,28 @@ await inspect(
         windows,
         windowY,
         glassZ,
+        gateX,
+        lampY,
+        lampZ,
+        lampOffset,
         lastWindowX:
           3 * coachLength + windowStart + (windowsPerCoach - 1) * pitch - paneWidth(windowsPerCoach - 1) / 2,
       },
     )
     console.log('Bangkok light and water readbacks', result)
+    assert.deepEqual(
+      result.warnings.map((pair) => pair.map((red) => red > 180)),
+      [
+        [false, true],
+        [false, true],
+        [true, false],
+        [true, false],
+        [false, true],
+        [false, true],
+        [false, false],
+        [false, false],
+      ],
+    )
     assert.ok(result.warm > 0 && result.cool > 0, 'Expected both warm and cool highlights in the rain')
     assert.ok(result.sheltered < result.outside, 'Rain must ease off under the expressway')
     assert.ok(result.traffic > 12 && result.signs > 0 && result.pairs > 0 && result.signPairs > 0)

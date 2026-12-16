@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { warningPhase } from '../src/bangkok/crossing.ts'
 import {
   capacity,
   coachLength,
@@ -54,6 +55,17 @@ test('A crowded queue cannot evict the vehicle beside the rider', () => {
   expect(selected).not.toContain(0)
 })
 
+test('Rail warnings move to the other lens every 66 ticks without a dark beat', () => {
+  for (const tick of [0, 65, 66, 131, 132, 4320, 10800, 17160]) {
+    const phase = warningPhase(tick)
+    expect(Math.abs(phase)).toBe(1)
+    expect(warningPhase(tick + 66)).toBe(-phase)
+    expect(warningPhase(tick + 132)).toBe(phase)
+  }
+  expect(warningPhase(65)).toBe(-1)
+  expect(warningPhase(66)).toBe(1)
+})
+
 test('Street light selection follows live train schedules and covers the recorded queue without overflow', () => {
   const journey = new Journey()
   journey.reset('bangkok', night.seed, night.rules)
@@ -80,7 +92,7 @@ test('Street light selection follows live train schedules and covers the recorde
       expect(rig.railway[0]).toBe(-crossing.s)
       expect(rig.railway[1]).toBe(Math.fround(crossing.nose))
       expect(rig.railway[2]).toBe(crossing.direction)
-      expect(rig.railway[3]).toBe(Number(crossing.lights && ride.ticks % 66 < 43))
+      expect(rig.railway[3]).toBe(crossing.lights ? warningPhase(ride.ticks) : 0)
       expect(rig.grid[3]).toBe(Math.fround(crossing.boom))
     }
   }

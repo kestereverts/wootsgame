@@ -1,4 +1,4 @@
-import { bridgeEnd, bridgeStart, crossingSetback, kerb } from '../simulation/avenue.ts'
+import { bridgeEnd, bridgeStart } from '../simulation/avenue.ts'
 import { ribbons } from './canopies.ts'
 import { visibility } from './clusters.ts'
 import { signBase } from './emitters.ts'
@@ -41,9 +41,10 @@ fn practicalLight(p: vec3f, n: vec3f, shelter: f32, rail: vec4f) -> vec3f {
   let signs = irradiance(p,0.0);
   key += signs.rgb * (0.25 + 0.78*max(0.0,n.x*clamp(signs.w*4.0,-1.0,1.0)) + 0.33*max(0.0,n.y));
   if (rail.w >= 0.0) {
-    let beacon = vec3f(sign(p.x)*${kerb + 0.36}-p.x, 2.77 - p.y, uniform.railway.x+${crossingSetback + 0.33}-p.z);
-    let red = (0.11 + 0.89 * max(0.0, dot(n, normalize(beacon)))) * uniform.railway.w;
-    key += vec3f(1.0, 0.012, 0.003) * red * (6.4 / (2.4 + dot(beacon, beacon)));
+    let beacon = toBeacon(p);
+    let range = dot(beacon, beacon);
+    let red = (0.11 + 0.89 * max(0.0, dot(n, beacon) * inverseSqrt(max(0.001,range)))) * abs(uniform.railway.w);
+    key += vec3f(1.0, 0.012, 0.003) * red * (6.4 / (2.4 + range));
     let l = normalize(vec3f(0.0, paneY-p.y, uniform.railway.x-p.z) + vec3f(0.0001));
     key += rail.rgb * (0.14 + 0.86 * max(0.0, dot(n,l)));
   }

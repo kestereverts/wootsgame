@@ -27,6 +27,9 @@ export const finish = {
   shrub: 21,
   interior: 22,
   rail: 23,
+  crossing: 24,
+  leftLens: 25,
+  rightLens: 26,
 }
 
 export type Rect = readonly [number, number, number, number]

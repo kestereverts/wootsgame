@@ -9,6 +9,7 @@ import {
 } from 'playcanvas'
 import type { RideView } from '../simulation/bangkok.ts'
 import { projection } from '../world/projection.ts'
+import { gateX, lampOffset, lampY, lampZ } from './crossing.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights } from './light.ts'
 
@@ -190,9 +191,11 @@ export function lightsInRain(
         place(3, x, 3.586, -s, hue, 0.176, 0.99)
       }
     }
-    for (const track of run.crossings) {
-      if (!track.lights || run.ticks % 66 > 42) continue
-      for (let dir = -1; dir <= 1; dir += 2) place(1, dir * 12.5, 2.79, -track.s + 6.6, 0xff0512, 0.96, 2)
+    const phase = lights.track[3] ?? 0
+    const z = (lights.track[0] ?? 0) + lampZ
+    if (phase && eye.z > z && eye.z - z < 160) {
+      for (let dir = -1; dir <= 1; dir += 2)
+        place(1, dir * gateX + phase * lampOffset, lampY, z + 0.041, 0xff0307, 0.46, 1.09)
     }
     draw()
   }

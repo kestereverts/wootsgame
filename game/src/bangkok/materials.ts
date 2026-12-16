@@ -264,6 +264,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let face = textureSampleGrad(upstairs, upstairsSampler, uv, uvDx, uvDy).rgb;
     let recess = 0.58 + 0.42 * smoothstep(0.01, 0.32, fract(p.y * 0.287));
     color = face * face * (0.68 + key * 1.38) * recess + lamp * face + key * 0.012;
+  } else if (kind >= ${finish.crossing} && kind <= ${finish.rightLens}) {
+    let coat = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
+    if (kind == ${finish.crossing}) {
+      color = coat * pigment * (key + 0.47 + 1.53 * lamp) + lampGlint(p,n,-ray,vec3f(0.047),0.29) + sky(reflected) * (0.084 + 0.31*rim);
+    } else {
+      let on = uniform.railway.w == select(-1.0,1.0,kind == ${finish.rightLens});
+      let glass = coat * vec3f(0.091,0.059,0.048) + sky(reflected) * (0.08 + 0.52 * rim);
+      color = glass + select(vec3f(0),coat * coat * vec3f(5.5,2.4,1.3),on);
+    }
   } else if (kind ==${finish.beacon}) {
     color = pigment * (0.26 + 5.0 * step(0.38, fract(uniform.weather.x * 0.83 + p.x * 0.03)));
   } else if (kind ==${finish.curtain}) {
@@ -292,7 +301,7 @@ fn cutout() {
 
 // Only the planted median needs cutouts. A discard anywhere in the shared
 // shader can force the GPU to shade hidden buildings and traffic as well.
-export function cityPaint(lights: Lights, garden = false) {
+export function cityPaint(lights: Lights, garden = false, signs = lights.maps.signs) {
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: garden ? 'Median garden' : 'Neon on the avenue',
@@ -302,7 +311,7 @@ export function cityPaint(lights: Lights, garden = false) {
     }),
   )
   if (garden) mat.setParameter('foliage', hedge(lights.app))
-  mat.setParameter('printed', lights.maps.signs)
+  mat.setParameter('printed', signs)
   mat.setParameter('billboards', lights.maps.posters)
   mat.setParameter('formwork', lights.maps.cement)
   mat.setParameter('cementSlope', lights.maps.cementNormal)

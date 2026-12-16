@@ -18,7 +18,7 @@ for (const name of readdirSync('dist', { recursive: true, encoding: 'utf8' })) {
   if (includeNight && /^assets\/bangkok-[\w-]+\.js$/.test(name)) nightScripts += bytes
   if (
     includeNight &&
-    /^(?:models\/(?:ducatij|bangkok-(?:scooter|taxi|compact|pickup|van))\.glb\.gz|textures\/bangkok-(?:sky|shops|flats|posters|fracture|aggregate(?:-normal|-height)?|concrete(?:-normal)?|plaster|leather-(?:normal|roughness))\.webp)$/.test(
+    /^(?:models\/(?:ducatij|bangkok-(?:scooter|taxi|compact|pickup|van|crossing))\.glb\.gz|textures\/bangkok-(?:sky|shops|flats|posters|crossing|fracture|aggregate(?:-normal|-height)?|concrete(?:-normal)?|plaster|leather-(?:normal|roughness))\.webp)$/.test(
       name,
     )
   )

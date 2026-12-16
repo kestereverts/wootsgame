@@ -9,9 +9,10 @@ import {
   StorageBuffer,
   Texture,
 } from 'playcanvas'
-import { crossingSetback, kerb } from '../simulation/avenue.ts'
+import { crossingSetback } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { kernel } from './compute.ts'
+import { armLength, gateX, lampOffset, lampY, lampZ, mastInset, openAngle, pivotY } from './crossing.ts'
 import {
   coachLength,
   Emitters,
@@ -67,6 +68,11 @@ fn cellLights(p: vec3f) -> vec4u {
   return lightCells[cell.x + 16 * cell.y + 1024 * max(0, cell.z)];
 }
 uniform railway: vec4f;
+fn toBeacon(p: vec3f) -> vec3f {
+  let shift = uniform.railway.w * ${lampOffset};
+  let mast = select(-${gateX},${gateX},p.x >= shift);
+  return vec3f(mast+shift,${lampY},uniform.railway.x+${lampZ}) - p;
+}
 const paneZ = ${glassZ};
 const paneY = ${windowY};
 fn paneX(i: i32) -> f32 {
@@ -87,16 +93,20 @@ fn paneAt(i: i32) -> vec4f {
 export const visibility = `
 fn crossingVisibility(p: vec3f, lightX: f32) -> f32 {
   let z = p.z - uniform.railway.x;
-  if (z <= ${crossingSetback}) { return 1.0; }
+  if (z <= ${crossingSetback - mastInset}) { return 1.0; }
+  let atPost = (z - ${crossingSetback - mastInset}) / (z - paneZ);
+  let dx = ${gateX} - abs(mix(p.x, lightX, atPost));
+  let soft = 0.022+0.39*atPost;
+  let pole = smoothstep(0.074-soft,0.108+soft,abs(dx));
+  if (z <= ${crossingSetback}) { return pole; }
   let fraction = (z - ${crossingSetback}) / (z - paneZ);
   let point = mix(p.xy, vec2f(lightX,paneY), fraction);
-  let offset = ${kerb + 0.36} - abs(point.x);
+  let offset = ${gateX} - abs(point.x);
   let edge = 0.022 + 0.39 * fraction;
-  let pole = smoothstep(0.055 - edge,0.091 + edge,abs(offset));
-  let angle = (1.0 - uniform.lightGrid.w) * 1.43117;
+  let angle = (1.0 - uniform.lightGrid.w) * ${(openAngle * Math.PI) / 180};
   let axis = vec2f(cos(angle),sin(angle));
-  let arm = vec2f(offset,point.y - 1.251);
-  let end = clamp(dot(arm,axis),0.0,12.24);
+  let arm = vec2f(offset,point.y - ${pivotY});
+  let end = clamp(dot(arm,axis),0.0,${armLength});
   let gap = length(arm - end * axis);
   return pole * smoothstep(0.066-edge,0.095+edge,gap);
 }
@@ -186,8 +196,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(lightVolume,texel+vec2i(160,0),vec4f(light,exposed));
 
   var fog = spill * 1.14 + light;
-  let beacon = vec3f(abs(p.x) - ${kerb + 0.36}, p.y - 2.79, along - ${crossingSetback + 0.35});
-  fog += vec3f(1,0.008,0.002) * uniform.railway.w * (4.8 / (1.0+dot(beacon,beacon)));
+  let beacon = toBeacon(p);
+  fog += vec3f(1,0.008,0.002) * abs(uniform.railway.w) * (4.8 / (1.0+dot(beacon,beacon)));
   for (var k = 0u; k<2u; k++) {
     var bits = masks[k];
     while (bits != 0u) {

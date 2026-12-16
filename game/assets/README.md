@@ -14,6 +14,7 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 
 - `bun run assets:check` reads the sources and shipped files without starting Blender or cwebp. It checks hashes, GLB structure, triangle and byte counts, named attachment points, required metadata and unregistered exports.
 - `bun run assets` exports the saved editable scenes in background mode, bakes the passenger mesh, encodes the texture sources, bakes the valley and refreshes the manifest. Review the diff before accepting changes.
+- `bun run assets -- --crossing` rebuilds the Bangkok signal hardware and encodes the checked-in paint sheet. It needs Bun and cwebp.
 - `bun run assets -- --lighting` rebuilds the two Line 10 lighting volumes with Bun and Blender. It leaves the models, textures and audio alone. The full asset build includes both volumes.
 - `bun run assets -- --generate` rebuilds the scenes from the modelling script before export. **This replaces the generated Blender scenes.** Preserve hand edits first or move the asset to a separate hand-authored source.
 
@@ -27,7 +28,7 @@ Run from `game/` with Bun 1.4.5, Python 3, Blender 5.3.1 and cwebp 1.6.0. Set `B
 | `scripts/` | Authoring, export and verification code |
 | [`sources/`](sources/README.md) | Driver head geometry, extraction recipe and license |
 | [`textures/`](textures/README.md) | Photo textures and generation notes |
-| `../public/models/` | Gzip-compressed binary glTF vehicles and a shared passenger face |
+| `../public/models/` | Gzip-compressed binary glTF vehicles, crossing hardware and a shared passenger face |
 | `../public/textures/` | WebP maps |
 | `../public/valley.bin.gz` | Linear RGBA horizon and single-channel cloud transmission |
 | `../public/luxembourg.bin.gz`, `../public/saloon.bin.gz` | Line 10 street and interior lighting, loaded with the bus |
@@ -38,6 +39,16 @@ Keep proprietary source material and working backups outside the public director
 The [loader](../src/world/assets.ts) opens the compressed GLBs in memory. It also accepts a web server that already decoded gzip. The manifest checks the container and the decompressed bytes.
 
 A mesh triangle count describes the stored geometry. Repeated instances, shadow passes, cab mirrors and procedural scenery are counted in the [runtime benchmark](../../docs/PERFORMANCE.md). The build independently enforces the compressed download budget.
+
+## Bangkok crossing hardware
+
+The [model generator](scripts/crossing.ts) produces the three meshes in `bangkok-crossing.glb.gz`. The mast stands on its concrete footing with the base at y = 0. Its cap reaches 5.116 m. The two faces point along +Z, toward the approaching player. The glass centres are 2.79 m above the road and 0.448 m either side of the mast. The [calibration values](../src/bangkok/crossing.ts) are shared with the lighting calculations.
+
+The meshes use metres, unit scale and zero yaw. Place the arm origin on the drive shaft, 1.251 m above the road, and the tip 12.24 m inboard. Mirror only the arm across X for the opposite side so the Thai lettering stays readable. The counterweight hangs outside the pivot. Track coordinates are relative to the rail centre. The two assemblies and the track bed share the same three meshes at every crossing.
+
+The [paint generator](scripts/crossing-paint.ts) draws the enamel, reflective material, lens grid, stains and worn metal into a [1024 × 1024 atlas](textures/bangkok-crossing.png). To edit the paint, run `bun assets/scripts/crossing-paint.ts` from `game/` with Chrome and the Tahoma Thai font, inspect the lettering and then rebuild with `bun run assets -- --crossing`. The regular build uses the saved PNG so rasterization does not depend on the machine's fonts. Both generators use the [same tile layout](scripts/crossing-layout.ts).
+
+The model and paint are original project artwork. Visual references include the [Bangkok street crossing photographed by Shinko](https://www.shinkoace.com/entry/thai-bangkok-2026-7) and the [lamp hoods and cabinet in this Thai crossing study](https://news.postjung.com/1684673). No reference photo is shipped with the game.
 
 ## Practice scenes
 

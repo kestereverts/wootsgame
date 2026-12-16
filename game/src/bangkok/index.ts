@@ -77,10 +77,12 @@ export async function buildBangkok(
       plaster = image('bangkok-plaster'),
       leatherNormal = image('bangkok-leather-normal'),
       leatherRoughness = image('bangkok-leather-roughness')
-    const [vehicle, fleet, heads] = await Promise.all([
+    const paint = new Asset('Crossing paint', 'texture', { url: './textures/bangkok-crossing.webp' })
+    const [vehicle, fleet, heads, signals] = await Promise.all([
       model('ducatij', controller.signal),
       Promise.all(vehicleTypes.map((type) => model(`bangkok-${type}`, controller.signal))),
       compressed('./models/passenger.bin', controller.signal),
+      model('bangkok-crossing', controller.signal),
       load(
         app,
         [
@@ -99,11 +101,12 @@ export async function buildBangkok(
           plaster,
           leatherNormal,
           leatherRoughness,
+          paint,
         ],
         controller.signal,
       ),
     ])
-    await load(app, [vehicle, ...fleet], controller.signal)
+    await load(app, [vehicle, ...fleet, signals], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
     const street = reflections(app, root)
@@ -153,7 +156,13 @@ export async function buildBangkok(
     await next()
     const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
     await next()
-    const trains = railCrossings(city, light, readHead(heads))
+    const trains = railCrossings(
+      city,
+      light,
+      readHead(heads),
+      signals,
+      cityPaint(light, false, texture(paint)),
+    )
     const metro = skytrains(city)
     await viaducts(city, next)
     await next()
