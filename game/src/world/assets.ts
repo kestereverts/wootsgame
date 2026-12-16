@@ -73,7 +73,7 @@ export async function model(name: string, signal: AbortSignal) {
   return new Asset(name, 'container', { url, contents })
 }
 
-async function graphicsReady(app: AppBase, signal: AbortSignal) {
+export async function graphicsReady(app: AppBase, signal: AbortSignal) {
   signal.throwIfAborted()
   const device = app.graphicsDevice
   while (device.contextLost) {

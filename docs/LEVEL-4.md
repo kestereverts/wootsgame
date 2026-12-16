@@ -98,6 +98,18 @@ The [road shader](../game/src/bangkok/asphalt.ts) starts with [scanned asphalt](
 
 [Spray](../game/src/bangkok/spray.ts) separates the low side jet, droplets thrown off the tread and fine mist carried by the air. Birth positions come from a [128-tick history](../game/src/bangkok/wake.ts) of the bike and up to 24 nearby vehicles. Droplets leave along the tyre tangent, follow drag and gravity, and stay in the street when the rider turns. A lifted front stops emitting. The disturbed film refills behind traffic in about 1.4 seconds. The spray and refill are visual. The grip calculation always uses the same underlying road for a replay. The visual model draws on the tyre spray mechanisms in the [SEVVOS final report, section 2.2](https://www.vinnova.se/globalassets/mikrosajter/ffi/dokument/slutrapporter-ffi/slutrapporter-2025/2021-02580eng.pdf).
 
+### Light through the railway gate
+
+Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. The red beacons follow the crossing clock.
+
+The [source records](../game/src/bangkok/emitters.ts) follow up to 64 nearby vehicles and 64 shop signs. [WebGPU compute](../game/src/bangkok/clusters.ts) groups those lights into four-metre cells in world space. A rear view, the reflection camera and the main camera can use the same cells. A light leaving the screen can still reach a surface in view.
+
+The next pass samples the light at four heights above a 40 × 80 m patch of street. The samples supply diffuse light, fog, rain and spray. Visibility comes from the positions of the signal posts, articulated barriers and simplified vehicle bodies. Glossy surfaces integrate the projected window area with a footprint that grows with roughness. High and Medium also intersect reflected rays with a live side view of the train. A nearby vehicle’s flank acts as a small diffuse reflector in its paint colour. This local approximation covers a single bounce.
+
+High and Medium use two more [compute passes](../game/src/bangkok/ripples.ts) to rebuild overlapping tyre waves on a 32 × 48 m patch. The first adds crests and troughs from swept wheel paths, the second recovers the surface slope. Each rendered frame starts from the contact history so a dropped frame cannot erase the previous car’s wake. Low retains the clustered lights, window highlights, spray and existing displaced water map.
+
+When Chrome repeatedly misses its frame budget on a busy road, the [camera](../game/src/world/exposure.ts) can lower its internal resolution and the size of the road reflection together. The same light sources and wheel contacts still contribute. The helmet gauges remain part of the 3D scene, while the race clock and other HUD elements keep their original resolution. Photo mode restores the full picture.
+
 ![Commuters seen through rain-streaked carriage windows from the Ducatij.](art-direction/bangkok-commuters.webp)
 
 The three street crossings use glazed [commuter coaches](../game/src/bangkok/commuter.ts) with seats, overhead straps, passengers and bogies. The passengers share [Line 10’s head geometry](../game/assets/sources/README.md). Above the road, the skytrain runs on a separate route. The [texture notes](../game/assets/textures/bangkok.md) include the four original illustration prompts.

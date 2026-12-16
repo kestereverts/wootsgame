@@ -109,8 +109,10 @@ export async function buildBangkok(
     await next()
     const street = reflections(app, root)
     const atlas = await printAtlas(app, next)
-    const light = lights(
+    const light = await lights(
       app,
+      root,
+      controller.signal,
       {
         sky: texture(sky),
         flats: texture(flats),
@@ -136,13 +138,13 @@ export async function buildBangkok(
     app.scene.layers.insert(reflected, 1)
     const rider = await ducatij(light, root, vehicle.resource, detail, reflected.id, next)
     await next()
-    const water = rain(light, root, detail, camera)
+    const water = await rain(light, root, detail, camera, controller.signal)
     await next()
     const air = scattering(root, light.beam.node)
     const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
     const view = director(light, camera)
     const lens = visor(app, frame)
-    const road = carriageway(light, root, camera, detail, water.wiped, reflected.id)
+    const road = carriageway(light, root, camera, detail, water.wiped, water.waves, reflected.id)
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
@@ -162,7 +164,7 @@ export async function buildBangkok(
     await next()
     const ferris = river(city)
     await next()
-    await shophouses(city, next)
+    await shophouses(city, light.shops, next)
     await towers(city, next)
     billboards(city)
     await next()
@@ -171,8 +173,13 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    if (preheat) warm(app, root, !!frame && quality !== 'low', light.beam)
+    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, !preheat)
+    if (!preheat) {
+      await prepared
+      controller.signal.throwIfAborted()
+    }
     let idle = 0
+    let nearCrossing = false
     function update(
       run: RideView,
       mode: BusCamera,
@@ -195,7 +202,7 @@ export async function buildBangkok(
       instruments(run, mode === 'cab')
       view(run, eye, mode, look, direction, pan, tilt, zoom)
       city.update(run.s)
-      street.update(run.s)
+      nearCrossing = street.update(run.s, light.track, q !== 'low')
       vehicles(run, mode === 'cab')
       trains(run)
       metro(run.s, seconds)
@@ -205,10 +212,18 @@ export async function buildBangkok(
       water.update(run, q, roof)
       halos(run)
       air(run, q)
-      road(run.s, q)
+      road(run.s, q, frame?.rendering.renderTargetScale ?? 1)
       return mode
     }
-    return { root, update, trace: water.trace, atlas }
+    return {
+      root,
+      update,
+      trace: water.trace,
+      atlas,
+      get nearCrossing() {
+        return nearCrossing
+      },
+    }
   } finally {
     app.off('destroy', cancel)
   }

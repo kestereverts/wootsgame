@@ -3,6 +3,7 @@ import { speedrunSeed, stream } from '../simulation/random.ts'
 import { face, type readHead, ring } from '../world/faces.ts'
 import type { Point } from '../world/mesh.ts'
 import { projection } from '../world/projection.ts'
+import { glassZ, isDoor, paneWidth, pitch, windowStart, windowsPerCoach, windowY } from './emitters.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
 import { common, type Lights } from './light.ts'
 import { parallax } from './reflections.ts'
@@ -90,10 +91,11 @@ function bogie(b: Fabric, x: number) {
   }
 }
 
-function window(b: Fabric, pane: Fabric, x: number, s: number, door: boolean) {
-  const z = s * 1.428,
-    w = door ? 0.97 : 1.162
-  const y = 2.494
+function window(b: Fabric, pane: Fabric, x: number, s: number, column: number) {
+  const z = s * glassZ,
+    w = paneWidth(column)
+  const door = isDoor(column)
+  const y = windowY
   b.use(f.rail)
   for (const d of [-1, 1]) {
     b.box(dark, x + d * (w * 0.5 + 0.026), y, z, 0.069, 1.032, 0.095)
@@ -159,9 +161,9 @@ function coupe(city: Streetscape, head: Head, style: number) {
     b.box(cushions, -10, 1.342, s * 0.971, 17.921, 0.136, 0.468)
     b.use(f.interior).box(steel, -10, 2.964, s * 0.916, 17.74, 0.048, 0.052)
     b.use(f.tube).box(style === 1 ? 0xffdb9e : 0xf7eed4, -10, 3.101, s * 0.538, 18.653, 0.086, 0.173)
-    for (let i = 0; i < 13; i++) {
-      const x = -1.24 - i * 1.46,
-        door = i === 1 || i === 6 || i === 11
+    for (let i = 0; i < windowsPerCoach; i++) {
+      const x = -windowStart - i * pitch,
+        door = isDoor(i)
       b.use(f.rail)
       b.box(0x666d6a, x + 0.695, 2.49, z, 0.237, 1.121, 0.121)
       if (door) {
@@ -184,7 +186,7 @@ function coupe(city: Streetscape, head: Head, style: number) {
         if (i % 3 === 0)
           b.use(f.enamel).panel(panel(26), x, 1.752, z + s * 0.095, 0.936, 0.233, s > 0 ? 0 : Math.PI)
       }
-      window(b, glazing, x, s, door)
+      window(b, glazing, x, s, i)
       b.use(f.interior)
       b.bar(0xbab4a5, x + 0.63, 2.117, s * 0.748, 0.044, 1.971, 0.042)
       const t = x + rand() * 0.294
@@ -268,7 +270,10 @@ ${projection}
         let rain = textureSample(streaks, streaksSampler, uv * vec2f(1.33, 0.18)).rg - 0.34;
         let n = normalize(vec3f(rain * 0.21, 1.0));
         let street = surroundings(world, reflect(ray, n), 0.153);
-        let colour = 0.041 * vec3f(0.29, 0.69, 0.74) + 0.34 * street + 0.038 * overhead(world);
+        let panel = paneAt(paneIndex(world.x)).rgb;
+        let edge = smoothstep(2.68,2.994,uv.y);
+        let condensation = (0.036 + 0.29 * edge + 0.075 * abs(rain.x)) * panel;
+        let colour = condensation + 0.041 * vec3f(0.29, 0.69, 0.74) + 0.34 * street + 0.038 * overhead(world);
         let opacity = 0.29 + 0.5 * pow(1.0 - vn, 3.0) + rain.y * 0.36;
         output.color = vec4f(displayLight(haze(colour, world, d)), opacity);
         return output;

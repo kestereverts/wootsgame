@@ -85,6 +85,18 @@ class Graphics extends WebgpuGraphicsDevice {
       if (device === this.current) this.fail(error)
     }
   }
+
+  async submittedFrameReady() {
+    const device = this.current
+    if (!device) return false
+    try {
+      await device.queue.onSubmittedWorkDone()
+      return this.current === device && !this.contextLost
+    } catch (error) {
+      if (this.current === device && !this.contextLost) this.fail(error)
+      return false
+    }
+  }
 }
 
 export async function createApplication(canvas: HTMLCanvasElement, fail: Failure) {
@@ -103,7 +115,7 @@ export async function createApplication(canvas: HTMLCanvasElement, fail: Failure
     options.resourceHandlers = [TextureHandler, ContainerHandler]
     const app = new AppBase(canvas)
     app.init(options)
-    return { app, checkFrame: graphicsDevice.checkFrame.bind(graphicsDevice) }
+    return { app, graphicsDevice }
   } catch (error) {
     graphicsDevice.destroy()
     throw error

@@ -32,7 +32,7 @@ export function projector(app: AppBase) {
     addressV: ADDRESS_CLAMP_TO_EDGE,
   })
   const matrix = new Mat4()
-  const target = new RenderTarget({ colorBuffer: map, depth: true })
+  const target = new RenderTarget({ colorBuffer: map, depth: true, transientDepth: true })
   const node = new Entity('404 · projector')
   node.addComponent('camera', {
     priority: -10,

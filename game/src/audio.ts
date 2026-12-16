@@ -168,14 +168,26 @@ function session(
 export function audio(enabled: boolean) {
   const events = new AbortController()
   const initial = enabled && window.AudioContext ? fetchBank('start.flac', events.signal) : undefined
+  let prepared: AudioContext | undefined
+  // Opening the output device can block the first pointer event for over 100 ms.
+  // Keep the graph and playback behind the user gesture.
+  if (initial) {
+    try {
+      prepared = new AudioContext()
+      void prepared.suspend().catch(contextError)
+    } catch {
+      // Some browsers only allow construction during the gesture itself.
+    }
+  }
   let player: ReturnType<typeof session> | undefined
-  let inactive = false
+  let inactive = !!prepared
   function unlock(listener: Listener) {
     if (!window.AudioContext || document.hidden || events.signal.aborted) return
     if (!player) {
       let context: AudioContext | undefined
       try {
-        context = new AudioContext()
+        context = prepared && prepared.state !== 'closed' ? prepared : new AudioContext()
+        prepared = undefined
         player = session(context, listener, events.signal, initial)
       } catch (error: unknown) {
         if (context) void context.close().catch(contextError)
@@ -195,6 +207,8 @@ export function audio(enabled: boolean) {
   }
   function destroy() {
     events.abort()
+    if (prepared) void prepared.close().catch(contextError)
+    prepared = undefined
     player?.destroy()
     player = undefined
   }

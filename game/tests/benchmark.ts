@@ -3,7 +3,7 @@ import { recordKey, time } from '../src/records.ts'
 import { dischargeTime, hz } from '../src/simulation/harvest.ts'
 import { night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
-import { inspect } from './preview.ts'
+import { inspect, sceneReady } from './preview.ts'
 import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
 
@@ -20,8 +20,14 @@ function countTriangles() {
   const active = new WeakMap<GPURenderPassEncoder, GPUPrimitiveTopology>()
   const gpu = GPUDevice.prototype
   const create = gpu.createRenderPipeline
+  const compile = gpu.createRenderPipelineAsync
   gpu.createRenderPipeline = function (descriptor) {
     const pipeline = create.call(this, descriptor)
+    topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
+    return pipeline
+  }
+  gpu.createRenderPipelineAsync = async function (descriptor) {
+    const pipeline = await compile.call(this, descriptor)
     topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
     return pipeline
   }
@@ -72,10 +78,7 @@ await inspect(async (page) => {
       window.landscape.timeScale = 0
     })
     await page.locator(bike ? '[data-do=watchBangkok]' : '[data-do=watchBus]').click()
-    await page.waitForFunction(
-      (name) => window.landscape.root.findByName(name)?.enabled,
-      bike ? 'Bangkok' : 'Luxembourg City',
-    )
+    await sceneReady(page, bike ? 'Bangkok' : 'Luxembourg City')
   }
   await page.waitForTimeout(1000)
   if (process.env.PROFILE) await page.evaluate(profile)
@@ -136,6 +139,8 @@ await inspect(async (page) => {
       }
       let textures = 0,
         memory = 0
+      const scene = Array.from(app.graphicsDevice.textures).find((texture) => texture.name === 'SceneColor')
+      const sceneSizes = new Map<number, { width: number; height: number; frames: number }>()
       window.submitted = 0
       window.profileRun?.start()
       return new Promise<{
@@ -149,11 +154,16 @@ await inspect(async (page) => {
         over50ms: number
         engineMiB: number
         textureMiB: number
+        sceneSizes: { width: number; height: number; frames: number }[]
         peaks: typeof peaks
       }>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Replay timeout')), 350000)
         function sample() {
           const ms = app.stats.frameTime
+          const target = scene ?? app.graphicsDevice
+          const size = sceneSizes.get(target.width)
+          if (size) size.frames++
+          else sceneSizes.set(target.width, { width: target.width, height: target.height, frames: 1 })
           const elapsed = clock?.textContent ?? ''
           const seconds = Number(elapsed.slice(0, 2)) * 60 + Number(elapsed.slice(3))
           const peak = peaks[mode]
@@ -197,6 +207,7 @@ await inspect(async (page) => {
             over50ms: frames.filter((t) => t > 50).length,
             engineMiB: memory / 1048576,
             textureMiB: textures / 1048576,
+            sceneSizes: Array.from(sceneSizes.values()),
             peaks,
           })
         }

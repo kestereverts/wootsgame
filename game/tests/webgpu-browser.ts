@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { AppBase, RenderComponent } from 'playcanvas'
 import { text } from '../src/text.ts'
-import { browserTimeout, inspect, software, withBrowser } from './preview.ts'
+import { browserTimeout, inspect, sceneReady, software, withBrowser } from './preview.ts'
 
 declare global {
   interface Window {
@@ -117,7 +117,11 @@ await inspect(
     for (const [action, root, names] of [
       ['harvest', 'Gutland', ['Harvested area', 'Tyre imprints']],
       ['bus', 'Luxembourg City', ['Enseignes']],
-      ['bangkok', 'Bangkok', ['Soi signs', 'Tyre contact history', 'Displaced rain']],
+      [
+        'bangkok',
+        'Bangkok',
+        ['Soi signs', 'Tyre contact history', 'Displaced rain', 'Bangkok light volume', 'Tyre wave slopes'],
+      ],
     ] as const) {
       if (software)
         await page.evaluate(() => {
@@ -125,14 +129,34 @@ await inspect(
         })
       await page.locator('[data-do=practice]').click()
       const received = action === 'bus' ? page.waitForResponse(street) : undefined
+      if (action === 'bangkok') {
+        await page.evaluate(() => {
+          // Finish a pending compilation on the old device after its replacement is ready.
+          const gpu = window.gpu
+          const compile = gpu.createComputePipelineAsync.bind(gpu)
+          gpu.createComputePipelineAsync = async (descriptor) => {
+            const pipeline = await compile(descriptor)
+            const app = window.landscape
+            app.autoRender = true
+            const restored = new Promise<void>((resolve) =>
+              app.graphicsDevice.once('devicerestored', () => resolve()),
+            )
+            window.loseDevice()
+            await restored
+            return pipeline
+          }
+        })
+      }
       await page.locator(`[data-do=${action}]`).click()
       if (received) {
         await (await received).finished()
         await page.evaluate(() => window.releaseDevice())
+      }
+      if (received || action === 'bangkok') {
         await page.locator('#pause').waitFor({ timeout: browserTimeout(10000) })
         await page.locator('[data-do=resume]').click()
       }
-      await page.waitForFunction((name) => window.landscape.root.findByName(name)?.enabled, root)
+      await sceneReady(page, root)
       await page.keyboard.press('c')
       if (action === 'harvest') await page.keyboard.press('e')
       await page.keyboard.down('w')

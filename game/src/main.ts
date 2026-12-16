@@ -4,6 +4,7 @@ import nightTrace from './bangkok/night-v5.json'
 import type { BusCamera, Direction } from './city/cameras.ts'
 import service from './city/line-10-v2.json'
 import { display, type EarlierRuns, element, type Screen } from './display.ts'
+import { frameTimes } from './frame-times.ts'
 import { createApplication } from './graphics.ts'
 import { controls, type Shortcut } from './input.ts'
 import { freeLook } from './look.ts'
@@ -24,10 +25,9 @@ document.documentElement.lang = settings.language
 element('loadingText').textContent = text(settings.language).loading
 
 function game(
-  app: AppBase,
+  { app, graphicsDevice }: Awaited<ReturnType<typeof createApplication>>,
   scene: Awaited<ReturnType<typeof landscape>>,
   sound: ReturnType<typeof audio>,
-  checkFrame: Awaited<ReturnType<typeof createApplication>>['checkFrame'],
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -59,6 +59,10 @@ function game(
       })
   }
   let night: Awaited<ReturnType<typeof scene.prepareNight>> | undefined
+  let rideStart: { state: 'cold' | 'drawing' | 'ready' } | undefined
+  function waitingForRide() {
+    return !night || !!rideStart
+  }
   let nightLoading = false,
     nightFailed = false
   function prepareNight() {
@@ -99,7 +103,9 @@ function game(
     signal,
     () => loading.hidden && screen === 'playing',
     shortcut,
-    () => sound.unlock(scene.camera),
+    () => {
+      if (settings.sound) sound.unlock(scene.camera)
+    },
   )
   const mouse = freeLook(
     canvas,
@@ -157,7 +163,10 @@ function game(
     scene.clearTracks()
     journey.reset(next, replay?.seed ?? speedrunSeed, replay?.rules)
     if (next === 'bus' || (next === 'speedrun' && replay?.rules !== 1)) prepare()
-    if (next === 'bangkok') prepareNight()
+    if (next === 'bangkok') {
+      if (!night?.root.enabled) rideStart = { state: 'cold' }
+      prepareNight()
+    } else rideStart = undefined
     show('playing')
   }
   function finish() {
@@ -203,7 +212,7 @@ function game(
       return
     }
     if (
-      !(journey.inCity ? city : journey.leg === 'bangkok' && night) ||
+      !(journey.inCity ? city : journey.leg === 'bangkok' && !waitingForRide()) ||
       (screen !== 'playing' && screen !== 'pause' && screen !== 'results')
     )
       return
@@ -213,8 +222,10 @@ function game(
   }
   function toggle(setting: string) {
     if (setting === 'language') settings.language = settings.language === 'en' ? 'lb' : 'en'
-    else if (setting === 'sound') settings.sound = !settings.sound
-    else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
+    else if (setting === 'sound') {
+      settings.sound = !settings.sound
+      if (settings.sound) sound.unlock(scene.camera)
+    } else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
       settings[setting] = !settings[setting]
     else if (setting === 'quality') {
       settings.quality =
@@ -418,7 +429,7 @@ function game(
     )
   }
   function validate() {
-    void checkFrame(() => {
+    void graphicsDevice.checkFrame(() => {
       if (screen === 'home') show('home')
       loading.hidden = true
       element('main').hidden = false
@@ -459,10 +470,14 @@ function game(
       if (screen === 'playing') blur()
     } else if (loading.hidden) input.poll()
     if (screen === 'playing') {
+      if (rideStart?.state === 'ready') {
+        rideStart = undefined
+        accumulator = dt = 0
+      }
       accumulator += dt * hz
       while (accumulator >= 1) {
         accumulator--
-        if ((journey.inCity && !city) || (journey.leg === 'bangkok' && !night)) {
+        if ((journey.inCity && !city) || (journey.leg === 'bangkok' && waitingForRide())) {
           accumulator = 0
           break
         }
@@ -514,7 +529,7 @@ function game(
     const paused = !menu && screen !== 'playing'
     const drivingBus = !menu && journey.inCity
     const riding = !menu && journey.leg === 'bangkok'
-    loader.hidden = screen !== 'playing' || !((drivingBus && !city) || (riding && !night))
+    loader.hidden = screen !== 'playing' || !((drivingBus && !city) || (riding && waitingForRide()))
     if (!loader.hidden) {
       const t = text(settings.language)
       loader.textContent = (riding ? nightFailed : failed)
@@ -532,6 +547,16 @@ function game(
       ui.cameraControls(input.device(), mouse.active(), !!orbit, journey.ticks < 900)
     let listening: BusCamera = picture?.camera ?? (input.glancing() ? 'kerb' : currentCamera())
     if (night && riding) {
+      // The first real HDR frame also creates post effects and uploads the
+      // full atlas. Keep practice at tick zero until the GPU has finished it.
+      if (rideStart?.state === 'cold') {
+        const request = rideStart
+        request.state = 'drawing'
+        app.renderNextFrame = true
+        app.once('frameend', async () => {
+          request.state = (await graphicsDevice.submittedFrameReady()) ? 'ready' : 'cold'
+        })
+      }
       listening = night.update(
         journey.ride,
         listening,
@@ -578,8 +603,29 @@ function game(
       lastCommand,
     )
   }
+  if (import.meta.env.DEV && new URLSearchParams(location.search).get('timings') === '1')
+    frameTimes(app, journey, () => screen, loader)
+  const pacing = app.on('frameupdate', (ms: number) => {
+    if (!night?.root.enabled || waitingForRide()) return
+    if (screen === 'photo') scene.pace(0, 'photo')
+    else if (screen === 'playing' && app.autoRender && app.timeScale > 0)
+      scene.pace(ms, night.nearCrossing ? 'crossing' : 'road')
+  })
+  const queueSample = app.on('frameend', () => {
+    if (
+      screen === 'playing' &&
+      night?.root.enabled &&
+      night.nearCrossing &&
+      !waitingForRide() &&
+      app.autoRender &&
+      app.timeScale > 0
+    )
+      scene.probe(graphicsDevice)
+  })
   app.on('update', update)
   app.on('destroy', () => {
+    queueSample.off()
+    pacing.off()
     lost.off()
     restored.off()
     events.abort()
@@ -623,10 +669,11 @@ async function startGame() {
   const graphics = await createApplication(canvas, failedGraphics)
   app = graphics.app
   if (closed) return close()
+  const field = landscape(app)
   const sound = audio(settings.sound)
   app.once('destroy', sound.destroy)
-  const scene = await landscape(app)
-  if (!closed) game(app, scene, sound, graphics.checkFrame)
+  const scene = await field
+  if (!closed) game(graphics, scene, sound)
 }
 await startGame().catch((error: unknown) => {
   failure(app ? text(settings.language).error : text(settings.language).webgpu, error)

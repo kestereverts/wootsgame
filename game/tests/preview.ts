@@ -79,6 +79,14 @@ export async function trackMemory(page: Page) {
 export const software = process.env.WEBGPU_SOFTWARE === '1'
 export const browserTimeout = (ms: number) => (software ? 120000 : ms)
 
+export async function sceneReady(page: Page, name = 'Bangkok') {
+  await page.waitForFunction(
+    (root) => window.landscape.root.findByName(root)?.enabled && document.getElementById('cityLoad')?.hidden,
+    name,
+    { timeout: browserTimeout(15000) },
+  )
+}
+
 export async function withBrowser(run: (page: Page, url: string) => Promise<void>) {
   const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
   try {
@@ -86,7 +94,9 @@ export async function withBrowser(run: (page: Page, url: string) => Promise<void
     if (!url) throw new Error('No preview URL')
     const browser = await chromium.launch({
       channel: 'chrome',
-      args: software ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu'] : [],
+      args: software
+        ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu']
+        : ['--disable-gpu-shader-disk-cache'],
     })
     try {
       const page = await browser.newPage({

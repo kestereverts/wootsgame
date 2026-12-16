@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { browserTimeout, inspect, software, trackMemory } from './preview.ts'
+import { browserTimeout, inspect, sceneReady, software, trackMemory } from './preview.ts'
 
 for (const delayed of ['bus', 'bangkok'] as const) {
   const other = delayed === 'bus' ? 'bangkok' : 'bus'
@@ -26,11 +26,7 @@ for (const delayed of ['bus', 'bangkok'] as const) {
       const click = (action: string) =>
         page.locator(`[data-do="${action}"]:visible`).click({ timeout: browserTimeout(4000) })
       const ready = async (job: 'bus' | 'bangkok') => {
-        await page.waitForFunction(
-          (name) => window.landscape.root.findByName(name)?.enabled,
-          job === 'bus' ? 'Luxembourg City' : 'Bangkok',
-          { timeout: browserTimeout(15000) },
-        )
+        await sceneReady(page, job === 'bus' ? 'Luxembourg City' : 'Bangkok')
         await renderScene()
       }
       async function checkAtlas(name: string) {

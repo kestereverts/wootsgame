@@ -30,7 +30,8 @@ export function warm(
   app: AppBase,
   root: Entity,
   hdr: boolean,
-  secondary: { pass: number; layer: number } | { rear: number },
+  secondary: { pass: number; layer: number; detail: number; rear: number } | { rear: number },
+  practice = false,
 ) {
   if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice))
     throw new Error('WebGPU required for pipeline warm-up')
@@ -175,30 +176,50 @@ export function warm(
         lamp?.add(item, key)
         if (component.layers.length === 1) continue
       }
-      main.add(item, key)
-      if (item.material.depthWrite) depth?.add(item, key)
-      if (item.castShadows) shadow?.add(item, key)
-      reflection.add(item, key)
-      if (night || component.layers.includes(LAYERID_WORLD) || component.layers.includes(secondary.rear))
-        mirror.add(item, key)
-    }
-  }
-  let index = 0
-  function stop() {
-    app.off('postrender', advance)
-    app.off('destroy', stop)
-    for (const stage of stages) stage?.destroy()
-  }
-  function advance() {
-    if (!root.enabled) {
-      if (pending) return
-      while (index < stages.length) {
-        if (stages[index]?.draw()) return
-        index++
+      const worldLayer = component.layers.includes(LAYERID_WORLD)
+      if (!night || worldLayer || component.layers.includes(secondary.detail)) {
+        main.add(item, key)
+        if (item.material.depthWrite) depth?.add(item, key)
+        if (item.castShadows) shadow?.add(item, key)
       }
+      if (
+        !night ||
+        component.layers.some(
+          (id) => id !== secondary.detail && id !== secondary.rear && id !== secondary.layer,
+        )
+      )
+        reflection.add(item, key)
+      if ((!night && worldLayer) || component.layers.includes(secondary.rear)) mirror.add(item, key)
     }
-    stop()
   }
-  app.on('postrender', advance)
-  app.on('destroy', stop)
+  // Practice has a loading screen. Batch its requests while the clock is stopped.
+  // A connected run shares the GPU with the current job and can only spare one.
+  const batch = practice ? 12 : 1
+  return new Promise<void>((resolve) => {
+    let index = 0
+    function stop() {
+      app.off('frameupdate', request)
+      app.off('postrender', advance)
+      app.off('destroy', stop)
+      for (const stage of stages) stage?.destroy()
+      resolve()
+    }
+    function request() {
+      if (!app.autoRender) app.renderNextFrame = true
+    }
+    function advance() {
+      if (!root.enabled) {
+        let remaining = batch
+        while (index < stages.length && pending < batch && remaining > 0) {
+          if (stages[index]?.draw()) remaining--
+          else index++
+        }
+        if (pending || index < stages.length) return
+      }
+      stop()
+    }
+    if (practice) app.on('frameupdate', request)
+    app.on('postrender', advance)
+    app.on('destroy', stop)
+  })
 }

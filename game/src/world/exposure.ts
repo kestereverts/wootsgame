@@ -2,12 +2,15 @@ import {
   type AppBase,
   type CameraComponent,
   CameraFrame,
+  CameraFrameEffect,
+  COMPOSESLOT_SCENE,
   PIXELFORMAT_RGBA16F,
   SSAOTYPE_COMBINE,
   SSAOTYPE_NONE,
   TONEMAP_NEUTRAL,
 } from 'playcanvas'
 import type { Quality } from './light.ts'
+import { type FrameQueue, SceneResolution } from './resolution.ts'
 
 const options = import.meta.env.DEV ? new URLSearchParams(location.search) : null
 export const enabled = (name: string) => options?.get(name) !== '0'
@@ -30,6 +33,28 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     device.getRenderableHdrFormat([PIXELFORMAT_RGBA16F], true, samples) === PIXELFORMAT_RGBA16F &&
     device.maxSamples >= samples
   const frame = hdr ? new CameraFrame(app, camera) : null
+  const resolution = new SceneResolution()
+  const adaptive = enabled('adaptive')
+  // Keep the built-in contrast-adaptive filter in the same compose pipeline
+  // so the first reduction in resolution cannot trigger shader compilation.
+  const cas = frame?.getEffect('cas')?.wgsl
+  const sharpen = cas
+    ? new CameraFrameEffect(device, 'upscale', {
+        slot: COMPOSESLOT_SCENE,
+        wgsl:
+          cas +
+          `
+        fn applyUpscale(c: vec4f, uv: vec2f) -> vec4f {
+          if (uniform.sharpness == 0.0) { return c; }
+          return applyCas(c, uv);
+        }`,
+      })
+    : null
+  if (frame && sharpen) {
+    sharpen.enabled = false
+    sharpen.setDefine('CAS_HDR', true)
+    frame.addEffect(sharpen)
+  }
   if (frame) {
     frame.rendering.renderFormats = [PIXELFORMAT_RGBA16F]
     frame.rendering.samples = samples
@@ -54,12 +79,21 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     rain.anisotropy = 0.53
     rain.extinction = 0.79
     rain.steps = 11
-    app.on('destroy', () => frame.destroy())
+    app.on('destroy', () => {
+      frame.destroy()
+      sharpen?.destroy()
+    })
   }
   function setExposure(quality: Quality, lighting: Lighting) {
     const night = lighting === 'night'
     const city = lighting === 'city' && enabled('cityGrade')
     if (!frame) return
+    resolution.reset()
+    frame.rendering.renderTargetScale = 1
+    if (sharpen) {
+      sharpen.enabled = night
+      sharpen.setUniform('sharpness', 0)
+    }
     frame.enabled = quality !== 'low'
     const lens = frame.getEffect('visor')
     if (lens) lens.enabled = night
@@ -79,5 +113,18 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     frame.bloom.intensity = enabled('grade') ? (night ? 0.083 : quality === 'high' ? 0.039 : 0.023) : 0
     frame.update()
   }
-  return { setExposure, frame }
+  function pace(ms: number, view: 'photo' | 'crossing' | 'road') {
+    if (!frame?.enabled || !adaptive) return
+    const scale =
+      view === 'photo' ? 1 : resolution.observe(ms, device.width * device.height, view === 'crossing')
+    if (frame.rendering.renderTargetScale !== scale) {
+      frame.rendering.renderTargetScale = scale
+      sharpen?.setUniform('sharpness', scale === 1 ? 0 : -0.085 - (1 - scale) * 0.16)
+      frame.update()
+    }
+  }
+  const probe = (gpu: FrameQueue) => {
+    if (adaptive && frame?.enabled) resolution.probe(gpu)
+  }
+  return { setExposure, frame, pace, probe }
 }

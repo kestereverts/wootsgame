@@ -15,6 +15,7 @@ import type { Quality } from '../world/light.ts'
 import { coverWGSL } from './canopies.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights } from './light.ts'
+import { ripples } from './ripples.ts'
 import { streaks, thrown } from './spray.ts'
 import { slots, Wake } from './wake.ts'
 
@@ -45,7 +46,9 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   var head = 1.0 - smoothstep(0.0, 2.0, abs(p.x - uniform.ridePose.x) - 0.24 * abs(p.z - uniform.ridePose.y));
   head *= smoothstep(1.7, 3.8, uniform.ridePose.y - p.z) * (1.0 - smoothstep(0.81, 2.2, p.y));
   var light = mix(vec3f(0.47, 0.629, 0.74), vec3f(1.0, 0.839, 0.73), lit);
-  output.tint = vec4f(light * (0.47 + lit * 1.59 + head), power * (0.71 + lit * 1.75 + head));
+  let local = glowAt(p);
+  output.tint = vec4f(light * (0.47 + lit * 1.59 + head) + local * 3.6,
+                      power * (0.71 + lit * 1.75 + head + dot(local,vec3f(0.36))));
   output.particle = corner.xy;
   output.position = streak(delta, flow * (0.00287 + 0.00442 * q), max(0.00127, 0.00062 * d));
   return output;
@@ -132,7 +135,13 @@ function particles(
   return { mat, density }
 }
 
-export function rain(lights: Lights, root: Entity, detail: number, camera: Entity) {
+export async function rain(
+  lights: Lights,
+  root: Entity,
+  detail: number,
+  camera: Entity,
+  signal: AbortSignal,
+) {
   const shower = particles(lights, root, detail, 'Monsoon streaks', 14500, drops)
   const spray = particles(lights, root, detail, 'Tyre spray', 27600, thrown)
   const mist = particles(lights, root, detail, 'Suspended spray', 7050, thrown, true)
@@ -141,6 +150,7 @@ export function rain(lights: Lights, root: Entity, detail: number, camera: Entit
   shower.mat.setParameter('roof', 0)
   const wake = new Wake()
   const { map, wiped } = wake.texture(lights)
+  const waves = await ripples(lights.app, root, map, signal)
   for (const { mat } of [spray, mist]) {
     mat.setParameter('contacts', map)
     mat.setParameter('emissionTick', 0)
@@ -152,6 +162,7 @@ export function rain(lights: Lights, root: Entity, detail: number, camera: Entit
     rainOrigin[1] = eye.y + ahead.y * 9
     rainOrigin[2] = eye.z + ahead.z * 9
     wake.upload(map, wiped, run)
+    waves.update(run.s, run.ticks, q !== 'low')
     shower.mat.setParameter('roof', roof)
     shower.density(q === 'high' ? 1 : q === 'low' ? 0.38 : 0.66)
     spray.mat.setParameter('emissionTick', run.ticks)
@@ -160,5 +171,5 @@ export function rain(lights: Lights, root: Entity, detail: number, camera: Entit
     spray.density(!run.ticks ? 0 : q === 'low' ? 0.32 : q === 'medium' ? 0.61 : 1)
     mist.density(!run.ticks ? 0 : q === 'low' ? 0.51 : 1)
   }
-  return { update, wiped, trace: (run: RideView) => wake.trace(run) }
+  return { update, wiped, waves, trace: (run: RideView) => wake.trace(run) }
 }

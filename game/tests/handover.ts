@@ -23,7 +23,10 @@ await inspect(
         const device = GPUDevice.prototype
         const create = device.createRenderPipeline
         const compile = device.createRenderPipelineAsync
+        const createCompute = device.createComputePipeline
+        const compileCompute = device.createComputePipelineAsync
         let pipelines = 0,
+          compute = 0,
           background = 0,
           blocking = 0,
           pending = 0,
@@ -37,6 +40,23 @@ await inspect(
           pipelines++
           if (warming()) blocking++
           return create.call(this, descriptor)
+        }
+        device.createComputePipeline = function (descriptor) {
+          blocking++
+          return createCompute.call(this, descriptor)
+        }
+        device.createComputePipelineAsync = async function (descriptor) {
+          compute++
+          pending++
+          peakPending = Math.max(peakPending, pending)
+          try {
+            return await compileCompute.call(this, descriptor)
+          } catch (error) {
+            failed++
+            throw error
+          } finally {
+            pending--
+          }
         }
         device.createRenderPipelineAsync = async function (descriptor) {
           if (!warming()) return compile.call(this, descriptor)
@@ -131,9 +151,11 @@ await inspect(
         const ride = full ? await measure(() => results?.hidden === false, 'Mirror road') : undefined
         device.createRenderPipeline = create
         device.createRenderPipelineAsync = compile
+        device.createComputePipeline = createCompute
+        device.createComputePipelineAsync = compileCompute
         const resident = { textures: app.stats.vramTextureBytes, tracked: app.stats.vramTotalBytes }
         return {
-          warmup: { background, blocking, peakPending, failed },
+          warmup: { background, compute, blocking, peakPending, failed },
           generation,
           field,
           transfer,
@@ -155,6 +177,7 @@ await inspect(
     assert.ok(stats.generation.background > 0)
     assert.ok(stats.nightBuild.background + stats.cab.background + stats.transfer.background > 0)
     assert.equal(stats.warmup.blocking, 0)
+    assert.ok(stats.warmup.compute >= 4)
     assert.equal(stats.warmup.failed, 0)
     assert.equal(stats.warmup.peakPending, 1)
     assert.equal(stats.cityActive, true)

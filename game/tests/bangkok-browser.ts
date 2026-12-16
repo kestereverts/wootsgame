@@ -10,7 +10,7 @@ import { night } from './bangkok-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import weave from './fixtures/bangkok-return-v5.json'
 import { keyboard } from './keyboard.ts'
-import { inspect, retryMemory } from './preview.ts'
+import { inspect, retryMemory, sceneReady } from './preview.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const key = recordKey(night.mode, night.seed)
@@ -23,7 +23,7 @@ await inspect(
     const frame = () =>
       page.evaluate(() => new Promise<void>((resolve) => window.landscape.once('frameend', () => resolve())))
     const drive = (ticks: number) => page.evaluate((t) => window.landscape.fire('update', t), ticks / hz)
-    const wait = () => page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
+    const wait = () => sceneReady(page)
     async function capture(name: string) {
       await frame()
       if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/${name}.png` })

@@ -14,6 +14,7 @@ import {
 import type { BodyStyle, Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { projection } from '../world/projection.ts'
+import { vehiclePaint } from './emitters.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { attributes, paintResponse, varying } from './materials.ts'
@@ -177,19 +178,6 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   output.color = vec4f(displayLight(haze(light, world, d)), 1.0);
   return output;
 }`
-const taxi = [
-  0xff3285, 0x098543, 0x198c56, 0xff427e, 0x10ac64, 0xec3376, 0xff7d32, 0xdd368f, 0x239df1, 0x16803a,
-  0xffd323, 0xff438e,
-]
-const fleet = [
-  0x304264, 0xd3c2a8, 0x9aa9bd, 0xeeeef1, 0x801d27, 0x488597, 0x33394d, 0x424447, 0xbcc5cc, 0x768099,
-  0xcd3631, 0xe6e1d3,
-]
-const coats = [
-  0xee5732, 0xce3184, 0x1c9d72, 0x396afa, 0x19955b, 0x118672, 0x483a73, 0xefd86c, 0x233349, 0x474552,
-  0x704024, 0xfc7f28,
-]
-
 function row(
   lights: Lights,
   root: Entity,
@@ -217,7 +205,7 @@ function row(
   const group = mi
   let cursor = 0
   function place(car: Readonly<Vehicle>) {
-    const c = (car.shape === 'taxi' ? taxi : car.shape === 'scooter' ? coats : fleet)[car.paint] ?? 0x3e4567
+    const c = vehiclePaint(car)
     data[cursor++] = car.x
     data[cursor++] = car.travel
     data[cursor++] = -car.s

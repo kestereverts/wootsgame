@@ -1,6 +1,7 @@
 import { finishLine, kerb, sectorLength } from '../simulation/avenue.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
+import type { ShopLight } from './emitters.ts'
 import { Fabric, finish as f, type Rect, type Streetscape } from './geometry.ts'
 import { pavement } from './pavement.ts'
 import { leakClub, panel } from './signs.ts'
@@ -10,7 +11,15 @@ const tube = [0xff3769, 0x24dcee, 0xffac29, 0xff34bd, 0x4c79fe, 0xff7c42, 0x48ff
 const canvas = [0xb43331, 0x14898d, 0xc96a32, 0xc13978, 0x326498, 0x822948, 0x269687, 0xed4953]
 const trim = 0x323346,
   black = 0x14141e
-function shop(b: Fabric, z: number, x: number, id: number, style: number, random: () => number) {
+function shop(
+  b: Fabric,
+  lights: ShopLight[],
+  z: number,
+  x: number,
+  id: number,
+  style: number,
+  random: () => number,
+) {
   const color = tube[id % 8] ?? 0xff396a
   const canopy = canvas[id % 8] ?? 0x992649
   const closed = random() < 0.18 && style !== 2
@@ -48,6 +57,7 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
   const width = serial < 0.216 ? 3.96 : 5.48 - 0.21 * Math.sin(z)
   const y = 4.36 + 0.19 * Math.sin(id + z)
   const lip = 0.36 + 0.39 * serial
+  if (lamp) lights.push({ x: x + lip + 0.019, y, z, width, height, color })
   b.use(lamp ? f.print : f.enamel).sign(
     panel(menu),
     [x + lip / 2, y, z],
@@ -187,6 +197,7 @@ function flats(b: Fabric, x: number, z: number, height: number, index: number) {
 }
 
 function arcade(index: number) {
+  const lights: ShopLight[] = []
   const b = new Fabric(),
     random = stream(speedrunSeed, `arcade ${index}`)
   const style = index % 4
@@ -199,7 +210,7 @@ function arcade(index: number) {
     const id = pick === previous ? (pick + 3) % 8 : pick
     previous = id
     const edge = x - random() * 0.35
-    shop(b, z, edge, id, style, random)
+    shop(b, lights, z, edge, id, style, random)
     const tall = 8.32 + random() * 5.13
     if (!modern) flats(b, edge, z, tall, Math.floor(random() * 8))
     if (random() < (style === 2 ? 0.86 : 0.48)) {
@@ -234,13 +245,14 @@ function arcade(index: number) {
     )
   }
   pavement(b, index)
-  return b
+  return { b, lights }
 }
 
-export async function shophouses(city: Streetscape, next: () => Promise<void>) {
+export async function shophouses(city: Streetscape, sources: ShopLight[], next: () => Promise<void>) {
   const rows = []
   for (let i = 0; i < 16; i++) {
-    rows.push(arcade(i).distanceMeshes(city.app, 108, 0.081))
+    const { b, lights } = arcade(i)
+    rows.push({ mesh: b.distanceMeshes(city.app, 108, 0.081), lights })
     await next()
   }
   const random = stream(speedrunSeed, 'street frontages')
@@ -259,9 +271,13 @@ export async function shophouses(city: Streetscape, next: () => Promise<void>) {
             : random() < 0.45
               ? 0
               : 3
-      const mesh = rows[style + 4 * Math.floor(random() * 4)]
-      if (!mesh) throw new Error('Empty arcade')
-      const row = city.add('Shop houses', mesh, s, 296, junction ? sign * 31 : 0)
+      const store = rows[style + 4 * Math.floor(random() * 4)]
+      if (!store) throw new Error('Empty arcade')
+      const row = city.add('Shop houses', store.mesh, s, 296, junction ? sign * 31 : 0)
+      if (!junction) {
+        for (const panel of store.lights)
+          sources.push({ ...panel, x: -sign * panel.x, z: -s - sign * panel.z })
+      }
       if (sign === 1) row.setLocalEulerAngles(0, 180, 0)
       if (junction) row.setLocalScale(1, 1, 0.62)
     }

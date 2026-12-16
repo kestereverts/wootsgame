@@ -132,12 +132,13 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let panelDx = dpdx(p2);
   let panelDy = dpdy(p2);
   let glow = neon(p);
-  let key = pools(p, n);
-  let lamp = vec3f(0.69, 0.86, 1.0) * headlight(p);
   let vn = clamp(-dot(n, ray), 0.0, 1.0);
   let rim = oneMinus5(vn);
   let skylight = vec3f(0.063, 0.116, 0.193) * (0.65 + 0.35 * n.y);
   let concrete = kind == ${finish.cement} || kind == ${finish.tile} || kind == ${finish.kerb};
+  let lamp = vec3f(0.69, 0.86, 1.0) * headlight(p);
+  var key = vec3f(0);
+  if (!concrete) { key = pools(p, n, railAt(p)); }
   var color = (key + lamp + skylight) * pigment;
   if (concrete) {
     let nearDetail = 1.0 - smoothstep(24.0, 84.0, dist);
@@ -174,13 +175,14 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let deck = 1.0 - smoothstep(2.4, 6.1, abs(p.x));
     bounce += vec3f(0.13, 0.41, 0.62) * band * deck;
     let reflectedSun = lampGlint(p, ns, -ray, vec3f(0.037), 0.49 - 0.21 * pool);
-    let diffuse = skylight + pools(p, ns) + lamp + bounce;
+    let diffuse = skylight + pools(p, ns, railAt(p)) + lamp + bounce;
     color = stained * diffuse + reflectedSun * (0.29 + pool * 0.37) + sky(reflect(ray, ns)) * (0.016 + 0.13 * rim);
   } else if (kind ==${finish.interior}) {
     let bar = 0.76 + 0.12 * cos(objectPoint.x * 3.1) + 0.09 * sin(objectPoint.z * 3.7);
     let seat = smoothstep(0.86, 2.4, objectPoint.y);
     let tube = vec3f(1.0, 0.823, 0.577) * (0.58 + 0.42 * seat) * (0.79 + 0.49 * n.y) * bar;
-    color = pigment * (tube + vec3f(0.132, 0.157, 0.228)) + 0.032 * key;
+    let panel = paneAt(paneIndex(p.x)).rgb;
+    color = pigment * (tube * panel * 4.7 + vec3f(0.098,0.112,0.168)) + 0.032 * key;
   } else if (kind ==${finish.rail}) {
     let smudge = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.27, 0.53), panelDx * vec2f(0.27, 0.53), panelDy * vec2f(0.27, 0.53)).r;
     let water = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.774, 0.093), panelDx * vec2f(0.774, 0.093), panelDy * vec2f(0.774, 0.093)).g;
@@ -211,6 +213,9 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     color = pigment * 8.6;
   } else if (kind ==${finish.tube}) {
     color = pigment * 2.31;
+    if (abs(p.z - uniform.railway.x) < 0.69 && abs(p.y-3.10) < 0.06) {
+      color = paneAt(paneIndex(p.x)).rgb * 7.6;
+    }
   } else if (kind ==${finish.print} || kind==${finish.roadSign} || kind==${finish.placard}) {
     let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
     var bright = select(select(1.43, 2.14, kind ==${finish.print}), 0.815, kind==${finish.roadSign});
@@ -308,13 +313,35 @@ export const paintResponse =
   vehicleLights +
   parallax +
   `
+var coachMap: texture_2d<f32>;
+var coachMapSampler: sampler;
+uniform coachSide: vec2f;
+fn coachReflection(p: vec3f, r: vec3f, rough: f32, railVis: f32) -> vec4f {
+  let side = uniform.coachSide.x;
+  if (side*r.z >= -0.035 || rough > 0.44) { return vec4f(0); }
+  let t = (uniform.railway.x + side*paneZ - p.z)/r.z;
+  if (t <= 0.0 || t >= 36.0) { return vec4f(0); }
+  let hit = p.xy + r.xy*t;
+  let uv = vec2f(0.5 + hit.x*side/48.0,1.0-hit.y/5.0);
+  let edge = min(uv, 1.0-uv);
+  if (any(edge <= vec2f(0))) { return vec4f(0); }
+  let blur = min(5.3,log2(1.0+9.0*t*rough*rough));
+  let sample = textureSampleLevel(coachMap,coachMapSampler,uv,blur);
+  if (sample.a <= 0.0) { return vec4f(0); }
+  let weight = uniform.coachSide.y * smoothstep(0.0,0.07,min(edge.x,edge.y)) *
+      (1.0-smoothstep(0.24,0.44,rough)) * (1.0-smoothstep(22.0,36.0,t));
+  var exposed = railVis;
+  if (exposed < 0.0) { exposed = irradiance(p, 1.0).a; }
+  return sample * weight * crossingVisibility(p,hit.x) * exposed;
+}
 fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32) -> vec3f {
   let reflected = reflect(ray, n);
   let vn = max(0.0, dot(-ray, n));
   let f0 = mix(vec3f(0.041), base, metal);
   let shelter = viaductCover(-p.z);
   let passing = movingLight(p, n, -ray, rough);
-  var light = pools(p, n);
+  let rail = railAt(p);
+  var light = pools(p, n, rail);
   let facing = vec3f(uniform.ridePose.x, 0.88, uniform.ridePose.y) - p;
   let facingBike = max(0.0, dot(n, normalize(facing)));
   let dipped = headlight(p) * (1.0 - pilot);
@@ -322,7 +349,11 @@ fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32
   light += passing.radiance;
   let environment = surroundings(p, reflected, rough);
   let energy = fresnel(f0, vn) * (1.0 - 0.73 * rough * rough);
-  var gloss = energy * environment * (1.34 + 0.42 * pilot);
+  let panels = paneReflection(p, reflected, rough, 0.0, rail.a);
+  let signs = signReflection(p, reflected, rough);
+  let train = coachReflection(p, reflected, rough, rail.a);
+  let facingStreet = (environment * (1.34 + 0.42 * pilot) + signs * 1.7) * (1.0 - 0.92 * train.w);
+  var gloss = energy * (facingStreet + panels * (4.7 - 3.2 * train.w) + train.rgb * 2.5);
   let metalFill = mix(vec3f(0.073, 0.092, 0.13), vec3f(0.18, 0.205, 0.251), 0.5 + 0.5 * n.y) * metal;
   let key = lampGlint(p, n, -ray, f0, rough) + passing.glitter * (1.0 - rough);
   let hemi = 0.58 + 0.42 * n.y;

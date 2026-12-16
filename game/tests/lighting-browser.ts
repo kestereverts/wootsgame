@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict'
+import type { Entity, StorageBuffer } from 'playcanvas'
+import {
+  coachLength,
+  glassZ,
+  paneWidth,
+  pitch,
+  signBase,
+  windowBase,
+  windowStart,
+  windows,
+  windowsPerCoach,
+  windowY,
+} from '../src/bangkok/emitters.ts'
+import { inspect, sceneReady } from './preview.ts'
+
+await inspect(
+  async (page) => {
+    await page.locator('[data-do=practice]').click()
+    await page.locator('[data-do=nightDemo]').click()
+    await sceneReady(page)
+    await page.keyboard.press('c')
+    const result = await page.evaluate(
+      async ({ windowBase, signBase, lastWindowX, windowY, glassZ, windows }) => {
+        const app = window.landscape
+        const device = app.graphicsDevice
+        const input = device.scope.resolve('emitters').getValue() as StorageBuffer
+        const cells = device.scope.resolve('lightCells').getValue() as StorageBuffer
+        const maps = Array.from(device.textures)
+        const flux = maps.find((t) => t.name === 'Bangkok light volume')
+        const waves = maps.find((t) => t.name === 'Tyre wave slopes')
+        const coach = app.root.findByName('Carriage elevation')
+        const canvas = document.querySelector('canvas')
+        const capture = document.createElement('canvas')
+        capture.width = 1440
+        capture.height = 864
+        const pixels = capture.getContext('2d', { willReadFrequently: true })
+        if (!waves || !flux || !coach || !canvas || !pixels) throw new Error('Missing lighting resources')
+        const eye = app.root.findByName('Player') as Entity
+        const lens = eye.camera
+        if (!lens) throw new Error('Missing helmet camera')
+        const draw = (seconds = 0, fov?: number) => {
+          app.fire('update', seconds)
+          if (fov) lens.fov = fov
+          app.render()
+        }
+        const picture = (fov?: number) => {
+          draw(0, fov)
+          pixels.drawImage(canvas, 0, 0, 1440, 864)
+          return pixels.getImageData(0, 0, 1440, 864).data
+        }
+        const readWaves = async () => {
+          const data = await waves.read(0, 0, waves.width, waves.height, { immediate: true })
+          if (!(data instanceof Uint8Array)) throw new Error('Unexpected normals format')
+          return data
+        }
+        app.autoRender = false
+        draw(10)
+        if (coach.enabled) throw new Error('Train camera active away from crossing')
+        const moving = await readWaves()
+        let disturbed = 0
+        for (let i = 2; i < moving.length; i += 4) if (moving[i]) disturbed++
+        draw(26)
+        if (!coach.enabled) throw new Error('Missing train view')
+        const stopped = await readWaves()
+        const raw = await input.read(0, input.byteSize, null, true)
+        const records = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
+        const rawCells = await cells.read(0, cells.byteSize, null, true)
+        const masks = new Uint32Array(rawCells.buffer, rawCells.byteOffset, rawCells.byteLength / 4)
+        const grid = device.scope.resolve('lightGrid').getValue() as Float32Array
+        const [origin = 0, traffic = 0, signs = 0] = grid
+        let missed = 0,
+          pairs = 0,
+          signPairs = 0
+        for (let cell = 0; cell < masks.length / 4; cell++) {
+          const x = (cell % 16) * 4 - 30
+          const z = origin + (Math.floor(cell / 16) % 64) * 4 - 126
+          const y = Math.floor(cell / 1024) * 4 + 2
+          for (let i = 0; i < traffic; i++) {
+            const base = i * 12
+            const dx = x - (records[base] ?? 0),
+              dz = z - (records[base + 1] ?? 0)
+            const sin = records[base + 2] ?? 0,
+              cos = records[base + 3] ?? 0
+            const lateral = Math.abs(dx * cos + dz * sin)
+            const longitudinal = Math.abs(dx * sin - dz * cos)
+            if (lateral < 9 && longitudinal < 27 && y < 9) {
+              pairs++
+              if (!((masks[cell * 4 + (i >> 5)] ?? 0) & (1 << (i & 31)))) missed++
+            }
+          }
+          for (let i = 0; i < signs; i++) {
+            const base = signBase * 4 + i * 12
+            if (
+              Math.abs(x - (records[base] ?? 0)) < 25 &&
+              Math.abs(z - (records[base + 2] ?? 0)) < 18 &&
+              Math.abs(y - (records[base + 1] ?? 0)) < 13
+            ) {
+              signPairs++
+              if (!((masks[cell * 4 + 2 + (i >> 5)] ?? 0) & (1 << (i & 31)))) missed++
+            }
+          }
+        }
+        const original = picture()
+        const same = picture()
+        if (same.some((v, i) => v !== original[i])) throw new Error('Unstable reference frame')
+        const write = input.write
+        const fixture = records.slice()
+        // Hold the view at tick 4320 and switch off one real window in the upload.
+        input.write = (offset) => write.call(input, offset, fixture)
+        const id = (windowBase + 43) * 4
+        fixture.fill(0, id, id + 3)
+        const dark = picture()
+        function changes(x: number, y: number, width: number, height: number, frame = dark, base = original) {
+          let changed = 0
+          for (let row = y; row < y + height; row++) {
+            for (let col = x; col < x + width; col++) {
+              const index = (row * 1440 + col) * 4
+              if (Math.abs((frame[index] ?? 0) - (base[index] ?? 0)) > 5) changed++
+            }
+          }
+          return changed
+        }
+        // Zoom in from the helmet so even the right edge of the last pane is off screen.
+        fixture.set(records)
+        const zoom = picture(68)
+        const track = device.scope.resolve('railway').getValue() as Float32Array
+        const edge = eye
+          .getPosition()
+          .clone()
+          .set((track[1] ?? 0) - lastWindowX, windowY, (track[0] ?? 0) + glassZ)
+        const rightEdge = lens.worldToScreen(edge).x
+        const last = (windowBase + windows - 1) * 4
+        fixture.fill(0, last, last + 3)
+        const offscreen = changes(942, 352, 498, 308, picture(68), zoom)
+        // Sample the visibility channel on the road between the pickup and taxi.
+        const transmittance = async () => {
+          const sample = await flux.read(160 + 46, Math.round((origin + 28 + 1339) * 4), 1, 1, {
+            immediate: true,
+          })
+          if (!(sample instanceof Uint16Array)) throw new Error('Unexpected light volume format')
+          return sample[3] ?? 0
+        }
+        fixture.set(records)
+        draw()
+        const clear = await transmittance()
+        fixture.set([-8.5, -1345, 0, 1, 2.49, 0.65, 0.24, 1, 0.923, 2.35], 0)
+        draw()
+        const blocked = await transmittance()
+        input.write = write
+        const restored = picture()
+        if (restored.some((v, i) => v !== original[i]))
+          throw new Error('Lighting persisted after removing blocker')
+        draw(8)
+        if (coach.enabled) throw new Error('Train camera stayed active after train left')
+        const again = await readWaves()
+        const res = {
+          traffic,
+          signs,
+          pairs,
+          signPairs,
+          rightEdge,
+          offscreen,
+          missed,
+          disturbed,
+          stopped: stopped.reduce((count, v, i) => count + Number(i % 4 === 2 && v > 0), 0),
+          movingAgain: again.some((v, i) => i % 4 === 2 && v > 0),
+          window: changes(488, 212, 951, 92),
+          road: changes(619, 405, 235, 143),
+          taxi: changes(942, 352, 498, 308),
+          clear,
+          blocked,
+        }
+        app.destroy()
+        return res
+      },
+      {
+        windowBase,
+        signBase,
+        windows,
+        windowY,
+        glassZ,
+        lastWindowX:
+          3 * coachLength + windowStart + (windowsPerCoach - 1) * pitch - paneWidth(windowsPerCoach - 1) / 2,
+      },
+    )
+    console.log('Bangkok light and water readbacks', result)
+    assert.ok(result.traffic > 12 && result.signs > 0 && result.pairs > 0 && result.signPairs > 0)
+    assert.ok(result.rightEdge < 0 && result.offscreen > 0, 'An off-screen window must still light the taxi')
+    assert.equal(result.missed, 0)
+    assert.ok(result.window > 0 && result.road > 0 && result.taxi > 0)
+    assert.ok(result.clear > result.blocked)
+    assert.ok(result.disturbed > 0 && result.stopped < result.disturbed && result.movingAgain)
+  },
+  async (page) => {
+    await page.setViewportSize({ width: 1440, height: 864 })
+    await page.addInitScript(() =>
+      localStorage.setItem('woot.settings.1', JSON.stringify({ quality: 'high', sound: false })),
+    )
+  },
+  true,
+)

@@ -3,6 +3,7 @@ import { crossingSetback, kerb, railways, trainLength } from '../simulation/aven
 import type { RideView } from '../simulation/bangkok.ts'
 import type { readHead } from '../world/faces.ts'
 import { commuters } from './commuter.ts'
+import { coachLength } from './emitters.ts'
 import { Fabric, finish as f, instance, type Streetscape } from './geometry.ts'
 import { alignment, approach, elevated, metroOffset, transverse } from './guideway.ts'
 import type { Lights } from './light.ts'
@@ -133,14 +134,14 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
     const cars = new Entity('Commuter train')
     station.addChild(cars)
     const coaches: { near: Entity; far: Entity }[] = []
-    for (let j = 0; j < trainLength / 20; j++) {
+    for (let j = 0; j < trainLength / coachLength; j++) {
       const car = new Entity('Stainless coach')
       cars.addChild(car)
       const near = instance(car, 'Stainless coach', train.body.near, city.surface, city.detail)
       const far = instance(car, 'Stainless coach · distant', train.body.far, city.surface, city.detail)
       instance(car, 'Stainless coach · reflection', train.body.far, city.surface, city.reflected)
       instance(car, 'Carriage glass', train.panes, train.windows)
-      car.setLocalPosition(-j * 20, 0, 0)
+      car.setLocalPosition(-j * coachLength, 0, 0)
       coaches.push({ near, far })
     }
     instance(cars, 'Commuter train · shadow', trainShadow, city.surface, light.beam.layer)

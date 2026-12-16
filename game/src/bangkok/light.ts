@@ -11,7 +11,7 @@ import { hz } from '../simulation/harvest.ts'
 import { output } from '../world/exposure.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
-import { movingLights } from './moving-lights.ts'
+import { clusters, gridWGSL, volumeWGSL } from './clusters.ts'
 import { practicals } from './practicals.ts'
 import { beamWGSL, projector } from './projector.ts'
 import type { reflections } from './reflections.ts'
@@ -66,6 +66,8 @@ export const common =
   output +
   coverWGSL +
   beamWGSL +
+  gridWGSL +
+  volumeWGSL +
   practicals +
   `
 uniform view_position: vec3f;
@@ -104,7 +106,16 @@ fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
   var fog = mix(vec3f(0.021, 0.048, 0.077), vec3f(0.019, 0.032, 0.056), smoothstep(10.0, 62.0, p.y));
   fog += low * (0.67 + 0.33 * sin(p.z * 0.039 + p.x * 0.082)) * mix(vec3f(0.014, 0.019, 0.023), vec3f(0.067, 0.009, 0.005), red);
   fog = mix(fog, vec3f(0.085, 0.044, 0.026), gold);
-  return mix(c, fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
+  var scatter = vec3f(0);
+  if (uniform.view_position.y > 0.0 && distanceToEye > 0.5 && min(uniform.view_position.y, p.y) < 5.1) {
+    let count = min(distanceToEye,26.0);
+    let march = (p-uniform.view_position) * (count / (3.0*distanceToEye));
+    for (var i = 0; i<3; i++) {
+      scatter += glowAt(uniform.view_position + march*(0.5+f32(i)));
+    }
+    scatter *= 0.00115*count;
+  }
+  return scatter + mix(c, fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
 }
 fn centre(x: f32, period: f32) -> f32 {
   return x - period * floor(x / period + 0.5);
@@ -132,7 +143,7 @@ fn toLamp(p: vec3f) -> vec3f {
   let x = select(9.56, (select(11.47, 2.33, abs(p.x) < 6.9)), under > 0.5);
   return vec3f(sign(p.x) * x - p.x, 8.41 - under * 0.81 - p.y, -z);
 }
-fn pools(p: vec3f, n: vec3f) -> vec3f {
+fn pools(p: vec3f, n: vec3f, rail: vec4f) -> vec3f {
   let l = toLamp(p);
   let r2 = dot(l, l);
   let dir = l * inverseSqrt(max(0.01, r2));
@@ -150,22 +161,26 @@ fn pools(p: vec3f, n: vec3f) -> vec3f {
   if (-p.z > 6180.0 && -p.z < 6660.0) { bounce = vec3f(0.038, 0.055, 0.107) * wrap; }
   let skyFill = mix(vec3f(0.085, 0.139, 0.209), vec3f(0.078, 0.045, 0.023), shelter);
   let indirect = mix(vec3f(0.031, 0.029, 0.037), skyFill, 0.45 + 0.44 * n.y);
-  return key + bounce * (1.0 - 0.86 * shelter) + indirect + practicalLight(p, n, shelter);
+  return key + bounce * (1.0 - 0.86 * shelter) + indirect + practicalLight(p, n, shelter, rail);
 }
 `
 
-export function lights(app: AppBase, maps: Maps, street: ReturnType<typeof reflections>) {
+export async function lights(
+  app: AppBase,
+  root: Entity,
+  signal: AbortSignal,
+  maps: Maps,
+  street: ReturnType<typeof reflections>,
+) {
   const pose = new Float32Array(4),
     weather = new Float32Array(4)
   const materials: ShaderMaterial[] = []
-  const track = new Float32Array(4)
-  const fleet = movingLights()
+  const field = await clusters(app, root, signal)
   const beam = projector(app)
   function bind(mat: ShaderMaterial) {
-    fleet.bind(mat)
+    field.bind(mat)
     beam.bind(mat)
     mat.setParameter('ridePose', pose)
-    mat.setParameter('railway', track)
     mat.setParameter('weather', weather)
     mat.setParameter('monsoon', maps.sky)
     mat.cull = CULLFACE_NONE
@@ -177,15 +192,7 @@ export function lights(app: AppBase, maps: Maps, street: ReturnType<typeof refle
     for (const mat of materials) mat.destroy()
   })
   function update(run: RideView, time: number) {
-    fleet.update(run)
-    track[0] = 3000
-    for (const crossing of run.crossings) {
-      if (Math.abs(crossing.s - run.s) > 106) continue
-      track[0] = -crossing.s
-      track[1] = crossing.nose
-      track[2] = crossing.direction
-      track[3] = Number(crossing.lights && run.ticks % 66 < 43)
-    }
+    field.update(run)
     pose[0] = run.x
     pose[1] = -run.s
     pose[2] = run.bike.heading
@@ -195,9 +202,9 @@ export function lights(app: AppBase, maps: Maps, street: ReturnType<typeof refle
     weather[2] = Number(run.bike.braking)
     weather[3] = run.ticks / hz
   }
-  return { bind, update, app, maps, street, beam }
+  return { bind, update, app, maps, street, beam, shops: field.shops, track: field.track }
 }
-export type Lights = ReturnType<typeof lights>
+export type Lights = Awaited<ReturnType<typeof lights>>
 
 export function backdrop(light: Lights, root: Entity) {
   const mat = light.bind(

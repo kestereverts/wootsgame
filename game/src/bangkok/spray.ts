@@ -1,12 +1,16 @@
 import { hz } from '../simulation/harvest.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
+import { volumeWGSL } from './clusters.ts'
 import { history, slots } from './wake.ts'
 
 export const streaks = `
 attribute seed: vec4f;
 attribute corner: vec3f;
 ${projection}
+uniform lightGrid: vec4f;
+uniform railway: vec4f;
+${volumeWGSL}
 uniform ridePose: vec4f;
 uniform weather: vec4f;
 varying particle: vec2f;
@@ -123,7 +127,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let distanceToEye = length(toDrop);
   let ray = toDrop / max(0.01, distanceToEye);
   let fade = smoothstep(0.55, 1.84, distanceToEye) * (1.0 - smoothstep(23.0, 49.0, distanceToEye));
-  var light = backlight(p, ray, mist);
+  var light = backlight(p, ray, mist) + glowAt(p) * (1.7 + 1.9 * abs(ray.z));
   if (!player) {
     let now = centre + f * (age * speed);
     let trans = clamp(dot(ray.xz, f), -1.0, 1.0);

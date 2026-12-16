@@ -75,6 +75,8 @@ The field is 48 × 88 m. The 10 m cutter leaves a little room for overlap on fiv
 
 ## Sound and music
 
+When sound is enabled the game prepares a silent audio context while the field loads, so opening the output device does not interrupt the first steering input. Starting muted skips device preparation.
+
 Click, tap or press a key to enable audio. **M** or the speaker button mutes the whole game. In Settings, press the speaker beside a channel to toggle it or adjust its slider. The three levels are saved locally. Music starts at 50% unless you already have a saved level. Moving the vehicle slider previews the current machine at idle. Use the left and right arrow keys or the D-pad to change a selected slider.
 
 - **Vehicles & FX** covers engines, gears, contact, traffic, mechanisms, horns and warnings. Listen for fresh wheat entering the cutter, the brake release at a stop and the brief cut in power between motorcycle gears.
@@ -135,6 +137,12 @@ In the development build, use `?indirect=0` for uniform sky and ground fill, `?s
 
 The [tyre history](src/bangkok/wake.ts) records wheel motion and contact wetness on each simulation tick. The renderer uses these samples for splash, airborne droplets, mist and patches of displaced water. See the [level guide](../docs/LEVEL-4.md) for modelling choices, sources and limitations.
 
+Bangkok prepares its camera pipelines before the practice clock starts. During a speedrun this happens one request at a time in the bus job. On High and Medium, [adaptive resolution](src/world/resolution.ts) reduces the scene and road reflection together when frames repeatedly arrive late. The cockpit, traffic lights, rain and water effects stay enabled. The HUD keeps its original resolution and photo mode restores the full scene. Use `?adaptive=0` on the dev server to compare a fixed resolution.
+
+Near the railway gates the renderer also checks for work backing up on the GPU. It can reduce scene resolution before the queue fills, and waits until traffic clears the crossing before trying a higher resolution. See the [first-train measurements](../docs/PERFORMANCE.md#bangkok-practice-on-a-cold-gpu).
+
+Open the dev server with `?timings=1` and press **Esc** after a hitch. The pause and results screens show the longest frame, the corresponding time on the race clock and counts over 25 and 50 ms. The report stays in memory and resets with the next attempt. This readout is excluded from the production build.
+
 ## Verification
 
 Run `bun run verify` here and at the repository root. Game checks include the asset manifest, TypeScript, replay, production build size and browser play. The root checks also typecheck the simulation without browser globals. See the [conventions](../docs/CONVENTIONS.md), [design decisions](../docs/DECISIONS.md) and [performance targets](../docs/PERFORMANCE.md).
@@ -155,7 +163,9 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
 | `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `cab` for the helmet view and live mirrors. |
 | `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
-| `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes use asynchronous pipeline creation with one request in flight. |
+| `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes prepare render and compute pipelines asynchronously with one request in flight. |
+| `bun tests/practice-browser.ts` | Open Bangkok through Practice with sound and immediate throttle. Check pipeline scheduling, the first camera switch, resolution under load and full-size photo mode. |
+| `bun tests/lighting-browser.ts` | Read GPU lighting and tyre wave data, switch off one carriage window at tick 4,320, move an occluder into the light path and verify the restored frame |
 | `FULL=1 bun run handover` | Play the entire connected recording in real time with audio, checking all splits, close passes, impacts and loader visibility through the finish |
 | `CAPTURES=/tmp/line10 HUD=1 bun tests/line-look.ts` | Fixed ticks in the production recording. Override with `SHOTS=0:0,20:0,24:1,84:3,90:4` for seconds and camera index |
 | `MOVIE=/tmp/bangkok.webm bun tests/line-film.ts bangkok` | Record the directed Bangkok replay from the canvas and game audio to a fresh WebM file |
@@ -169,4 +179,4 @@ The [browser harness](tests/preview.ts) rejects WebGL context requests on screen
 
 The [film recorder](tests/line-film.ts) requests 30 WebGPU frames per second while the replay and audio run in real time. Set `SECONDS_TO_RECORD` for a short clip. When `ffprobe` is available, the command also reports the encoded video frame count, average rate and longest gap. The recorder’s draw rate is independent of normal gameplay.
 
-The [PlayCanvas 2.24.4 patch](patches/playcanvas@2.24.4.patch) lets [background preparation](src/city/warm.ts) compile pipelines without submitting unfinished draws. Bun applies it during installation. When updating PlayCanvas, check for native async pipeline support and run the handover test on a fresh install. A visible draw always has a synchronous path if its pipeline is still pending.
+The [PlayCanvas 2.24.4 patch](patches/playcanvas@2.24.4.patch) lets [background preparation](src/city/warm.ts) compile pipelines without submitting unfinished draws. The [Bangkok compute kernels](src/bangkok/compute.ts) prepare their layouts asynchronously before constructing the engine jobs. Bun applies the patch during installation. When updating PlayCanvas, check for native async pipeline support and run the handover test on a fresh install. A visible draw always has a synchronous path if its pipeline is still pending.

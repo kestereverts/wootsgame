@@ -5,6 +5,7 @@ import { inspect } from './preview.ts'
 
 declare global {
   interface Window {
+    audioOutput?: AudioContext
     sampleMix: () => {
       peak: number
       state: AudioContextState
@@ -37,7 +38,12 @@ await inspect(
       if (requests.length === 1) return route.fulfill({ contentType: 'audio/flac', body: 'incomplete bank' })
       return route.continue()
     })
+    const prepared = await page.evaluateHandle(() => window.audioOutput)
+    assert.equal(await prepared.evaluate((context) => context?.state), 'suspended')
+    assert.equal(await page.evaluate(() => typeof window.sampleMix), 'undefined')
     await click('settings')
+    assert.ok(await prepared.evaluate((context) => context === window.audioOutput))
+    await prepared.dispose()
     assert.equal(await page.locator('#musicLevel').inputValue(), '50')
     assert.equal(await page.locator('#music').textContent(), '50%')
     await playing('title')
@@ -143,9 +149,24 @@ await inspect(
     await page.evaluate(() => window.landscape.destroy())
     await page.waitForFunction(() => window.sampleMix().state === 'closed')
     assert.deepEqual((await read()).media, [])
+    await page.evaluate(() => localStorage.setItem('woot.settings.1', JSON.stringify({ sound: false })))
+    await page.reload()
+    await page.locator('#home').waitFor()
+    await click('practice')
+    assert.equal(await page.evaluate(() => window.audioOutput?.state), undefined)
+    await page.keyboard.press('m')
+    await playing('title')
+    await page.evaluate(() => window.landscape.destroy())
+    await page.waitForFunction(() => window.audioOutput?.state === 'closed')
   },
   async (page) => {
     await page.addInitScript(() => {
+      window.AudioContext = class extends AudioContext {
+        constructor(options?: AudioContextOptions) {
+          super(options)
+          window.audioOutput = this
+        }
+      }
       const create = AudioContext.prototype.createGain
       AudioContext.prototype.createGain = function () {
         const node = create.call(this)

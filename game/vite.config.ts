@@ -1,6 +1,32 @@
-import { defineConfig } from 'vite'
+import { defineConfig, parseSync, Visitor } from 'vite'
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'compact-night-wgsl',
+      apply: 'build',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.includes('/src/bangkok/') || !id.endsWith('.ts') || !code.includes('fn ')) return
+        // PlayCanvas compares uniform declarations across stages as text.
+        // Keep colon spacing identical to declarations in unmodified chunks.
+        const parts: { start: number; end: number; text: string }[] = []
+        new Visitor({
+          TemplateLiteral(node) {
+            if (!node.quasis.some((q) => /\bfn \w+\(/.test(q.value.raw))) return
+            for (const q of node.quasis) {
+              const text = q.value.raw.replace(/^[ \t]+/gm, '').replace(/ *([,;=()*{}+<>|&]) */g, '$1')
+              if (text !== q.value.raw)
+                parts.push({ start: q.start + 1, end: q.end - (q.tail ? 1 : 2), text })
+            }
+          },
+        }).visit(parseSync(id, code).program)
+        for (const p of parts.sort((a, b) => b.start - a.start))
+          code = code.slice(0, p.start) + p.text + code.slice(p.end)
+        return { code, map: null }
+      },
+    },
+  ],
   resolve: { dedupe: ['playcanvas'] },
   server: { port: 5174, strictPort: true, fs: { allow: ['.', '../prototypes/atmosphere'] } },
 })

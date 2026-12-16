@@ -56,7 +56,7 @@ export async function landscape(app: AppBase) {
   light.finish()
   const shot = cameras(app, camera, detail.id, rear.id)
   if (!camera.camera || !light.sun.light) throw new Error('Missing harvest lighting')
-  const { setExposure: film, frame } = exposure(app, camera.camera)
+  const { setExposure: film, frame, pace, probe } = exposure(app, camera.camera)
   app.setCanvasFillMode(FILLMODE_FILL_WINDOW)
   app.setCanvasResolution(RESOLUTION_AUTO)
   let q: Quality = 'high',
@@ -155,6 +155,8 @@ export async function landscape(app: AppBase) {
     farm,
     prepare,
     prepareNight,
+    pace,
+    probe,
     setLighting,
   }
 }
