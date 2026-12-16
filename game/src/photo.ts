@@ -1,8 +1,8 @@
-import type { Application } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
 import type { BusCamera, Direction } from './city/cameras.ts'
 import { element } from './display.ts'
 
-export function photography(app: Application, signal: AbortSignal) {
+export function photography(app: AppBase, signal: AbortSignal) {
   const surface = element('game')
   const panel = element('photo')
   const view = {

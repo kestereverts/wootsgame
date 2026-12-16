@@ -1,114 +1,204 @@
 import {
-  type Application,
+  type AppBase,
   Camera,
   type Entity,
   GAMMA_NONE,
+  GraphNode,
   LAYERID_WORLD,
   Layer,
   type MeshInstance,
+  PIXELFORMAT_DEPTH,
+  PIXELFORMAT_R32F,
+  PIXELFORMAT_RGBA8,
+  PIXELFORMAT_RGBA16F,
+  PIXELFORMAT_SRGBA8,
+  RENDERTARGET_ORIGIN_BOTTOM,
   type RenderComponent,
+  RenderPass,
+  RenderTarget,
   SHADER_FORWARD,
   SHADER_PREPASS,
+  Texture,
   TONEMAP_NEUTRAL,
   TONEMAP_NONE,
+  WebgpuGraphicsDevice,
 } from 'playcanvas'
 
-// Gutland and the city use the same directional shadow pass. Request each distinct shader on the
-// actual mesh format, including things well beyond the first view. Binding a new program immediately can stall WebGL until it links.
+// PlayCanvas creates a WebGPU pipeline on the first draw. Compiling a shader
+// alone misses the vertex layout, depth, sample count and blend state.
 export function warm(
-  app: Application,
+  app: AppBase,
   root: Entity,
   hdr: boolean,
   secondary: { pass: number; layer: number } | { rear: number },
 ) {
-  const headlights = 'pass' in secondary ? secondary : undefined
-  const daylight = !headlights
-  const layer = app.scene.layers.getLayerById(LAYERID_WORLD)
-  if (!layer) return
-  const scene = app.scene,
-    device = app.graphicsDevice
-  const unlit = new Layer().getLightList(scene.clusteredLightingEnabled)
-  const lights = daylight ? layer.getLightList(scene.clusteredLightingEnabled) : unlit
-  const sun = lights.directional[0]
-  if (daylight && !sun) return
-  const shadows = app.renderer.shadowRenderer
-  const shadow = sun ? shadows.getShadowPass(sun) : undefined
-  const format = app.renderer.getViewUniformFormat(scene.clusteredLightingEnabled, lights)
-  const view = new Camera(device),
-    caster = new Camera(device)
-  const eye = view.shaderParams,
-    depth = caster.shaderParams
-  eye.toneMapping = hdr ? TONEMAP_NONE : TONEMAP_NEUTRAL
-  if (hdr) eye.gammaCorrection = GAMMA_NONE
-  depth.toneMapping = daylight ? TONEMAP_NONE : TONEMAP_NEUTRAL
-  const projector = headlights ? new Camera(device) : null
-  // The Low player view tone maps directly, but the three cab mirrors still write linear light to sRGB.
-  const mirrors = daylight && !hdr ? new Camera(device) : null
-  if (mirrors) {
-    mirrors.shaderParams.toneMapping = TONEMAP_NONE
-    mirrors.shaderParams.srgbRenderTarget = true
+  if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice))
+    throw new Error('WebGPU required for pipeline warm-up')
+  const device = app.graphicsDevice
+  const world = app.scene.layers.getLayerById(LAYERID_WORLD)
+  if (!world) return
+  const unlit = new Layer()
+  const night = 'pass' in secondary
+  const sun = night ? undefined : world.getLightList(app.scene.clusteredLightingEnabled).directional[0]
+  const foreground = night ? unlit : world
+  let pending = 0
+  async function compile(gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) {
+    pending++
+    try {
+      return await gpu.createRenderPipelineAsync(descriptor)
+    } catch (error) {
+      if (!device.isContextLost()) console.warn('Pipeline warm-up failed', error)
+      return null
+    } finally {
+      pending--
+    }
   }
-  const mirrored = new Set<number>()
-  const occluders = new Set<number>()
-  const programs = new Set<string>()
-  const samples: MeshInstance[] = []
-  for (const render of root.findComponents('render') as RenderComponent[]) {
-    if (!render.enabled) continue
-    for (const sample of render.meshInstances) {
-      if (!sample.material || !sample.mesh) continue
-      if (headlights && render.layers.includes(headlights.layer)) occluders.add(sample.material.id)
-      if (
-        mirrors &&
-        'rear' in secondary &&
-        (render.layers.includes(LAYERID_WORLD) || render.layers.includes(secondary.rear))
-      )
-        mirrored.add(sample.material.id)
+  // The pinned PlayCanvas patch uses the normal pipeline key and descriptor,
+  // but skips the hidden draw until compilation finishes. Live draws never wait on this hook.
+  const pipelines: typeof device.renderPipeline & { precompile?: typeof compile } = device.renderPipeline
+
+  function stage(
+    format: number,
+    samples: number,
+    layer: Layer,
+    shader: number = SHADER_FORWARD,
+    depthInput?: Texture,
+  ) {
+    const view = new Camera(device)
+    view.node = new GraphNode()
+    const eye = view.shaderParams
+    if (format === PIXELFORMAT_RGBA16F) {
+      eye.toneMapping = TONEMAP_NONE
+      eye.gammaCorrection = GAMMA_NONE
+    } else if (format === PIXELFORMAT_SRGBA8) eye.toneMapping = TONEMAP_NONE
+    else if (shader === SHADER_FORWARD || shader === SHADER_PREPASS) eye.toneMapping = TONEMAP_NEUTRAL
+    eye.sceneDepthMapLinear = !!depthInput || shader === SHADER_PREPASS
+    const sceneDepth = depthInput ? device.scope.resolve('uSceneDepthMap') : undefined
+    const texture = new Texture(device, {
+      name: 'Pipeline warm-up',
+      width: 2,
+      height: 2,
+      format,
+      mipmaps: false,
+    })
+    const shadow = format === PIXELFORMAT_DEPTH
+    const target = new RenderTarget(
+      shadow
+        ? { depthBuffer: texture, origin: RENDERTARGET_ORIGIN_BOTTOM }
+        : { colorBuffer: texture, samples, depth: true },
+    )
+    view.renderTarget = target
+    const pass = new RenderPass(device)
+    pass.init(target)
+    pass.setClearDepth(1)
+    const visible = layer.getCulledInstances(view).opaque
+    pass.execute = () => {
+      const renderer = app.renderer
+      if (shadow && sun) {
+        const caster = renderer.shadowRenderer
+        renderer.setCameraUniforms(view, target)
+        renderer.setupViewUniformBuffers(caster.viewUniformFormat, null)
+        renderer.setupViewport(view, target)
+        caster.setupRenderState(device, sun)
+        caster.submitCasters(visible, sun, view)
+      } else {
+        renderer.renderForwardLayer(view, target, layer, false, shader)
+      }
+    }
+    const seen = new Set<string>()
+    const items: MeshInstance[] = []
+    return {
+      texture,
+      add(item: MeshInstance, key: string) {
+        if (seen.has(key)) return
+        seen.add(key)
+        items.push(item)
+      },
+      draw() {
+        const item = items.pop()
+        if (!item) return false
+        const part = item.mesh?.primitive[item.renderStyle]
+        if (!part) return true
+        // This offscreen pass runs after all live cameras. Submit just the
+        // first triangle of the original mesh, then restore its draw range.
+        const count = part.count
+        const previousDepth: unknown = sceneDepth?.getValue()
+        sceneDepth?.setValue(depthInput)
+        visible.push(item)
+        part.count = Math.min(3, count)
+        pipelines.precompile = compile
+        try {
+          pass.render()
+        } finally {
+          delete pipelines.precompile
+          part.count = count
+          visible.length = 0
+          sceneDepth?.setValue(previousDepth)
+          device.setDrawStates()
+          device.setAlphaToCoverage(false)
+        }
+        return true
+      },
+      destroy() {
+        pass.destroy()
+        view.destroy()
+        target.destroy()
+        texture.destroy()
+      },
+    }
+  }
+
+  const depth = night && hdr ? stage(PIXELFORMAT_R32F, 1, unlit, SHADER_PREPASS) : null
+  const main = stage(
+    hdr ? PIXELFORMAT_RGBA16F : device.backBufferFormat,
+    4,
+    foreground,
+    SHADER_FORWARD,
+    depth?.texture,
+  )
+  const reflection = stage(PIXELFORMAT_RGBA16F, 1, foreground)
+  const mirror = stage(PIXELFORMAT_SRGBA8, 1, foreground)
+  const lamp = night ? stage(PIXELFORMAT_RGBA8, 1, unlit, secondary.pass) : null
+  const shadow = sun ? stage(PIXELFORMAT_DEPTH, 1, unlit) : null
+  const stages = [main, reflection, depth, lamp, shadow, mirror]
+  for (const component of root.findComponents('render') as RenderComponent[]) {
+    for (const item of component.meshInstances) {
+      if (!item.material || !item.mesh) continue
       const key = [
-        sample.material.id,
-        sample.instancingCount > 0,
-        !!sample.morphInstance,
-        sample.castShadows,
+        item.material.id,
+        item.mesh.vertexBuffer.format.renderingHash,
+        item.instancingData?.vertexBuffer?.format.renderingHash,
+        !!item.morphInstance,
+        item.node.worldScaleSign,
       ].join(' ')
-      if (programs.has(key)) continue
-      programs.add(key)
-      samples.push(sample)
+      if (night && component.layers.includes(secondary.layer)) {
+        lamp?.add(item, key)
+        if (component.layers.length === 1) continue
+      }
+      main.add(item, key)
+      if (item.material.depthWrite) depth?.add(item, key)
+      if (item.castShadows) shadow?.add(item, key)
+      reflection.add(item, key)
+      if (night || component.layers.includes(LAYERID_WORLD) || component.layers.includes(secondary.rear))
+        mirror.add(item, key)
     }
   }
   let index = 0
-  let main = false
   function stop() {
-    view.destroy()
-    caster.destroy()
-    mirrors?.destroy()
-    projector?.destroy()
-    app.off('update', advance)
+    app.off('postrender', advance)
     app.off('destroy', stop)
+    for (const stage of stages) stage?.destroy()
   }
   function advance() {
-    // The mirror and side views use the regular colour pass. The player
-    // also needs linear depth variants for mist, occlusion and soft spray.
-    if (index === samples.length && headlights && !main) {
-      main = true
-      index = 0
-      eye.sceneDepthMapLinear = depth.sceneDepthMapLinear = hdr
-      eye.sceneDepthMapPacked = depth.sceneDepthMapPacked = hdr && !device.textureFloatRenderable
+    if (!root.enabled) {
+      if (pending) return
+      while (index < stages.length) {
+        if (stages[index]?.draw()) return
+        index++
+      }
     }
-    const item = samples[index++]
-    if (!item) {
-      stop()
-      return
-    }
-    item.material?.prepareForRender(device, scene)
-    item.getShaderInstance(SHADER_FORWARD, lights, scene, eye, format)
-    if (mirrors && item.material && mirrored.has(item.material.id))
-      item.getShaderInstance(SHADER_FORWARD, lights, scene, mirrors.shaderParams, format)
-    if (main && hdr && item.material?.depthWrite)
-      item.getShaderInstance(SHADER_PREPASS, unlit, scene, depth, format)
-    if (main && headlights && projector && item.material && occluders.has(item.material.id))
-      item.getShaderInstance(headlights.pass, unlit, scene, projector.shaderParams, format)
-    if (item.castShadows && shadow !== undefined)
-      item.getShaderInstance(shadow, unlit, scene, depth, shadows.viewUniformFormat)
+    stop()
   }
-  app.on('update', advance)
+  app.on('postrender', advance)
   app.on('destroy', stop)
 }

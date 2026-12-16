@@ -1,12 +1,12 @@
 import {
-  type Application,
+  type AppBase,
   BLEND_NORMAL,
   BoundingBox,
   CULLFACE_NONE,
   Entity,
   Mesh,
   MeshInstance,
-  SHADERLANGUAGE_GLSL,
+  SHADERLANGUAGE_WGSL,
   ShaderChunks,
   StandardMaterial,
   Vec3,
@@ -14,7 +14,7 @@ import {
 import type { View } from '../simulation/harvest.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 
-export function chaff(app: Application, layer: number) {
+export function chaff(app: AppBase, layer: number) {
   const mesh = new Mesh(app.graphicsDevice)
   const seeds: number[] = [],
     corners: number[] = [],
@@ -39,53 +39,60 @@ export function chaff(app: Application, layer: number) {
   material.diffuseVertexColor = true
   material.twoSidedLighting = false
   material.shaderChunksVersion = '2.24'
-  const chunks = material.getShaderChunks(SHADERLANGUAGE_GLSL)
-  const transform = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_GLSL).get('transformVS')
+  const chunks = material.getShaderChunks(SHADERLANGUAGE_WGSL)
+  const transform = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_WGSL).get('transformVS')
   if (!transform?.includes('return posW;')) throw new Error('Unsupported chaff transform')
-  const varyings = 'varying vec2 particleUV; varying float opacity; varying float straw;'
+  const varyings = 'varying particleUV: vec2f;\nvarying opacity: f32;\nvarying straw: f32;\n'
   chunks.set(
     'transformVS',
     varyings +
       `
-      uniform mat4 matrix_view;
-      uniform float dawnTime;
-      uniform float amount;
-  ` +
+      var<private> particleUV: vec2f;
+      var<private> opacity: f32;
+      var<private> straw: f32;
+      uniform matrix_view: mat4x4f;
+      uniform dawnTime: f32;
+      uniform amount: f32;
+` +
       transform.replace(
         'return posW;',
         `
-        float phase=localPos.z*6.283;
-        straw=step(.24,fract(localPos.x*23.));
-        float age=fract(localPos.y+dawnTime*(.43+.17*localPos.z+straw*.48));
-        vec3 p=vec3((localPos.x-.5)*(3.1+3.*age),.74,5.48+age*(4.+localPos.z));
-        p.x+=sin(phase+age*2.7)*age;
-        p.y+=mix(.26+age*(.13+1.6*localPos.z),age*(1.9*localPos.z-2.95*age),straw);
+        let phase = localPos.z * 6.283;
+        straw = step(0.24, fract(localPos.x * 23.0));
+        let age = fract(localPos.y + uniform.dawnTime * (0.43 + 0.17 * localPos.z + straw * 0.48));
+        var p = vec3f((localPos.x - 0.5) * (3.1 + 3.0 * age), 0.74, 5.48 + age * (4.0 + localPos.z));
+        p.x += sin(phase + age * 2.7) * age;
+        p.y += mix(0.26 + age * (0.13 + 1.6 * localPos.z), age * (1.9 * localPos.z - 2.95 * age), straw);
 
-        particleUV=vertex_color.xy*2.-1.;
-        float angle=phase+dawnTime*3.;
-        vec2 halfSize=mix(vec2(.51+1.29*age),vec2(.036,.008),straw);
-        vec2 offset=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(particleUV*halfSize);
-        posW=modelMatrix*vec4(p,1.);
-        posW.xyz+=vec3(offset,0.)*mat3(matrix_view);
-        opacity=amount*smoothstep(0.,.11,age)*(1.-smoothstep(.24,1.,age))*mix(.054,.87,straw);
+        particleUV = vertex_color.xy * 2.0 - 1.0;
+        let angle = phase + uniform.dawnTime * 3.0;
+        let halfSize = mix(vec2f(0.51 + 1.29 * age), vec2f(0.036, 0.008), straw);
+        let offset = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle)) * (particleUV * halfSize);
+        posW = modelMatrix * vec4f(p, 1.0);
+        posW = vec4f(posW.xyz + (vec3f(offset, 0.0) * mat3x3f(uniform.matrix_view[0].xyz, uniform.matrix_view[1].xyz, uniform.matrix_view[2].xyz)), posW.w);
+        opacity = uniform.amount * smoothstep(0.0, 0.11, age) * (1.0 - smoothstep(0.24, 1.0, age)) * mix(0.054, 0.87, straw);
         return posW;`,
       ),
+  )
+  chunks.set(
+    'litUserMainEndVS',
+    'output.particleUV = particleUV; output.opacity = opacity; output.straw = straw;',
   )
   chunks.set('litUserDeclarationPS', varyings)
   chunks.set(
     'opacityPS',
     `
-      void getOpacity(){
-        dAlpha=opacity*mix(exp(-dot(particleUV,particleUV)*4.3),1.,straw);
+      fn getOpacity() {
+        dAlpha = opacity * mix(exp(-dot(particleUV, particleUV) * 4.3), 1.0, straw);
       }`,
   )
   chunks.set(
     'endPS',
     `
-    float sun=clamp(dAtten*4.24,0.,1.);
-    vec3 dust=mix(vec3(.104,.069,.042),vec3(.86,.43,.115),sun);
-    dust+=straw*vec3(1.,.616,.213)*(.17+sun*1.63);
-    gl_FragColor.rgb=gammaCorrectOutput(toneMap(dust));`,
+    let sun = clamp(dAtten * 4.24, 0.0, 1.0);
+    var dust = mix(vec3f(0.104, 0.069, 0.042), vec3f(0.86, 0.43, 0.115), sun);
+    dust += straw * vec3f(1.0, 0.616, 0.213) * (0.17 + sun * 1.63);
+    output.color = vec4f(gammaCorrectOutput(toneMap(dust)), output.color.a);`,
   )
   material.cull = CULLFACE_NONE
   material.blendType = BLEND_NORMAL

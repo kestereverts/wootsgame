@@ -19,9 +19,11 @@ The first people we want to play it are our friends, especially woot himself.
 
 Read the [development conventions](docs/CONVENTIONS.md), [project decisions](docs/DECISIONS.md) and [performance targets](docs/PERFORMANCE.md).
 
+The [WebGPU roadmap](docs/WEBGPU.md) covers the migration, the next shots to build and the experiments behind them.
+
 ## Play the game
 
-Use Bun 1.4.5 from the repository root.
+The main game requires **WebGPU** on localhost or HTTPS. There is no WebGL fallback. Use Bun 1.4.5 from the repository root.
 
 ```sh
 cd game

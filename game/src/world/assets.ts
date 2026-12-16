@@ -1,7 +1,7 @@
 import {
   ADDRESS_CLAMP_TO_EDGE,
   ADDRESS_REPEAT,
-  type Application,
+  type AppBase,
   Asset,
   AssetListLoader,
   FILTER_LINEAR,
@@ -26,7 +26,7 @@ const names = [
 export type Maps = Record<(typeof names)[number], Texture>
 
 export function sceneAtlas(
-  app: Application,
+  app: AppBase,
   name: string,
   canvas: HTMLCanvasElement,
   format: typeof PIXELFORMAT_RGBA8 | typeof PIXELFORMAT_SRGBA8,
@@ -45,7 +45,12 @@ export function sceneAtlas(
   app.on('destroy', () => texture.destroy())
   return {
     texture,
-    show: () => texture.setSource(canvas),
+    show() {
+      // Recreate the backing texture before the upload so cached WebGPU bind
+      // groups cannot retain the 2 × 2 view across a same-frame handover.
+      texture.resize(canvas.width, canvas.height)
+      texture.setSource(canvas)
+    },
     hide: () => texture.resize(2, 2),
   }
 }
@@ -68,15 +73,51 @@ export async function model(name: string, signal: AbortSignal) {
   return new Asset(name, 'container', { url, contents })
 }
 
-export function load(loader: AssetListLoader) {
-  // Completion detaches this list's handlers. In PlayCanvas 2.24.4 destroy() also
-  // detaches the handlers of other lists still loading from the same registry.
-  return new Promise<void>((resolve, reject) => {
-    loader.load((error: unknown) => (error ? reject(error) : resolve()))
-  })
+async function graphicsReady(app: AppBase, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const device = app.graphicsDevice
+  while (device.contextLost) {
+    await new Promise<void>((resolve, reject) => {
+      const restored = device.once('devicerestored', () => {
+        signal.removeEventListener('abort', cancel)
+        resolve()
+      })
+      function cancel() {
+        restored.off()
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+    })
+    signal.throwIfAborted()
+  }
 }
 
-export async function assets(app: Application) {
+export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: boolean) {
+  await new Promise<void>((resolve) => {
+    if (preheat) requestAnimationFrame(() => resolve())
+    else setTimeout(resolve, 0)
+  })
+  await graphicsReady(app, signal)
+}
+
+export async function load(app: AppBase, assets: Asset[], signal: AbortSignal) {
+  await graphicsReady(app, signal)
+  const loader = new AssetListLoader(assets, app.assets)
+  // Completion detaches this list's handlers. In PlayCanvas 2.24.4 destroy() also
+  // detaches the handlers of other lists still loading from the same registry.
+  await new Promise<void>((resolve, reject) => {
+    const cancel = () => reject(signal.reason)
+    signal.addEventListener('abort', cancel, { once: true })
+    loader.load((error: unknown) => {
+      signal.removeEventListener('abort', cancel)
+      if (error) reject(error)
+      else resolve()
+    })
+  })
+  await graphicsReady(app, signal)
+}
+
+export async function assets(app: AppBase) {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
@@ -84,16 +125,14 @@ export async function assets(app: Application) {
   const surfaces = names.map(
     (name) => new Asset(name, 'texture', { url: `./textures/${name}.webp` }, { srgb: false }),
   )
-  const images = new AssetListLoader([panorama, ...surfaces], app.assets)
   try {
     const [combine, truck, bake] = await Promise.all([
       model('combine', controller.signal),
       model('truck', controller.signal),
       compressed('./valley.bin', controller.signal),
-      load(images),
+      load(app, [panorama, ...surfaces], controller.signal),
     ])
-    controller.signal.throwIfAborted()
-    await load(new AssetListLoader([combine, truck], app.assets))
+    await load(app, [combine, truck], controller.signal)
     if (!combine.resource || !truck.resource || !panorama.resource) throw new Error('Missing harvest assets')
     const maps = {} as Maps
     for (const [index, name] of names.entries()) {

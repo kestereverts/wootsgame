@@ -10,7 +10,7 @@ import { night } from './bangkok-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import weave from './fixtures/bangkok-return-v5.json'
 import { keyboard } from './keyboard.ts'
-import { inspect } from './preview.ts'
+import { inspect, retryMemory } from './preview.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const key = recordKey(night.mode, night.seed)
@@ -228,6 +228,7 @@ await inspect(
     await press('Escape')
     await click('restart')
     const warm = await pose()
+    const memory = await retryMemory(page)
     for (let i = 0; i < 6; i++) {
       await page.keyboard.down('w')
       await drive(250)
@@ -236,7 +237,7 @@ await inspect(
       await click('restart')
       const retry = await pose()
       assert.equal(retry.entities, warm.entities)
-      assert.equal(retry.footprint, warm.footprint)
+      assert.deepEqual((await retryMemory(page)).scene, memory.scene)
       assert.equal(await text('clock'), time(0))
     }
     const brakeTick = 13230,

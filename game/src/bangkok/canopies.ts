@@ -102,8 +102,8 @@ export function roofs(city: Streetscape) {
   }
 }
 
-export const coverGLSL = `
-float viaductCover(float s){
-  return ${expressway.map(([a, b]) => `(smoothstep(${a - 4}.,${a + 2}.,s)*(1.-smoothstep(${b - 2}.,${b + 4}.,s)))`).join('+')};
+export const coverWGSL = `
+fn viaductCover(s: f32) -> f32 {
+  return ${expressway.map(([a, b]) => `(smoothstep(${a - 4}.,${a + 2}., s) * (1. - smoothstep(${b - 2}.,${b + 4}.,s)))`).join('+')};
 }
 `

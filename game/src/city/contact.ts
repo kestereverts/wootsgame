@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   BLEND_NORMAL,
   BoundingBox,
   CULLFACE_NONE,
@@ -14,26 +14,32 @@ import { draw, only } from '../world/mesh.ts'
 import { projection } from '../world/projection.ts'
 
 const limit = 68
-export function contacts(app: Application, detail: number) {
+export function contacts(app: AppBase, detail: number) {
   const material = new ShaderMaterial({
     uniqueName: 'KerbContact',
     attributes: { position: SEMANTIC_POSITION, footprint: SEMANTIC_TEXCOORD0 },
-    vertexGLSL: `
-   attribute vec3 position;
-   attribute vec3 footprint;
-   ${projection}
-   varying vec3 v;
-   void main(){
-    gl_Position=projectRelative(position-view_position);
-    v=footprint;
+    vertexWGSL: `
+   attribute position: vec3f;
+   attribute footprint: vec3f;
+${projection}
+   varying v: vec3f;
+   @vertex
+   fn vertexMain(input: VertexInput) -> VertexOutput {
+     var output: VertexOutput;
+    output.position = projectRelative(position - uniform.view_position);
+    output.v = footprint;
+     return output;
    }`,
-    fragmentGLSL: `
-   varying vec3 v;
-   void main(){
-    float distance=length(v.xy);
-    float wheel=length(max(abs(v.xy)-vec2(.31,.56),0.)*vec2(1.46,2.28));
-    float opacity=v.z>0.?v.z*(1.-smoothstep(.0,1.,distance)):-v.z*(1.-smoothstep(.0,1.,wheel));
-    gl_FragColor=vec4(.003,.004,.008,opacity);
+    fragmentWGSL: `
+   varying v: vec3f;
+   @fragment
+   fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+     var output: FragmentOutput;
+    let distance = length(v.xy);
+    let wheel = length(max(abs(v.xy) - vec2f(0.31, 0.56), vec2f(0.0)) * vec2f(1.46, 2.28));
+    let opacity = select(-v.z * (1.0 - smoothstep(0.0, 1.0, wheel)), v.z * (1.0 - smoothstep(0.0, 1.0, distance)), v.z > 0.0);
+    output.color = vec4f(0.003, 0.004, 0.008, opacity);
+     return output;
    }`,
   })
   material.blendType = BLEND_NORMAL

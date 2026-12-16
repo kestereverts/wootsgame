@@ -6,6 +6,8 @@ Harvest in Gutland, unload into the red trailer, take the night shift home on Li
 
 From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run dev`. Open [localhost:5174](http://localhost:5174). Use Chrome with hardware acceleration for the reference run. Blender and cwebp are only needed to [rebuild assets](assets/README.md).
 
+**WebGPU is required.** Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) starts with WebGPU and uses native WGSL on every preset. If the browser cannot provide a device, the game stops before loading the world and offers a retry. If the device resets during a run, the game pauses while it restores the scene. You can resume once the replacement device renders successfully.
+
 ## Rules
 
 Choose **Start speedrun** for all three legs or **Practice** then **Wheat harvest** for the field alone. The clock starts on your first driving or harvesting input. Lower the header, cut at least 95% of the field and stop with the extended pipe above the trailer. Allow the grain to finish pouring. A fast run should take about three minutes. The time target is for tuning and never ends a run.
@@ -111,7 +113,7 @@ The [meadow](src/world/grass.ts) combines close individual blades with moving tu
 
 ## Sunrise and mirrors
 
-High and Medium use a floating-point camera target with four samples per pixel on compatible WebGL 2 devices. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target use the direct path. All presets retain directional fill, material detail, the cut line, tyre marks and both live mirrors.
+High and Medium use a floating-point camera target with four samples per pixel when available. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target draw directly to the WebGPU canvas. All presets retain directional fill, material detail, the cut line, tyre marks and both live mirrors.
 
 High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and three cut-aware crop surfaces. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
 
@@ -143,17 +145,28 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run listen` | Render and check all three opening mixes in Chrome. Set `CAPTURES=/tmp/mixes` to write the full stereo WAVs. |
 | `bun test` | Command encoding, coverage, recovery, suspension, unloading conditions, saved records and deterministic playback |
 | `bun run build` | Static production files in `dist/` and the shared compressed download limits |
+| `bun run verify:base` | Asset manifest, lint, types, simulation, build and rejection checks for insecure origins, a missing API, unavailable adapter and refused device |
+| `bun run test:webgpu` | Read back every job, reset devices, check recovery and retry, and overlap scene loads in both orders |
+| `WEBGPU_CORE=1 WEBGPU_HARDWARE=1 bun run test:browser` | Require a hardware adapter and request no optional WebGPU features or extra limits |
+| `WEBGPU_CORE=1 WEBGPU_SOFTWARE=1 bun run test:webgpu` | Isolated Chrome SwiftShader checks at 480 × 270 against the local production build for CI machines without GPUs |
 | `bun run test:browser` | Production Chrome run, five keyboard passes, replays, cross-tab records, controls, settings, hub contact, body angles, wind, tyre marks, graphics presets, retries, [overlapping practice loads](tests/loading-browser.ts) and teardown |
 | `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input |
-| `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 with all-pass WebGL triangle counts |
+| `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 counting triangles on WebGPU render pass encoders, including instances and mip generation |
 | `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
 | `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `cab` for the helmet view and live mirrors. |
 | `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
-| `bun run handover` | Check peak GPU memory and loader visibility through both vehicle changes. Sample frame times and shader links during construction and the first views. |
+| `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes use asynchronous pipeline creation with one request in flight. |
+| `FULL=1 bun run handover` | Play the entire connected recording in real time with audio, checking all splits, close passes, impacts and loader visibility through the finish |
 | `CAPTURES=/tmp/line10 HUD=1 bun tests/line-look.ts` | Fixed ticks in the production recording. Override with `SHOTS=0:0,20:0,24:1,84:3,90:4` for seconds and camera index |
 | `MOVIE=/tmp/bangkok.webm bun tests/line-film.ts bangkok` | Record the directed Bangkok replay from the canvas and game audio to a fresh WebM file |
-| `MOVIE=/tmp/line10.webm bun tests/line-film.ts` | Record the built-in ride from the WebGL canvas and game audio to a fresh WebM file |
-| `PROFILE=1 bun run benchmark high` | Separate diagnostic run with GPU timer queries when available, render passes, mirror triangles, target sizes, program links and camera cuts |
+| `MOVIE=/tmp/line10.webm bun tests/line-film.ts` | Record the built-in ride from the WebGPU canvas and game audio to a fresh WebM file |
+| `PROFILE=1 bun run benchmark high` | Separate diagnostic run with WebGPU timestamps when available, render passes, mirror triangles, target sizes, pipeline creation and camera cuts |
 | `CAPTURES=/tmp/harvest bun tests/look.ts` | Matching production frames at fixed ticks, clean and with the HUD, from the menu through unloading |
 
 Build before running the browser, startup, benchmark or capture commands. Append `cab` to `bun run benchmark high` to use the mirrors throughout the driving section. Set `CAPTURES` to an output directory for browser-test frames. The tests use the engine inspector hook and a temporary loopback server. They supply frame intervals for the exact keyboard trace and use real frames for interaction checks. The benchmark uses normal frame pacing. `bun tests/route.ts` prints the per-pass telemetry for the [reference drive](tests/route.ts).
+
+The [browser harness](tests/preview.ts) rejects WebGL context requests on screen and offscreen canvases. The [recovery test](tests/webgpu-browser.ts) destroys a real device with a simulated recoverable loss reason during each job. It compares GPU readbacks of the harvest, tracks, city signs and rain history before and after the reset, checks the frozen clock and tests retry after a failed frame or restoration. Software checks exercise rendering only. Use the hardware run for [performance measurements](../docs/PERFORMANCE.md#webgpu-migration).
+
+The [film recorder](tests/line-film.ts) requests 30 WebGPU frames per second while the replay and audio run in real time. Set `SECONDS_TO_RECORD` for a short clip. When `ffprobe` is available, the command also reports the encoded video frame count, average rate and longest gap. The recorder’s draw rate is independent of normal gameplay.
+
+The [PlayCanvas 2.24.4 patch](patches/playcanvas@2.24.4.patch) lets [background preparation](src/city/warm.ts) compile pipelines without submitting unfinished draws. Bun applies it during installation. When updating PlayCanvas, check for native async pipeline support and run the handover test on a fresh install. A visible draw always has a synchronous path if its pipeline is still pending.

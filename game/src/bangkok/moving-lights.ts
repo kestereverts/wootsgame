@@ -43,57 +43,58 @@ export function movingLights() {
   return { bind, update }
 }
 
-export const vehicleLights = `
-uniform vec4 fleetPosition[${limit}];
-uniform vec4 fleetShape[${limit}];
-const vec3 ledWhite=vec3(.69,.85,1.);
-const vec3 brakeRed=vec3(1.,.017,.006);
-vec3 movingLight(vec3 p,vec3 n,vec3 viewDir,float rough,out float contactShade,out vec3 glitter){
-  glitter=vec3(0.);
-  contactShade=1.;
-  vec3 radiance=vec3(0.);
-  for(int i=0;i<${limit};i++){
-    vec4 a=fleetPosition[i];
-    vec4 b=fleetShape[i];
-    vec2 delta=p.xz-a.xy;
-    if(abs(delta.y)>22. || b.w<.001)continue;
-    vec2 f=vec2(a.z,-a.w);
-    float s=dot(delta,f);
-    float lateral=dot(delta,vec2(-f.y,f.x));
-    float reach=abs(s)-b.x;
-    float across=abs(lateral)-b.y;
-    float power=b.w*(b.y>.1?1.:.58);
-    if(p.y<.01&&abs(s)<b.x+1.81){
-      bool car=b.y>.1;
-      float axle=abs(abs(s)-b.x*.623);
-      float shadowX=max(0.,abs(lateral)-(car?.625:.069));
-      float shadowS=max(0.,abs(s)-b.x*.81);
-      float body=exp(-shadowX*shadowX*(car?4.8:11.)-shadowS*shadowS*3.1);
-      float tyres=exp(-across*across*(car?26.:83.)-axle*axle*13.);
-      contactShade*=(1.-b.w*body*(car?.81:.59))*(1.-b.w*tyres*.93);
+export const vehicleLights = `struct LightSample { radiance: vec3f, contact: f32, glitter: vec3f }
+
+uniform fleetPosition: array<vec4f,${limit}>;
+uniform fleetShape: array<vec4f,${limit}>;
+const ledWhite: vec3f = vec3f(0.69, 0.85, 1.0);
+const brakeRed: vec3f = vec3f(1.0, 0.017, 0.006);
+fn movingLight(p: vec3f, n: vec3f, viewDir: vec3f, rough: f32) -> LightSample {
+  var glitter = vec3f(0.0);
+  var contactShade = 1.0;
+  var radiance = vec3f(0.0);
+  for (var i = 0;i<${limit};i++) {
+    let a = uniform.fleetPosition[i];
+    let b = uniform.fleetShape[i];
+    let delta = p.xz - a.xy;
+    if (abs(delta.y) > 22.0 || b.w < 0.001) { continue; }
+    let f = vec2f(a.z, -a.w);
+    let s = dot(delta, f);
+    let lateral = dot(delta, vec2f(-f.y, f.x));
+    let reach = abs(s) - b.x;
+    let across = abs(lateral) - b.y;
+    let power = b.w * (select(0.58, 1.0, b.y > 0.1));
+    if (p.y < 0.01 && abs(s)<b.x + 1.81) {
+      let car = b.y > 0.1;
+      let axle = abs(abs(s) - b.x * 0.623);
+      let shadowX = max(0.0, abs(lateral) - (select(0.069, 0.625, car)));
+      let shadowS = max(0.0, abs(s) - b.x * 0.81);
+      let body = exp(-shadowX * shadowX * (select(11.0, 4.8, car)) - shadowS * shadowS * 3.1);
+      let tyres = exp(-across * across * (select(83.0, 26.0, car)) - axle * axle * 13.0);
+      contactShade *= (1.0 - b.w * body * (select(0.59, 0.81, car))) * (1.0 - b.w * tyres * 0.93);
     }
-    if(reach>-.32){
-      vec2 relative=vec2(across,reach);
-      float height=(b.y>.1?.69:.91)-p.y;
-      vec3 L=normalize(vec3(-relative.x*sign(lateral)*a.w,height,relative.y*a.w*sign(s)));
-      float NdotL=max(0.,dot(n,L));
-      float range=1./(1.+.18*dot(relative,relative)+.41*height*height);
-      float fade=1.-smoothstep(14.,21.,reach);
-      if(fade>.0&&NdotL>.0&&abs(across)<3.4){
-        vec3 hue=s>0.?ledWhite:brakeRed*(.314+.83*b.z);
-        vec3 direct=highlight(n,viewDir,L,vec3(.029),clamp(rough,.187,.417),.18*sqrt(range));
-        float cone=1.-smoothstep(1.48,3.4,abs(across));
-        glitter+=hue*min(vec3(2.),direct*(s>0.?4.69:2.61)*cone*range*fade*power);
+    if (reach>-0.32) {
+      let relative = vec2f(across, reach);
+      let height = (select(0.91, 0.69, b.y > 0.1)) - p.y;
+      let L = normalize(vec3f(-relative.x * sign(lateral) * a.w, height, relative.y * a.w * sign(s)));
+      let NdotL = max(0.0, dot(n, L));
+      let range = 1.0 / (1.0 + 0.18 * dot(relative, relative) + 0.41 * height * height);
+      let fade = 1.0 - smoothstep(14.0, 21.0, reach);
+      if (fade > 0.0 && NdotL > 0.0 && abs(across) < 3.4) {
+        let hue = select(brakeRed * (0.314 + 0.83 * b.z), ledWhite, s > 0.0);
+        let direct = highlight(n, viewDir, L, vec3f(0.029), clamp(rough, 0.187, 0.417), 0.18 * sqrt(range));
+        let cone = 1.0 - smoothstep(1.48, 3.4, abs(across));
+        glitter += hue * min(vec3f(2.0), direct * (select(2.61, 4.69, s > 0.0)) * cone * range * fade * power);
       }
-      if(s>0.){
-        float aperture=1.-smoothstep(.48,1.,abs(across)/(.68+.46*reach));
-        float cutoff=smoothstep(-.69,.13,height+.06*reach);
-        radiance+=ledWhite*(fade*power*range*(.23+1.42*NdotL))*(.123+3.1*aperture*cutoff);
-      }else{
-        radiance+=brakeRed*(power*range*b.z*(.18+NdotL)*1.47)*(1.-smoothstep(1.,6.,reach));
+      if (s > 0.0) {
+        let aperture = 1.0 - smoothstep(0.48, 1.0, abs(across) / (0.68 + 0.46 * reach));
+        let cutoff = smoothstep(-0.69, 0.13, height + 0.06 * reach);
+        radiance += ledWhite * (fade * power * range * (0.23 + 1.42 * NdotL)) * (0.123 + 3.1 * aperture * cutoff);
+      } else {
+        radiance += brakeRed * (power * range * b.z * (0.18 + NdotL) * 1.47) * (1.0 - smoothstep(1.0, 6.0, reach));
       }
     }
   }
-  return radiance;
+  return LightSample(radiance, contactShade, glitter);
 }
 `

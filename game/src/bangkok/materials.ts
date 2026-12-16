@@ -16,29 +16,32 @@ import { parallax } from './reflections.ts'
 export const attributes = { aPosition: SEMANTIC_POSITION, aNormal: SEMANTIC_NORMAL, aColor: SEMANTIC_COLOR }
 
 export const varying = `
-varying vec3 fromEye;
-varying vec3 normal;
-varying vec4 paint;
+varying fromEye: vec3f;
+varying normal: vec3f;
+varying paint: vec4f;
 `
 
 const vertex =
   varying +
   `
-attribute vec3 aPosition;
-attribute vec3 aNormal;
-attribute vec4 aColor;
-attribute vec2 aUv;
-uniform mat4 matrix_model;
+attribute aPosition: vec3f;
+attribute aNormal: vec3f;
+attribute aColor: vec4f;
+attribute aUv: vec2f;
+uniform matrix_model: mat4x4f;
 ${projection}
-varying vec2 uv;
-varying vec3 objectPoint;
-void main(){
-  objectPoint=aPosition;
-  fromEye=relativePoint(matrix_model,aPosition);
-  normal=mat3(matrix_model)*aNormal;
-  paint=vec4(aColor.rgb*aColor.rgb,aColor.a*255.);
-  uv=aUv;
-  gl_Position=projectRelative(fromEye);
+varying uv: vec2f;
+varying objectPoint: vec3f;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  output.objectPoint = aPosition;
+  output.fromEye = relativePoint(uniform.matrix_model, aPosition);
+  output.normal = mat3x3f(uniform.matrix_model[0].xyz, uniform.matrix_model[1].xyz, uniform.matrix_model[2].xyz) * aNormal;
+  output.paint = vec4f(aColor.rgb * aColor.rgb, aColor.a * 255.0);
+  output.uv = aUv;
+  output.position = projectRelative(output.fromEye);
+  return output;
 }`
 
 const fragment =
@@ -46,205 +49,226 @@ const fragment =
   specular +
   varying +
   `
-varying vec2 uv;
-varying vec3 objectPoint;
-uniform sampler2D printed;
-uniform sampler2D counters;
-uniform sampler2D upstairs;
-uniform sampler2D billboards;
-uniform sampler2D foliage;
-uniform sampler2D formwork;
-uniform sampler2D cementSlope;
-uniform sampler2D spalls;
+varying uv: vec2f;
+varying objectPoint: vec3f;
+var printed: texture_2d<f32>;
+var printedSampler: sampler;
+var counters: texture_2d<f32>;
+var countersSampler: sampler;
+var upstairs: texture_2d<f32>;
+var upstairsSampler: sampler;
+var billboards: texture_2d<f32>;
+var billboardsSampler: sampler;
+var foliage: texture_2d<f32>;
+var foliageSampler: sampler;
+var formwork: texture_2d<f32>;
+var formworkSampler: sampler;
+var cementSlope: texture_2d<f32>;
+var cementSlopeSampler: sampler;
+var spalls: texture_2d<f32>;
+var spallsSampler: sampler;
 
-vec3 facadeNormal(vec3 n,vec2 g) {
-  vec3 gradient=abs(n.y)>.62?vec3(g.x,0.,g.y):abs(n.x)>.54?vec3(0.,g.y,g.x):vec3(g,0.);
-  return normalize(n+gradient);
+fn facadeNormal(n: vec3f, g: vec2f) -> vec3f {
+  let gradient = select(select(vec3f(g, 0.0), vec3f(0.0, g.y, g.x), abs(n.x) > 0.54), vec3f(g.x, 0.0, g.y), abs(n.y) > 0.62);
+  return normalize(n + gradient);
 }
 
-float edgeStain(float v,float size,float width,float limit){
-  float t=abs(centre(v,size));
-  return 1.-smoothstep(width,width+max(.003,limit),t);
+fn edgeStain(v: f32, size: f32, width: f32, limit: f32) -> f32 {
+  let t = abs(centre(v, size));
+  return 1.0 - smoothstep(width, width + max(0.003, limit), t);
 }
 
 // Fade fine scan lines to their mean as they approach two pixels per cycle.
-float scanContrast(float phase){
-  return 1.-smoothstep(1.571,3.142,fwidth(phase));
+fn scanContrast(span: f32) -> f32 {
+  return 1.0 - smoothstep(1.571, 3.142, span);
 }
 
-vec3 facade(vec2 q,float d,vec3 p,vec3 body,vec3 refl){
-  vec2 pane=q*vec2(.565,.306);
-  vec2 grid=fract(pane);
-  vec2 edge=min(grid,1.-grid);
-  vec2 aa=min(vec2(.25),fwidth(pane)*.54);
-  vec2 frame=smoothstep(vec2(.055,.108)-aa,vec2(.055,.108)+aa,edge);
-  float mask=frame.x*frame.y*smoothstep(.15,.16,grid.y);
-  vec2 cell=floor(pane)+floor(p.xz*.011)*17.;
-  float lit=hash(cell);
-  float base=hash(vec2(cell.y,312.));
-  float room=step(.57+base*.22,lit);
-  bool gold=hash(floor(cell*.5)+.73)>.45;
-  vec3 tone=gold?vec3(1.,.562,.276):vec3(.422,.724,.884);
-  float shade=smoothstep(.46,.51,hash(cell+73.));
-  float blind=mix(.81,1.,smoothstep(.24,.56,fract(grid.y*13.+lit)))*shade;
-  float desk=step(.28+.119*hash(vec2(cell.x,floor(grid.x*5.))),grid.y);
-  float person=1.-.77*step(.91,hash(cell+14.2))*(1.-smoothstep(.052,.15,length((grid-vec2(.31+base*.3,.39))*vec2(1.,.56))));
-  vec3 lamp=room*tone*mix(.112,1.22,hash(cell+7.))
-    *(.18+.21*grid.y+.34*smoothstep(.79,.84,grid.y)+blind*.16+.27*desk)*person;
-  float mullion=step(.04,abs(grid.x-.5))*.44+.56;
-  return mix(body,vec3(.004,.009,.018)+refl*.29+lamp*mullion,mask*.94);
+fn facade(q: vec2f, span: vec2f, p: vec3f, body: vec3f, refl: vec3f) -> vec3f {
+  let pane = q * vec2f(0.565, 0.306);
+  let grid = fract(pane);
+  let edge = min(grid, 1.0 - grid);
+  let aa = min(vec2f(0.25), span * vec2f(0.565, 0.306) * 0.54);
+  let frame = smoothstep(vec2f(0.055, 0.108) - aa, vec2f(0.055, 0.108) + aa, edge);
+  let mask = frame.x * frame.y * smoothstep(0.15, 0.16, grid.y);
+  let cell = floor(pane) + floor(p.xz * 0.011) * 17.0;
+  let lit = hash(cell);
+  let base = hash(vec2f(cell.y, 312.0));
+  let room = step(0.57 + base * 0.22, lit);
+  let gold = hash(floor(cell * 0.5) + 0.73) > 0.45;
+  let tone = select(vec3f(0.422, 0.724, 0.884), vec3f(1.0, 0.562, 0.276), gold);
+  let shade = smoothstep(0.46, 0.51, hash(cell + 73.0));
+  let blind = mix(0.81, 1.0, smoothstep(0.24, 0.56, fract(grid.y * 13.0 + lit))) * shade;
+  let desk = step(0.28 + 0.119 * hash(vec2f(cell.x, floor(grid.x * 5.0))), grid.y);
+  let person = 1.0 - 0.77 * step(0.91, hash(cell + 14.2)) * (1.0 - smoothstep(0.052, 0.15, length((grid - vec2f(0.31 + base * 0.3, 0.39)) * vec2f(1.0, 0.56))));
+  let lamp = room * tone * mix(0.112, 1.22, hash(cell + 7.0))
+    *(0.18 + 0.21 * grid.y + 0.34 * smoothstep(0.79, 0.84, grid.y) + blind * 0.16 + 0.27 * desk) * person;
+  let mullion = step(0.04, abs(grid.x - 0.5)) * 0.44 + 0.56;
+  return mix(body, vec3f(0.004, 0.009, 0.018) + refl * 0.29 + lamp * mullion, mask * 0.94);
 }
 
-void main(){
-  vec3 p=view_position+fromEye;
-  vec3 n=normalize(normal);
-  vec3 ray=fromEye;
-  float dist=length(ray);
-  ray/=max(.001,dist);
-  if(dot(n,ray)>0.)n=-n;
-  vec3 reflected=reflect(ray,n);
-  int kind=int(paint.w+.5);
-  vec3 pigment=paint.rgb;
-  vec2 wallUV=abs(n.x)>.54 ? p.zy : p.xy;
-  vec2 tex=abs(n.y)>.62?p.xz:wallUV;
-  vec3 glow=neon(p);
-  vec3 key=pools(p,n);
-  vec3 lamp=vec3(.69,.86,1.)*headlight(p);
-  float vn=clamp(-dot(n,ray),.0,1.);
-  float rim=oneMinus5(vn);
-  vec3 skylight=vec3(.063,.116,.193)*(.65+.35*n.y);
-  float concrete=float(kind==${finish.cement} || kind==${finish.tile} || kind==${finish.kerb});
-  vec3 color=(key+lamp+skylight)*pigment;
-  if(concrete>.5){
-    float nearDetail=1.-smoothstep(24.,84.,dist);
-    vec2 formUV=tex/2.;
-    vec3 stone=texture2D(formwork,formUV,-.41).rgb;
-    vec2 slope=texture2D(cementSlope,formUV,-.34).rg*2.-1.;
-    vec3 wear=texture2D(spalls,tex*.86,-.26).rgb;
-    float draining=texture2D(formwork,tex*vec2(.63,.082)).r;
-    float grime=1.-smoothstep(.21,.424,draining);
-    float damage=clamp(.17+2.7*(.686-wear.g)+.26*grime,0.,1.);
-    float face=1.-smoothstep(.14,.86,abs(n.y));
-    float pool=1.-smoothstep(.2,2.4,p.y);
-    float panel=edgeStain(tex.x,2.,.004,max(.01,fwidth(tex.x)*.35))*.32;
-    panel+=edgeStain(tex.y,1.,.003,.009)*.19;
-    vec3 groundColor=vec3(.127,.109,.089);
-    if(kind==${finish.tile}){
-      vec2 e=abs(fract(tex*vec2(1.72,2.29))-.5);
-      panel=.64*smoothstep(.464,.497,max(e.x,e.y));
-      panel+=.12*hash(floor(tex*vec2(1.72,2.29)));
-    }else if(kind==${finish.kerb}){
-      panel=edgeStain(tex.x,1.,.006,.017)*.68;
-      float flake=smoothstep(.63,.96,damage+grime*.22);
-      pigment=mix(pigment,groundColor,flake*.84);
-      pigment*=.8;
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let p = uniform.view_position + fromEye;
+  var n = normalize(normal);
+  var ray = fromEye;
+  let dist = length(ray);
+  ray /= max(0.001, dist);
+  if (dot(n, ray) > 0.0) { n = -n; }
+  let reflected = reflect(ray, n);
+  let kind = i32(paint.w + 0.5);
+  var pigment = paint.rgb;
+  let wallUV = select(p.xy, p.zy, abs(n.x) > 0.54);
+  let tex = select(wallUV, p.xz, abs(n.y) > 0.62);
+  let p2 = select(objectPoint.xy, objectPoint.xz, abs(n.y) > 0.62);
+  // Take derivatives before neighbouring pixels select different materials.
+  let wallSpan = fwidth(wallUV);
+  let scanSpan = fwidth(p.y);
+  let foldSpan = fwidth(objectPoint.z) * 13.09;
+  let uvDx = dpdx(uv);
+  let uvDy = dpdy(uv);
+  let texDx = dpdx(tex);
+  let texDy = dpdy(tex);
+  let panelDx = dpdx(p2);
+  let panelDy = dpdy(p2);
+  let glow = neon(p);
+  let key = pools(p, n);
+  let lamp = vec3f(0.69, 0.86, 1.0) * headlight(p);
+  let vn = clamp(-dot(n, ray), 0.0, 1.0);
+  let rim = oneMinus5(vn);
+  let skylight = vec3f(0.063, 0.116, 0.193) * (0.65 + 0.35 * n.y);
+  let concrete = kind == ${finish.cement} || kind == ${finish.tile} || kind == ${finish.kerb};
+  var color = (key + lamp + skylight) * pigment;
+  if (concrete) {
+    let nearDetail = 1.0 - smoothstep(24.0, 84.0, dist);
+    let formUV = tex / 2.0;
+    let stone = textureSampleGrad(formwork, formworkSampler, formUV, texDx * 0.5 * exp2(-0.41), texDy * 0.5 * exp2(-0.41)).rgb;
+    let slope = textureSampleGrad(cementSlope, cementSlopeSampler, formUV, texDx * 0.5 * exp2(-0.34), texDy * 0.5 * exp2(-0.34)).rg * 2.0 - 1.0;
+    var wear = textureSampleGrad(spalls, spallsSampler, tex * 0.86, texDx * 0.86 * exp2(-0.26), texDy * 0.86 * exp2(-0.26)).rgb;
+    let draining = textureSampleGrad(formwork, formworkSampler, tex * vec2f(0.63, 0.082), texDx * vec2f(0.63, 0.082), texDy * vec2f(0.63, 0.082)).r;
+    let grime = 1.0 - smoothstep(0.21, 0.424, draining);
+    let damage = clamp(0.17 + 2.7 * (0.686 - wear.g) + 0.26 * grime, 0.0, 1.0);
+    let face = 1.0 - smoothstep(0.14, 0.86, abs(n.y));
+    let pool = 1.0 - smoothstep(0.2, 2.4, p.y);
+    var panel = edgeStain(tex.x, 2.0, 0.004, max(0.01, (abs(texDx.x) + abs(texDy.x)) * 0.35)) * 0.32;
+    panel += edgeStain(tex.y, 1.0, 0.003, 0.009) * 0.19;
+    let groundColor = vec3f(0.127, 0.109, 0.089);
+    if (kind ==${finish.tile}) {
+      let e = abs(fract(tex * vec2f(1.72, 2.29)) - 0.5);
+      panel = 0.64 * smoothstep(0.464, 0.497, max(e.x, e.y));
+      panel += 0.12 * hash(floor(tex * vec2f(1.72, 2.29)));
+    } else if (kind ==${finish.kerb}) {
+      panel = edgeStain(tex.x, 1.0, 0.006, 0.017) * 0.68;
+      let flake = smoothstep(0.63, 0.96, damage + grime * 0.22);
+      pigment = mix(pigment, groundColor, flake * 0.84);
+      pigment *= 0.8;
     }
-    vec3 ns=facadeNormal(n,slope*.49);
-    float joint=1.-panel*nearDetail;
-    float stain=.42*grime*face+.22*pool;
-    vec3 stoneColor=clamp((stone-.298)*3.54+.92,.33,1.57);
-    vec3 stained=pigment*stoneColor*joint*(1.-.22*damage);
-    stained=mix(stained,stained*vec3(.64,.51,.38),stain);
-    vec3 bounce=vec3(.072,.086,.117)+glow*.125*face;
-    float band=1.-smoothstep(.0,.51,abs(p.y-6.89));
-    float deck=1.-smoothstep(2.4,6.1,abs(p.x));
-    bounce+=vec3(.13,.41,.62)*band*deck;
-    vec3 reflectedSun=lampGlint(p,ns,-ray,vec3(.037),.49-.21*pool);
-    vec3 diffuse=skylight+pools(p,ns)+lamp+bounce;
-    color=stained*diffuse+reflectedSun*(.29+pool*.37)+sky(reflect(ray,ns))*(.016+.13*rim);
-  }else if(kind==${finish.interior}){
-    float bar=.76+.12*cos(objectPoint.x*3.1)+.09*sin(objectPoint.z*3.7);
-    float seat=smoothstep(.86,2.4,objectPoint.y);
-    vec3 tube=vec3(1.,.823,.577)*(.58+.42*seat)*(.79+.49*n.y)*bar;
-    color=pigment*(tube+vec3(.132,.157,.228))+.032*key;
-  }else if(kind==${finish.rail}){
-    vec2 p2=abs(n.y)>.62?objectPoint.xz:objectPoint.xy;
-    float smudge=texture2D(formwork,p2*vec2(.27,.53)).r;
-    float water=texture2D(formwork,p2*vec2(.774,.093)).g;
-    float polish=.68+.48*smudge+.48*water;
-    float panels=1.-.33*edgeStain(p2.x,1.46,.004,.014);
-    vec3 sweep=vec3(.176,.143,.122)*smoothstep(.76,2.04,p.y);
-    vec3 glowOnSteel=key*.56+sky(reflected)*.59;
-    vec3 lamps=lampGlint(p,n,-ray,.053+.136*pigment,.287);
-    color=pigment*(skylight+key+lamp+sweep)*polish*panels;
-    color+=glowOnSteel*(.13+.47*rim)+lamps;
-    color*=.25+.75*smoothstep(.18,.98,p.y);
-  }else if(kind==${finish.metal}){
-    float age=texture2D(formwork,tex*vec2(.41,.168)).r;
-    vec3 variation=texture2D(spalls,tex*.91).rgb;
-    float grime=1.-smoothstep(.2,.41,age);
-    float rough=.256+grime*.23;
-    vec3 ns=facadeNormal(n,(variation.rg-.6)*.11);
-    vec3 radiance=sky(reflect(ray,ns))+.28*key+glow*.038;
-    vec3 glint=lampGlint(p,ns,-ray,mix(.32*pigment,vec3(.26),.31),rough);
-    color=.68*color*(.81+.38*variation.r)+glint+radiance*fresnel(.14*pigment,vn)*.74;
-  }else if(kind==${finish.glass}){
-    vec3 ambient=sky(reflected);
-    vec3 flecks=texture2D(formwork,tex*vec2(1.7,.6)).rgb;
-    color=.21*color+(ambient+glow*.19)*(.104+.55*rim)*(.87+flecks*.36)+lampGlint(p,n,-ray,vec3(.03),.204);
-  }else if(kind==${finish.windows}){
-    color=facade(wallUV,dist,p,color,sky(reflected));
-  }else if(kind==${finish.lamp}){
-    color=pigment*8.6;
-  }else if(kind==${finish.tube}){
-    color=pigment*2.31;
-  }else if(kind==${finish.print} || kind==${finish.roadSign} || kind==${finish.placard}){
-    vec3 label=texture2D(printed,uv).rgb;
-    float bright=kind==${finish.roadSign}?.815:kind==${finish.print}?2.14:1.43;
-    float aged=texture2D(formwork,tex*vec2(.421,.23)).g;
-    bright*=.76+.74*aged;
-    color=pigment*label*bright + key*.021;
-    if(kind==${finish.placard})color*=.93+.07*sin(p.y*68.-weather.x*9.)*scanContrast(p.y*68.);
-  }else if(kind==${finish.poster}){
-    vec3 artwork=texture2D(billboards,uv).rgb;
-    float scan=.92+.08*cos(p.y*49.-weather.x*17.)*scanContrast(p.y*49.);
-    color=artwork*artwork*1.23*scan;
-  }else if(kind==${finish.lantern}){
-    float rib=.89+.11*cos(p.y*64.);
-    color=pigment*2.35*rib*(.39+.61*abs(n.z));
-    color+=amber*.54*pow(max(0.,-dot(n,ray)),2.);
-  }else if(kind==${finish.shrub}){
-    vec4 leaf=texture2D(foliage,uv);
-    if(leaf.a<.42)discard;
-    float height=1.-uv.y;
-    vec3 env=skylight*1.58+key+lamp*.88;
-    vec3 wax=overhead(p)*pow(max(0.,leaf.g-.33),1.31)*.196;
-    color=(leaf.rgb*leaf.rgb*(env*.78+glow*.109)+wax)*(.26+.79*height);
-  }else if(kind==${finish.enamel}){
-    vec3 label=texture2D(printed,uv).rgb;
-    float weathered=texture2D(formwork,tex*.43).r;
-    float wet=texture2D(spalls,tex*vec2(.844,.42)).g;
-    vec3 faded=mix(label,vec3(.434,.419,.319),smoothstep(.68,.84,wet)*.117);
-    vec3 diffuse=key+vec3(.58,.467,.327)*(.69+.52*weathered);
-    color=faded*pigment*diffuse+sky(reflected)*(.043+.189*rim)+lampGlint(p,n,-ray,vec3(.04),.413);
-  }else if(kind==${finish.canvas}){
-    vec2 weave=texture2D(formwork,tex*vec2(.9,.56)).rg;
-    float phase=objectPoint.z*13.09;
-    float folds=mix(.112,smoothstep(.87,1.,cos(phase)),1.-smoothstep(.26,1.03,fwidth(phase)));
-    color=(color+glow*.021)*(.24+1.47*weave.x)*(.711+.19*folds);
-    color+=key*.041*folds;
-  }else if(kind==${finish.shop}){
-    vec3 counter=texture2D(counters,uv).rgb;
-    float pool=smoothstep(.17,1.41,p.y);
-    vec3 glass=sky(reflected)*(.021+.39*rim);
-    color=counter*counter*pigment*(.72+.77*pool)+key*.023+glass;
-  }else if(kind==${finish.home}){
-    vec3 face=texture2D(upstairs,uv).rgb;
-    float recess=.58+.42*smoothstep(.01,.32,fract(p.y*.287));
-    color=face*face*(.68+key*1.38)*recess+lamp*face+key*.012;
-  }else if(kind==${finish.beacon}){
-    color=pigment*(.26+5.*step(.38,fract(weather.x*.83+p.x*.03)));
-  }else if(kind==${finish.curtain}){
-    vec2 grid=fract(wallUV*vec2(.57,.286));
-    vec2 edge=min(grid,1.-grid);
-    float frames=smoothstep(.016,.047,min(edge.x,edge.y));
-    vec3 offices=facade(wallUV,dist,p,color*.18,sky(reflected));
-    color=mix(color*.27,offices*.88+pigment*(.11+.081*grid.y)+glow*.018,frames);
-  }else if(kind==${finish.train}){
-    color=pigment*(.28+.57*smoothstep(.7,1.6,p.y))+key*.091+glow*rim*.073;
+    let ns = facadeNormal(n, slope * 0.49);
+    let joint = 1.0 - panel * nearDetail;
+    let stain = 0.42 * grime * face + 0.22 * pool;
+    let stoneColor = clamp((stone - 0.298) * 3.54 + 0.92, vec3f(0.33), vec3f(1.57));
+    var stained = pigment * stoneColor * joint * (1.0 - 0.22 * damage);
+    stained = mix(stained, stained * vec3f(0.64, 0.51, 0.38), stain);
+    var bounce = vec3f(0.072, 0.086, 0.117) + glow * 0.125 * face;
+    let band = 1.0 - smoothstep(0.0, 0.51, abs(p.y - 6.89));
+    let deck = 1.0 - smoothstep(2.4, 6.1, abs(p.x));
+    bounce += vec3f(0.13, 0.41, 0.62) * band * deck;
+    let reflectedSun = lampGlint(p, ns, -ray, vec3f(0.037), 0.49 - 0.21 * pool);
+    let diffuse = skylight + pools(p, ns) + lamp + bounce;
+    color = stained * diffuse + reflectedSun * (0.29 + pool * 0.37) + sky(reflect(ray, ns)) * (0.016 + 0.13 * rim);
+  } else if (kind ==${finish.interior}) {
+    let bar = 0.76 + 0.12 * cos(objectPoint.x * 3.1) + 0.09 * sin(objectPoint.z * 3.7);
+    let seat = smoothstep(0.86, 2.4, objectPoint.y);
+    let tube = vec3f(1.0, 0.823, 0.577) * (0.58 + 0.42 * seat) * (0.79 + 0.49 * n.y) * bar;
+    color = pigment * (tube + vec3f(0.132, 0.157, 0.228)) + 0.032 * key;
+  } else if (kind ==${finish.rail}) {
+    let smudge = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.27, 0.53), panelDx * vec2f(0.27, 0.53), panelDy * vec2f(0.27, 0.53)).r;
+    let water = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.774, 0.093), panelDx * vec2f(0.774, 0.093), panelDy * vec2f(0.774, 0.093)).g;
+    var polish = 0.68 + 0.48 * smudge + 0.48 * water;
+    let panels = 1.0 - 0.33 * edgeStain(p2.x, 1.46, 0.004, 0.014);
+    let sweep = vec3f(0.176, 0.143, 0.122) * smoothstep(0.76, 2.04, p.y);
+    let glowOnSteel = key * 0.56 + sky(reflected) * 0.59;
+    let lamps = lampGlint(p, n, -ray, 0.053 + 0.136 * pigment, 0.287);
+    color = pigment * (skylight + key + lamp + sweep) * polish * panels;
+    color += glowOnSteel * (0.13 + 0.47 * rim) + lamps;
+    color *= 0.25 + 0.75 * smoothstep(0.18, 0.98, p.y);
+  } else if (kind ==${finish.metal}) {
+    let age = textureSampleGrad(formwork, formworkSampler, tex * vec2f(0.41, 0.168), texDx * vec2f(0.41, 0.168), texDy * vec2f(0.41, 0.168)).r;
+    var variation = textureSampleGrad(spalls, spallsSampler, tex * 0.91, texDx * 0.91, texDy * 0.91).rgb;
+    let grime = 1.0 - smoothstep(0.2, 0.41, age);
+    let rough = 0.256 + grime * 0.23;
+    let ns = facadeNormal(n, (variation.rg - 0.6) * 0.11);
+    let radiance = sky(reflect(ray, ns)) + 0.28 * key + glow * 0.038;
+    let glint = lampGlint(p, ns, -ray, mix(0.32 * pigment, vec3f(0.26), 0.31), rough);
+    color = 0.68 * color * (0.81 + 0.38 * variation.r) + glint + radiance * fresnel(0.14 * pigment, vn) * 0.74;
+  } else if (kind ==${finish.glass}) {
+    let ambient = sky(reflected);
+    let flecks = textureSampleGrad(formwork, formworkSampler, tex * vec2f(1.7, 0.6), texDx * vec2f(1.7, 0.6), texDy * vec2f(1.7, 0.6)).rgb;
+    color = 0.21 * color + (ambient + glow * 0.19) * (0.104 + 0.55 * rim) * (0.87 + flecks * 0.36) + lampGlint(p, n, -ray, vec3f(0.03), 0.204);
+  } else if (kind ==${finish.windows}) {
+    color = facade(wallUV, wallSpan, p, color, sky(reflected));
+  } else if (kind ==${finish.lamp}) {
+    color = pigment * 8.6;
+  } else if (kind ==${finish.tube}) {
+    color = pigment * 2.31;
+  } else if (kind ==${finish.print} || kind==${finish.roadSign} || kind==${finish.placard}) {
+    let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
+    var bright = select(select(1.43, 2.14, kind ==${finish.print}), 0.815, kind==${finish.roadSign});
+    let aged = textureSampleGrad(formwork, formworkSampler, tex * vec2f(0.421, 0.23), texDx * vec2f(0.421, 0.23), texDy * vec2f(0.421, 0.23)).g;
+    bright *= 0.76 + 0.74 * aged;
+    color = pigment * label * bright + key * 0.021;
+    if (kind ==${finish.placard}) { color *= 0.93 + 0.07 * sin(p.y * 68.0 - uniform.weather.x * 9.0) * scanContrast(scanSpan * 68.0); }
+  } else if (kind ==${finish.poster}) {
+    let artwork = textureSampleGrad(billboards, billboardsSampler, uv, uvDx, uvDy).rgb;
+    let scan = 0.92 + 0.08 * cos(p.y * 49.0 - uniform.weather.x * 17.0) * scanContrast(scanSpan * 49.0);
+    color = artwork * artwork * 1.23 * scan;
+  } else if (kind ==${finish.lantern}) {
+    let rib = 0.89 + 0.11 * cos(p.y * 64.0);
+    color = pigment * 2.35 * rib * (0.39 + 0.61 * abs(n.z));
+    color += amber * 0.54 * pow(max(0.0, -dot(n, ray)), 2.0);
+  } else if (kind ==${finish.shrub}) {
+    let leaf = textureSampleGrad(foliage, foliageSampler, uv, uvDx, uvDy);
+    if (leaf.a < 0.42) { discard; }
+    let height = 1.0 - uv.y;
+    let env = skylight * 1.58 + key + lamp * 0.88;
+    let wax = overhead(p) * pow(max(0.0, leaf.g - 0.33), 1.31) * 0.196;
+    color = (leaf.rgb * leaf.rgb * (env * 0.78 + glow * 0.109) + wax) * (0.26 + 0.79 * height);
+  } else if (kind ==${finish.enamel}) {
+    let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
+    let weathered = textureSampleGrad(formwork, formworkSampler, tex * 0.43, texDx * 0.43, texDy * 0.43).r;
+    let wet = textureSampleGrad(spalls, spallsSampler, tex * vec2f(0.844, 0.42), texDx * vec2f(0.844, 0.42), texDy * vec2f(0.844, 0.42)).g;
+    let faded = mix(label, vec3f(0.434, 0.419, 0.319), smoothstep(0.68, 0.84, wet) * 0.117);
+    let diffuse = key + vec3f(0.58, 0.467, 0.327) * (0.69 + 0.52 * weathered);
+    color = faded * pigment * diffuse + sky(reflected) * (0.043 + 0.189 * rim) + lampGlint(p, n, -ray, vec3f(0.04), 0.413);
+  } else if (kind ==${finish.canvas}) {
+    let weave = textureSampleGrad(formwork, formworkSampler, tex * vec2f(0.9, 0.56), texDx * vec2f(0.9, 0.56), texDy * vec2f(0.9, 0.56)).rg;
+    let phase = objectPoint.z * 13.09;
+    let folds = mix(0.112, smoothstep(0.87, 1.0, cos(phase)), 1.0 - smoothstep(0.26, 1.03, foldSpan));
+    color = (color + glow * 0.021) * (0.24 + 1.47 * weave.x) * (0.711 + 0.19 * folds);
+    color += key * 0.041 * folds;
+  } else if (kind ==${finish.shop}) {
+    let counter = textureSampleGrad(counters, countersSampler, uv, uvDx, uvDy).rgb;
+    let pool = smoothstep(0.17, 1.41, p.y);
+    let glass = sky(reflected) * (0.021 + 0.39 * rim);
+    color = counter * counter * pigment * (0.72 + 0.77 * pool) + key * 0.023 + glass;
+  } else if (kind ==${finish.home}) {
+    let face = textureSampleGrad(upstairs, upstairsSampler, uv, uvDx, uvDy).rgb;
+    let recess = 0.58 + 0.42 * smoothstep(0.01, 0.32, fract(p.y * 0.287));
+    color = face * face * (0.68 + key * 1.38) * recess + lamp * face + key * 0.012;
+  } else if (kind ==${finish.beacon}) {
+    color = pigment * (0.26 + 5.0 * step(0.38, fract(uniform.weather.x * 0.83 + p.x * 0.03)));
+  } else if (kind ==${finish.curtain}) {
+    let grid = fract(wallUV * vec2f(0.57, 0.286));
+    let edge = min(grid, 1.0 - grid);
+    let frames = smoothstep(0.016, 0.047, min(edge.x, edge.y));
+    let offices = facade(wallUV, wallSpan, p, color * 0.18, sky(reflected));
+    color = mix(color * 0.27, offices * 0.88 + pigment * (0.11 + 0.081 * grid.y) + glow * 0.018, frames);
+  } else if (kind ==${finish.train}) {
+    color = pigment * (0.28 + 0.57 * smoothstep(0.7, 1.6, p.y)) + key * 0.091 + glow * rim * 0.073;
   }
-  color*=mix(.48,1.,smoothstep(.04,1.,p.y));
-  gl_FragColor=vec4(displayLight(haze(color,p,dist)),1.);
+  color *= mix(0.48, 1.0, smoothstep(0.04, 1.0, p.y));
+  output.color = vec4f(displayLight(haze(color, p, dist)), 1.0);
+  return output;
 }`
 
 export function cityPaint(lights: Lights) {
@@ -252,17 +276,19 @@ export function cityPaint(lights: Lights) {
     new ShaderMaterial({
       uniqueName: 'Neon on the avenue',
       attributes: { ...attributes, aUv: SEMANTIC_TEXCOORD0 },
-      vertexGLSL: vertex,
-      fragmentGLSL: withDepth(
+      vertexWGSL: vertex,
+      fragmentWGSL: withDepth(
         fragment,
         `
-        varying vec4 paint;
-        varying vec2 uv;
-        uniform sampler2D foliage;
-        void cutout(){
-          if(int(paint.w+.5)==${finish.shrub}&&texture2D(foliage,uv).a<.42)discard;
+        varying paint: vec4f;
+        varying uv: vec2f;
+        var foliage: texture_2d<f32>;
+        var foliageSampler: sampler;
+        fn cutout() {
+          let alpha = textureSample(foliage, foliageSampler, uv).a;
+          if (i32(paint.w + 0.5) ==${finish.shrub} && alpha < 0.42) { discard; }
         }
-      `,
+`,
       ),
     }),
   )
@@ -282,51 +308,55 @@ export const paintResponse =
   vehicleLights +
   parallax +
   `
-vec3 bodyLight(vec3 p,vec3 n,vec3 ray,vec3 base,float rough,float metal,float pilot,float visible){
-  vec3 reflected=reflect(ray,n);
-  float vn=max(.0,dot(-ray,n));
-  vec3 f0=mix(vec3(.041),base,metal);
-  float shelter=viaductCover(-p.z);
-  float contactShade;
-  vec3 glitter;
-  vec3 passing=movingLight(p,n,-ray,rough,contactShade,glitter);
-  vec3 light=pools(p,n);
-  vec3 facing=vec3(ridePose.x,.88,ridePose.y)-p;
-  float facingBike=max(0.,dot(n,normalize(facing)));
-  float dipped=headlight(p)*(1.-pilot);
-  light+=ledWhite*dipped*(.07+.91*facingBike);
-  light+=passing;
-  vec3 environment=surroundings(p,reflected,rough);
-  vec3 energy=fresnel(f0,vn)*(1.-.73*rough*rough);
-  vec3 gloss=energy*environment*(1.34+.42*pilot);
-  vec3 metalFill=mix(vec3(.073,.092,.13),vec3(.18,.205,.251),.5+.5*n.y)*metal;
-  vec3 key=lampGlint(p,n,-ray,f0,rough)+glitter*(1.-rough);
-  float hemi=.58+.42*n.y;
-  vec3 ambient=vec3(.118,.193,.31)*(.56+.44*hemi);
-  vec3 shop=surroundings(p,n,.65);
-  light+=mix(ambient,vec3(.115,.073,.051),shelter)+shop*.25;
-  vec3 headlamp=highlight(n,-ray,normalize(facing),f0,rough,.105)*ledWhite*dipped;
-  light+=.17*pilot*mix(vec3(.34,.51,.73),vec3(.81,.8,.94),hemi);
-  vec3 diffuse=base*((1.-metal*.8)*light*(1.-energy)+metalFill);
-  float bounce=mix(.26,1.,smoothstep(.0,.48,p.y));
-  vec3 shaded=diffuse*(.24+.76*visible)+(gloss+key+headlamp)*visible;
-  return shaded*bounce;
+fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32) -> vec3f {
+  let reflected = reflect(ray, n);
+  let vn = max(0.0, dot(-ray, n));
+  let f0 = mix(vec3f(0.041), base, metal);
+  let shelter = viaductCover(-p.z);
+  let passing = movingLight(p, n, -ray, rough);
+  var light = pools(p, n);
+  let facing = vec3f(uniform.ridePose.x, 0.88, uniform.ridePose.y) - p;
+  let facingBike = max(0.0, dot(n, normalize(facing)));
+  let dipped = headlight(p) * (1.0 - pilot);
+  light += ledWhite * dipped * (0.07 + 0.91 * facingBike);
+  light += passing.radiance;
+  let environment = surroundings(p, reflected, rough);
+  let energy = fresnel(f0, vn) * (1.0 - 0.73 * rough * rough);
+  var gloss = energy * environment * (1.34 + 0.42 * pilot);
+  let metalFill = mix(vec3f(0.073, 0.092, 0.13), vec3f(0.18, 0.205, 0.251), 0.5 + 0.5 * n.y) * metal;
+  let key = lampGlint(p, n, -ray, f0, rough) + passing.glitter * (1.0 - rough);
+  let hemi = 0.58 + 0.42 * n.y;
+  let ambient = vec3f(0.118, 0.193, 0.31) * (0.56 + 0.44 * hemi);
+  let shop = surroundings(p, n, 0.65);
+  light += mix(ambient, vec3f(0.115, 0.073, 0.051), shelter) + shop * 0.25;
+  let headlamp = highlight(n, -ray, normalize(facing), f0, rough, 0.105) * ledWhite * dipped;
+  light += 0.17 * pilot * mix(vec3f(0.34, 0.51, 0.73), vec3f(0.81, 0.8, 0.94), hemi);
+  let diffuse = base * ((1.0 - metal * 0.8) * light * (1.0 - energy) + metalFill);
+  var bounce = mix(0.26, 1.0, smoothstep(0.0, 0.48, p.y));
+  let shaded = diffuse * (0.24 + 0.76 * visible) + (gloss + key + headlamp) * visible;
+  return shaded * bounce;
 }
 
-vec3 beadSlope(vec2 q,float radius){
-  vec2 id=floor(q);
-  vec2 r=vec2(hash(id),hash(id+7.13));
-  vec2 p=fract(q)-.5-(r-.5)*.49;
-  float mask=step(.51,r.x);
-  float cover=mask*(1.-smoothstep(.62*radius,radius,length(p)));
-  return vec3(cover*p/radius,cover);
+fn beadSlope(q: vec2f, radius: f32) -> vec3f {
+  let id = floor(q);
+  let r = vec2f(hash(id), hash(id + 7.13));
+  let p = fract(q) - 0.5 - (r - 0.5) * 0.49;
+  let mask = step(0.51, r.x);
+  let cover = mask * (1.0 - smoothstep(0.62 * radius, radius, length(p)));
+  return vec3f(cover * p / radius, cover);
 }
-vec3 microSurface(vec3 n,vec3 pos,vec2 uv,vec2 slope){
-  vec3 x=dFdx(pos),y=dFdy(pos);
-  vec2 a=dFdx(uv),b=dFdy(uv);
-  vec3 s=cross(y,n),t=cross(n,x);
-  vec3 u=s*a.x+t*b.x, v=s*a.y+t*b.y;
-  float scale=inversesqrt(max(1.e-16,max(dot(u,u),dot(v,v))));
-  return normalize(n+(u*slope.x+v*slope.y)*scale);
+// Screen derivatives change handedness with the render target.
+uniform tbnBasis: f32;
+fn surfaceBasis(n: vec3f, pos: vec3f, uv: vec2f) -> mat2x3f {
+  let x = dpdx(pos);
+  let y = dpdy(pos);
+  let a = dpdx(uv);
+  let b = dpdy(uv);
+  let s = cross(y, n);
+  let t = cross(n, x);
+  let u = s * a.x + t * b.x;
+  let v = s * a.y + t * b.y;
+  let scale = inverseSqrt(max(1.e-16, max(dot(u, u), dot(v, v))));
+  return mat2x3f(u, v) * (uniform.tbnBasis * scale);
 }
 `

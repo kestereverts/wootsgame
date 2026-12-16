@@ -4,6 +4,10 @@ Read [Project decisions](docs/DECISIONS.md) before changing gameplay, handling o
 
 The simulation owns gameplay. Use SI units and radians, explicit transitions and device-independent commands. Version records and include reproducible traces in bug reports. Reuse resources in hot loops, release them on teardown and check performance budgets.
 
+**Test the first speedrun a player experiences.** For rendering, loading or performance changes, launch the production build in a fresh Chrome profile with the shader disk cache disabled (`--disable-gpu-shader-disk-cache`). Choose **Start speedrun** and drive immediately with live input and sound on. Check frame intervals during the opening seconds of each job, while the next scene loads and at both handovers. Practice and replay tests supplement this check.
+
+Keep cold and warm results separate. A smooth repeat or high average FPS can hide first-run stalls. Investigate clusters of slow frames and stalls tied to the same gameplay event. Record isolated peaks on a busy machine without chasing a perfectly clean run. Run `bun run handover` in `game/` to verify [background pipeline compilation](docs/PERFORMANCE.md#speedrun-background-loading) stays asynchronous. Recheck fixes under the original conditions and add a regression check for the cause.
+
 **Dreamlike realism is the definitive art direction.** Before visual work, read [ART-DIRECTION.md](ART-DIRECTION.md) and inspect its concept image and relevant prototype captures. Follow the level colour script. Use the Dreamlike prototype captures as the visual baseline. The other studies and the Original toggle are comparison material. Review changes in motion from the player's camera and check the [performance targets](docs/PERFORMANCE.md) when rendering costs change.
 
 Use the skills for PlayCanvas as well as this link for full documentation: https://developer.playcanvas.com/llms-full.txt

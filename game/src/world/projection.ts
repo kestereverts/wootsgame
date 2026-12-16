@@ -1,29 +1,30 @@
-import { SHADERLANGUAGE_GLSL, type StandardMaterial } from 'playcanvas'
+import { SHADERLANGUAGE_WGSL, type StandardMaterial } from 'playcanvas'
 
 // Project after subtracting the camera origin. A combined view-projection
 // matrix loses the depth gap between a sign and its backing kilometres into the ride.
 export const projection = `
-uniform vec3 view_position;
-uniform mat3 matrix_view3;
-uniform mat4 matrix_projection;
-vec3 relativePoint(mat4 model, vec3 point){
-  return (model[3].xyz-view_position)+mat3(model)*point;
+uniform view_position: vec3f;
+uniform matrix_view3: mat3x3f;
+uniform matrix_projection: mat4x4f;
+fn relativePoint(model: mat4x4f, point: vec3f) -> vec3f {
+  return (model[3].xyz - uniform.view_position) + mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz) * point;
 }
-vec4 projectRelative(vec3 offset){
-  return matrix_projection*vec4(matrix_view3*offset,1.);
+fn projectRelative(offset: vec3f) -> vec4f {
+  return uniform.matrix_projection * vec4f(uniform.matrix_view3 * offset, 1.0);
 }
 `
 
-export function projectFromEye(material: StandardMaterial) {
+export function projectFromEye(material: StandardMaterial, varying = '') {
   material.shaderChunksVersion = '2.24'
-  const chunks = material.getShaderChunks(SHADERLANGUAGE_GLSL)
+  const chunks = material.getShaderChunks(SHADERLANGUAGE_WGSL)
   chunks.set('litUserCodeVS', projection)
   chunks.set(
     'litUserMainEndVS',
     `
+    ${varying}
     #ifndef SHADOW_PASS
-      gl_Position=projectRelative(relativePoint(dModelMatrix,getLocalPosition(vertex_position.xyz)));
+      output.position = projectRelative(relativePoint(dModelMatrix, getLocalPosition(vertex_position.xyz)));
     #endif
-  `,
+`,
   )
 }

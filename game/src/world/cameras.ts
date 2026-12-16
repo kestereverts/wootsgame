@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   Color,
   Entity,
   LAYERID_WORLD,
@@ -18,7 +18,7 @@ export type CameraMode = 'chase' | 'cab' | 'high'
 export type Shot = CameraMode | 'menu' | 'transfer'
 const degrees = 180 / Math.PI
 
-function mirror(app: Application, camera: Entity, layer: number, rearLayer: number, side: number) {
+function mirror(app: AppBase, camera: Entity, layer: number, rearLayer: number, side: number) {
   const name = side < 0 ? 'Left mirror' : 'Right mirror'
   const texture = new Texture(app.graphicsDevice, {
     name,
@@ -101,7 +101,7 @@ function mirror(app: Application, camera: Entity, layer: number, rearLayer: numb
   }
 }
 
-export function cameras(app: Application, camera: Entity, layer: number, rearLayer: number) {
+export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: number) {
   const component = camera.camera
   if (!component) throw new Error('Missing camera')
   const left = mirror(app, camera, layer, rearLayer, -1),

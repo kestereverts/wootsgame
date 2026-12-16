@@ -18,11 +18,17 @@ await inspect(
           const files = entries.filter(
             (e): e is PerformanceResourceTiming => e instanceof PerformanceResourceTiming,
           )
-          const gl = document.querySelector('canvas')?.getContext('webgl2')
-          const info = gl?.getExtension('WEBGL_debug_renderer_info')
+          const context = document.querySelector('canvas')?.getContext('webgpu')
+          if (!(context instanceof GPUCanvasContext)) throw new Error('No WebGPU context')
+          const device = context.getConfiguration?.()?.device
+          const info = device?.adapterInfo
           return {
             responsiveMs,
-            renderer: info ? String(gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown',
+            renderer: app.graphicsDevice.deviceType,
+            vendor: info?.vendor,
+            architecture: info?.architecture,
+            software: info?.isFallbackAdapter,
+            features: device && [...device.features],
             bytes: files.reduce((sum, f) => sum + f.transferSize, 0),
             files: files.map((f) => [new URL(f.name).pathname, f.encodedBodySize, f.decodedBodySize]),
           }

@@ -1,0 +1,141 @@
+diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-graphics-device.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-graphics-device.js
+index ab1eb8be3c0575fbbd78cf9bbe0c85f85691cb9d..105554fd513691a8d4c032881bf1b91b2a9852e8 100644
+--- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-graphics-device.js
++++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-graphics-device.js
+@@ -683,6 +683,11 @@ class WebgpuGraphicsDevice extends GraphicsDevice {
+ 						this.frontFace,
+ 						this.alphaToCoverage
+ 					);
++					if (pipeline === null) {
++						this._pipelineDirty = true;
++						if (last) this.clearVertexBuffer();
++						return;
++					}
+ 					if (this.pipeline !== pipeline) {
+ 						this.pipeline = pipeline;
+ 						passEncoder.setPipeline(pipeline);
+diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
+--- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
++++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+@@ -218,6 +218,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 			frontFace,
+ 			alphaToCoverageEnabled
+ 		);
++		if (this.precompile) {
++			const gpu = this.device.wgpu;
++			cacheEntry.pipeline.then((pipeline) => {
++				if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
++				const entries = this.cache.get(hash) ?? [];
++				if (entries.some((entry) => WebgpuPipeline.keysEqual(entry.hashes, cacheEntry.hashes))) return;
++				cacheEntry.pipeline = pipeline;
++				entries.push(cacheEntry);
++				this.cache.set(hash, entries);
++			});
++			return null;
++		}
+ 		if (cacheEntries) {
+ 			cacheEntries.push(cacheEntry);
+ 		} else {
+@@ -331,6 +343,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 				blend: this.getBlend(attachmentState)
+ 			});
+ 		}
++		if (this.precompile) return this.precompile(wgpu, desc);
+ 		_pipelineId++;
+ 		const pipeline = wgpu.createRenderPipeline(desc);
+ 		return pipeline;
+diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-graphics-device.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-graphics-device.js
+index 4e2e361702c845cdf42a10d7041d65e568259c57..88a848e76f5c8f4d0de0fdf5cefec87588e00e54 100644
+--- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-graphics-device.js
++++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-graphics-device.js
+@@ -1095,6 +1095,11 @@ class WebgpuGraphicsDevice extends GraphicsDevice {
+             this.frontFace,
+             this.alphaToCoverage
+           );
++          if (pipeline === null) {
++            this._pipelineDirty = true;
++            if (last) this.clearVertexBuffer();
++            return;
++          }
+           Debug.assert(pipeline);
+           if (this.pipeline !== pipeline) {
+             this.pipeline = pipeline;
+diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..b79c0117fdc3702aae1be66d92a1494da55a5975 100644
+--- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
++++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+@@ -272,6 +272,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+       frontFace,
+       alphaToCoverageEnabled
+     );
++    if (this.precompile) {
++      const gpu = this.device.wgpu;
++      cacheEntry.pipeline.then((pipeline) => {
++        if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
++        const entries = this.cache.get(hash) ?? [];
++        if (entries.some((entry) => WebgpuPipeline.keysEqual(entry.hashes, cacheEntry.hashes))) return;
++        cacheEntry.pipeline = pipeline;
++        entries.push(cacheEntry);
++        this.cache.set(hash, entries);
++      });
++      return null;
++    }
+     if (cacheEntries) {
+       cacheEntries.push(cacheEntry);
+     } else {
+@@ -422,6 +434,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+         blend: this.getBlend(attachmentState)
+       });
+     }
++    if (this.precompile) return this.precompile(wgpu, desc);
+     WebgpuDebug.validate(this.device);
+     _pipelineId++;
+     DebugHelper.setLabel(desc, `RenderPipelineDescr-${_pipelineId}`);
+diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-graphics-device.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-graphics-device.js
+index 8191a8e7ccf19cbebc109793bc84186d003c6764..40a9db5b11fd76840391730727782d201be850d8 100644
+--- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-graphics-device.js
++++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-graphics-device.js
+@@ -683,6 +683,11 @@ class WebgpuGraphicsDevice extends GraphicsDevice {
+ 						this.frontFace,
+ 						this.alphaToCoverage
+ 					);
++					if (pipeline === null) {
++						this._pipelineDirty = true;
++						if (last) this.clearVertexBuffer();
++						return;
++					}
+ 					if (this.pipeline !== pipeline) {
+ 						this.pipeline = pipeline;
+ 						passEncoder.setPipeline(pipeline);
+diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
+--- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
++++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
+@@ -218,6 +218,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 			frontFace,
+ 			alphaToCoverageEnabled
+ 		);
++		if (this.precompile) {
++			const gpu = this.device.wgpu;
++			cacheEntry.pipeline.then((pipeline) => {
++				if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
++				const entries = this.cache.get(hash) ?? [];
++				if (entries.some((entry) => WebgpuPipeline.keysEqual(entry.hashes, cacheEntry.hashes))) return;
++				cacheEntry.pipeline = pipeline;
++				entries.push(cacheEntry);
++				this.cache.set(hash, entries);
++			});
++			return null;
++		}
+ 		if (cacheEntries) {
+ 			cacheEntries.push(cacheEntry);
+ 		} else {
+@@ -331,6 +343,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 				blend: this.getBlend(attachmentState)
+ 			});
+ 		}
++		if (this.precompile) return this.precompile(wgpu, desc);
+ 		_pipelineId++;
+ 		const pipeline = wgpu.createRenderPipeline(desc);
+ 		return pipeline;

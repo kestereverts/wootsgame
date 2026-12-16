@@ -31,134 +31,151 @@ const axles: Record<BodyStyle, Float32Array> = {
 const standard = new Float32Array(4)
 const vehicleCode: Record<BodyStyle, number> = { scooter: 1, taxi: 2, compact: 3, pickup: 4, van: 5 }
 const details = `
-uniform vec4 spindles;
-varying vec3 local;
-varying vec2 label;
-varying float brake;
-varying float identity;
+uniform spindles: vec4f;
+varying local: vec3f;
+varying label: vec2f;
+varying brake: f32;
+varying identity: f32;
 `
-const vertexGLSL =
+const vertexWGSL =
   varying +
   details +
   `
-attribute vec3 aPosition;
-attribute vec3 aNormal;
-attribute vec4 aColor;
-attribute vec4 site;
-attribute vec2 hub;
-attribute vec4 tint;
+attribute aPosition: vec3f;
+attribute aNormal: vec3f;
+attribute aColor: vec4f;
+attribute site: vec4f;
+attribute hub: vec2f;
+attribute tint: vec4f;
 ${projection}
-void main(){
-  float c=cos(site.w),s=sin(site.w);
-  mat3 basis=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
-  vec3 p=aPosition;
-  vec3 n=aNormal;
-  float tag=floor(aColor.w*255.+.5);
-  bool heavy=spindles.w>.5;
-  float group=floor(tag/32.);
-  float k=mod(tag,32.);
-  float courier=step(15.5,mod(tint.w,32.));
-  identity=mod(floor(tint.w/2.),8.);
-  brake=mod(tint.w,2.);
-  label=(clamp(hub,.018,.982)+vec2(identity,k-13.))*.125;
-  if(!heavy){
-    float style=floor(tint.w/32.);
-    p.z*=style==3.?.883:style>=4.?1.137:1.;
-    if(k==5.&&style!=2.)p=vec3(0.,.861,.0);
-    if(k==6.&&style!=2.)k=1.;
-    if(style==5. && (k==2.||k==1.)&&aPosition.y>1.){
-      p.z*=1.53;
-      p.y+=.594;
-    }else if(style==4. && p.y>1.)p.y+=.24;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  let c = cos(site.w);
+  let s = sin(site.w);
+  let basis = mat3x3f(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c);
+  var p = aPosition;
+  var n = aNormal;
+  let tag = floor(aColor.w * 255.0 + 0.5);
+  let heavy = uniform.spindles.w > 0.5;
+  let group = floor(tag / 32.0);
+  var k = tag % 32.0;
+  let courier = step(15.5, tint.w % 32.0);
+  output.identity = floor(tint.w / 2.0) % 8.0;
+  output.brake = tint.w % 2.0;
+  output.label = (clamp(hub, vec2f(0.018), vec2f(0.982)) + vec2f(output.identity, k - 13.0)) * 0.125;
+  if (!heavy) {
+    let style = floor(tint.w / 32.0);
+    p.z *= select(select(1.0, 1.137, style >= 4.0), 0.883, style == 3.0);
+    if (k == 5.0 && style != 2.0) { p = vec3f(0.0, 0.861, 0.0); }
+    if (k == 6.0 && style != 2.0) { k = 1.0; }
+    if (style == 5.0 && (k == 2.0 || k == 1.0) && aPosition.y > 1.0) {
+      p.z *= 1.53;
+      p.y += 0.594;
+    } else if (style == 4.0 && p.y > 1.0) { p.y += 0.24; }
   }
-  vec2 axle=vec2(group>.5&&group<2.5?spindles.x:0.,group<1.5?spindles.y:spindles.z);
-  if(axle.x>.0){
-    float angle=-site.y/axle.x;
-    float a=cos(angle),b=sin(angle);
-    mat2 roll=mat2(a,b,-b,a);
-    p.yz=axle+roll*(p.yz-axle);
-    n.yz=roll*n.yz;
+  let axle = vec2f(select(0.0, uniform.spindles.x, group > 0.5 && group < 2.5), select(uniform.spindles.z, uniform.spindles.y, group < 1.5));
+  if (axle.x > 0.0) {
+    let angle = -site.y / axle.x;
+    let a = cos(angle);
+    let b = sin(angle);
+    let roll = mat2x2f(a, b, -b, a);
+    p = vec3f(p.x, axle + roll * (p.yz - axle));
+    n = vec3f(n.x, roll * n.yz);
   }
-  if(group>2.5&&courier<.5)p=vec3(0.,.61,.3);
-  fromEye=(vec3(site.x,0.,site.z)-view_position)+basis*p;
-  normal=basis*n;
-  local=aPosition;
-  vec3 panel=heavy?aColor.rgb:aColor.rgb*aColor.rgb;
-  vec3 color=tint.rgb*tint.rgb;
-  if(k==1. || k==6.){
-    if(k==6. && color.g>color.r)color=vec3(.967,.498,.019);
-    panel=color*(heavy?panel:vec3(1.));
-    k=1.;
+  if (group > 2.5 && courier < 0.5) { p = vec3f(0.0, 0.61, 0.3); }
+  output.fromEye = (vec3f(site.x, 0.0, site.z) - uniform.view_position) + basis * p;
+  output.normal = basis * n;
+  output.local = aPosition;
+  var panel = select(aColor.rgb * aColor.rgb, aColor.rgb, heavy);
+  var color = tint.rgb * tint.rgb;
+  if (k == 1.0 || k == 6.0) {
+    if (k == 6.0 && color.g>color.r) { color = vec3f(0.967, 0.498, 0.019); }
+    panel = color * select(vec3f(1.0), panel, heavy);
+    k = 1.0;
   }
-  if(k==11.){
-    vec3 helmet=identity<2.?vec3(.013,.014,.021):identity<5.?vec3(.78,.765,.643):color;
-    panel*=helmet;
-    k=1.;
-  }else if(k==22.){
-    panel*=courier>.5?vec3(.026,.183,.127):vec3(.869,.114,.021);
-    k=12.;
+  if (k == 11.0) {
+    let helmet = select(select(color, vec3f(0.78, 0.765, 0.643), output.identity < 5.0), vec3f(0.013, 0.014, 0.021), output.identity < 2.0);
+    panel *= helmet;
+    k = 1.0;
+  } else if (k == 22.0) {
+    panel *= select(vec3f(0.869, 0.114, 0.021), vec3f(0.026, 0.183, 0.127), courier > 0.5);
+    k = 12.0;
   }
-  paint=vec4(panel,k);
-  gl_Position=projectRelative(fromEye);
+  output.paint = vec4f(panel, k);
+  output.position = projectRelative(output.fromEye);
+  return output;
 }`
-const fragmentGLSL =
+const fragmentWGSL =
   common +
   details +
   varying +
   paintResponse +
   `
-uniform sampler2D graphics;
-uniform sampler2D spraySoil;
-uniform sampler2D trimSlope;
-void main(){
-  vec3 world=view_position+fromEye;
-  vec3 ray=fromEye;
-  float d=length(ray);
-  if(d<.09)discard;
-  ray/=d;
-  vec3 n=normalize(normal);
-  if(dot(n,ray)>0.)n=-n;
-  int k=int(paint.w+.5);
-  vec3 light;
-  vec2 q=vec2(dot(local,vec3(.93,.0,.641)),local.y+.359*local.z);
-  float nearEye=1.-smoothstep(4.,16.,d);
-  vec2 grain=texture2D(trimSlope,q*1.7,-.31).rg*2.-1.;
-  vec3 soil=texture2D(spraySoil,q*.91,-.28).rgb;
-  float salt=1.-smoothstep(.21,.426,soil.r);
-  float splashed=clamp((.36+.72*salt)*(1.-smoothstep(.122,1.06,local.y)),0.,1.);
-  vec3 decal=texture2D(graphics,label).rgb;
-  if(k==3)light=vec3(5.3,7.61,8.94);
-  else if(k==4){
-    float optic=.84+.16*cos(local.x*419.+local.y*137.)*nearEye;
-    light=vec3(1.,.017,.009)*(3.1+brake*10.1)*optic;
-  }else if(k==5)light=vec3(.976,.99,.624)*1.62;
-  else if(k==16)light=decal*1.84;
-  else{
-    bool screen=k==2||k==20;
-    float rough=screen?.097:k==1?.187:k==7?.251:k==9?.27:.53;
-    float metal=screen?.18:k==1?.136:k==7?.74:0.;
-    vec3 surface=paint.rgb;
-    if(screen)surface*=.218;
-    if(k==8)surface*=.76+.4*salt;
-    if(k==21)rough=.377;
-    if(k==12)rough=.591;
-    if(k>=13 && k<=19) {
-      surface=decal;
-      if(k==13&&(spindles.w==2.||spindles.w==5.))surface*=vec3(1.,.719,.117);
+var graphics: texture_2d<f32>;
+var graphicsSampler: sampler;
+var spraySoil: texture_2d<f32>;
+var spraySoilSampler: sampler;
+var trimSlope: texture_2d<f32>;
+var trimSlopeSampler: sampler;
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let world = uniform.view_position + fromEye;
+  var ray = fromEye;
+  let d = length(ray);
+  if (d < 0.09) { discard; }
+  ray /= d;
+  var n = normalize(normal);
+  if (dot(n, ray) > 0.0) { n = -n; }
+  var k = i32(paint.w + 0.5);
+  var light: vec3f;
+  let q = vec2f(dot(local, vec3f(0.93, 0.0, 0.641)), local.y + 0.359 * local.z);
+  let nearEye = 1.0 - smoothstep(4.0, 16.0, d);
+  let grain = textureSampleBias(trimSlope, trimSlopeSampler, q * 1.7, -0.31).rg * 2.0 - 1.0;
+  let soil = textureSampleBias(spraySoil, spraySoilSampler, q * 0.91, -0.28).rgb;
+  let salt = 1.0 - smoothstep(0.21, 0.426, soil.r);
+  let splashed = clamp((0.36 + 0.72 * salt) * (1.0 - smoothstep(0.122, 1.06, local.y)), 0.0, 1.0);
+  let decal = textureSample(graphics, graphicsSampler, label).rgb;
+  let basis = surfaceBasis(n, fromEye, q);
+  if (k == 3) { light = vec3f(5.3, 7.61, 8.94); }
+  else if (k == 4) {
+    let optic = 0.84 + 0.16 * cos(local.x * 419.0 + local.y * 137.0) * nearEye;
+    light = vec3f(1.0, 0.017, 0.009) * (3.1 + brake * 10.1) * optic;
+  } else if (k == 5) { light = vec3f(0.976, 0.99, 0.624) * 1.62; }
+  else if (k == 16) { light = decal * 1.84; }
+  else {
+    var rough = 0.53;
+    var metal = 0.0;
+    var surface = paint.rgb;
+    switch k {
+      case 1: { rough = 0.187; metal = 0.136; }
+      case 2, 20: { rough = 0.097; metal = 0.18; surface *= 0.218; }
+      case 7: { rough = 0.251; metal = 0.74; }
+      case 8: { surface *= 0.76 + 0.4 * salt; }
+      case 9: { rough = 0.27; }
+      case 12: { rough = 0.591; }
+      case 21: { rough = 0.377; }
+      default: {}
     }
-    vec3 beads=beadSlope(q*86.,.194);
-    float wet=nearEye*(1.-viaductCover(-world.z)*.73);
-    vec2 frost=grain*(k==12?.64:.047)+beads.xy*wet*.44;
-    n=microSurface(n,fromEye,q,frost);
-    rough=mix(rough,.076,beads.z*wet);
-    surface=mix(surface,surface*vec3(.66,.62,.56)+vec3(.039,.032,.024),splashed*.498);
-    rough=clamp(rough+.056*splashed+.048*(salt-.59),.089,.709);
-    light=bodyLight(world,n,ray,surface,rough,metal,0.,1.);
-    if(k==9||k==10)light+=surface*(.084+headlight(world)*.537);
-    if(k==13||k==19)light+=surface*.263;
-    if(k==8)light*=.68;
+    if (k >= 13 && k <= 19) {
+      surface = decal;
+      if (k == 13 && (uniform.spindles.w == 2.0 || uniform.spindles.w == 5.0)) { surface *= vec3f(1.0, 0.719, 0.117); }
+    }
+    let beads = beadSlope(q * 86.0, 0.194);
+    let wet = nearEye * (1.0 - viaductCover(-world.z) * 0.73);
+    let frost = grain * (select(0.047, 0.64, k == 12)) + beads.xy * wet * 0.44;
+    n = normalize(n + basis * frost);
+    rough = mix(rough, 0.076, beads.z * wet);
+    surface = mix(surface, surface * vec3f(0.66, 0.62, 0.56) + vec3f(0.039, 0.032, 0.024), splashed * 0.498);
+    rough = clamp(rough + 0.056 * splashed + 0.048 * (salt - 0.59), 0.089, 0.709);
+    light = bodyLight(world, n, ray, surface, rough, metal, 0.0, 1.0);
+    if (k == 9 || k == 10) { light += surface * (0.084 + headlight(world) * 0.537); }
+    if (k == 13 || k == 19) { light += surface * 0.263; }
+    if (k == 8) { light *= 0.68; }
   }
-  gl_FragColor=vec4(displayLight(haze(light,world,d)),1.);
+  output.color = vec4f(displayLight(haze(light, world, d)), 1.0);
+  return output;
 }`
 const taxi = [
   0xff3285, 0x098543, 0x198c56, 0xff427e, 0x10ac64, 0xec3376, 0xff7d32, 0xdd368f, 0x239df1, 0x16803a,
@@ -232,8 +249,8 @@ export async function traffic(
     new ShaderMaterial({
       uniqueName: 'Bangkok traffic',
       attributes: { ...attributes, hub: SEMANTIC_TEXCOORD0, site: SEMANTIC_ATTR12, tint: SEMANTIC_ATTR13 },
-      vertexGLSL,
-      fragmentGLSL: withDepth(fragmentGLSL),
+      vertexWGSL,
+      fragmentWGSL: withDepth(fragmentWGSL),
     }),
   )
   lights.street.bind(mat)

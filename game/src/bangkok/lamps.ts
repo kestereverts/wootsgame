@@ -12,54 +12,60 @@ import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights } from './light.ts'
 
-const vertexGLSL = `
-attribute vec3 p;
-attribute vec4 info;
-attribute vec4 color;
+const vertexWGSL = `
+attribute p: vec3f;
+attribute info: vec4f;
+attribute color: vec4f;
 ${projection}
-varying vec4 light;
-varying vec2 uv;
-varying float kind;
-void main(){
-  vec3 fromEye=p-view_position;
-  kind=info.z;
-  uv=info.xy;
-  light=color;
-  if(kind>.5 && kind<4.5){
-    float d=length(fromEye);
-    float bias=min(.36,d*.037);
-    float scale=info.w;
-    vec2 size=kind>2.5?vec2(2.6,4.8):kind>1.5?vec2(1.37,.64):vec2(1.);
-    fromEye+=vec3(uv*size*scale,0.)*matrix_view3-normalize(fromEye)*bias;
-    light.a*=smoothstep(.72,1.56,d)*(1.-smoothstep(80.,160.,d));
+varying light: vec4f;
+varying uv: vec2f;
+varying kind: f32;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  var fromEye = p - uniform.view_position;
+  output.kind = info.z;
+  output.uv = info.xy;
+  output.light = color;
+  if (output.kind > 0.5 && output.kind < 4.5) {
+    let d = length(fromEye);
+    let bias = min(0.36, d * 0.037);
+    let scale = info.w;
+    let size = select(select(vec2f(1.0), vec2f(1.37, 0.64), output.kind > 1.5), vec2f(2.6, 4.8), output.kind > 2.5);
+    fromEye += vec3f(output.uv * size * scale, 0.0) * uniform.matrix_view3 - normalize(fromEye) * bias;
+    output.light.a *= smoothstep(0.72, 1.56, d) * (1.0 - smoothstep(80.0, 160.0, d));
   }
-  gl_Position=projectRelative(fromEye);
+  output.position = projectRelative(fromEye);
+  return output;
 }`
-const fragmentGLSL =
+const fragmentWGSL =
   common +
   `
-varying vec4 light;
-varying vec2 uv;
-varying float kind;
+varying light: vec4f;
+varying uv: vec2f;
+varying kind: f32;
 
-void main(){
-  vec2 q=uv;
-  float opacity=0.;
-  float d=dot(q,q);
-  vec3 c=vec3(0.);
-  if(kind<.5){
-    vec2 shadow=max(vec2(0.),abs(q)-vec2(.25,.39));
-    opacity=light.a*exp(-dot(shadow,shadow)*6.8);
-  }else if(kind>2.5){
-    float h=.5-.5*q.y;
-    float width=.08+.82*h;
-    c=light.rgb*light.a*exp(-2.2*abs(q.x)/width)*pow(1.-h,1.7)*smoothstep(0.,.14,h);
-  }else{
-    float haze=exp(-d*5.)*.26+exp(-d*38.)*.43+exp(-d*205.);
-    float dash=exp(-abs(q.y)*54.)*exp(-abs(q.x)*3.9)*.26;
-    c=light.rgb*light.a*(haze+dash);
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let q = uv;
+  var opacity = 0.0;
+  let d = dot(q, q);
+  var c = vec3f(0.0);
+  if (kind < 0.5) {
+    let shadow = max(vec2f(0.0), abs(q) - vec2f(0.25, 0.39));
+    opacity = light.a * exp(-dot(shadow, shadow) * 6.8);
+  } else if (kind > 2.5) {
+    let h = 0.5 - 0.5 * q.y;
+    let width = 0.08 + 0.82 * h;
+    c = light.rgb * light.a * exp(-2.2 * abs(q.x) / width) * pow(1.0 - h, 1.7) * smoothstep(0.0, 0.14, h);
+  } else {
+    let haze = exp(-d * 5.0) * 0.26 + exp(-d * 38.0) * 0.43 + exp(-d * 205.0);
+    let dash = exp(-abs(q.y) * 54.0) * exp(-abs(q.x) * 3.9) * 0.26;
+    c = light.rgb * light.a * (haze + dash);
   }
-  gl_FragColor=vec4(displayLight(c),opacity);
+  output.color = vec4f(displayLight(c), opacity);
+  return output;
 }
 `
 const capacity = 672
@@ -79,8 +85,8 @@ function billboards(lights: Lights, root: Entity, detail: number) {
     new ShaderMaterial({
       uniqueName: 'Bangkok mist and contacts',
       attributes: { p: SEMANTIC_POSITION, info: SEMANTIC_TEXCOORD0, color: SEMANTIC_COLOR },
-      vertexGLSL,
-      fragmentGLSL,
+      vertexWGSL,
+      fragmentWGSL,
     }),
   )
   mat.depthWrite = false

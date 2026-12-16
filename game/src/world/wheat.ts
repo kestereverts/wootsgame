@@ -1,4 +1,4 @@
-import { type Application, type Entity, PIXELFORMAT_RGBA8, type StandardMaterial } from 'playcanvas'
+import { type AppBase, type Entity, PIXELFORMAT_RGBA8, type StandardMaterial } from 'playcanvas'
 import { length, width } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
@@ -63,7 +63,7 @@ function plant(ctx: CanvasRenderingContext2D, variant: number) {
   ctx.restore()
 }
 
-function mask(app: Application, mat: StandardMaterial, source: HTMLCanvasElement) {
+function mask(app: AppBase, mat: StandardMaterial, source: HTMLCanvasElement) {
   const atlas = sceneAtlas(app, mat.name, source, PIXELFORMAT_RGBA8, 4)
   mat.opacityMap = atlas.texture
   mat.opacityMapChannel = 'a'
@@ -74,7 +74,7 @@ function mask(app: Application, mat: StandardMaterial, source: HTMLCanvasElement
   return atlas
 }
 
-function fieldTextures(app: Application, m: Surfaces) {
+function fieldTextures(app: AppBase, m: Surfaces) {
   const texture = document.createElement('canvas'),
     swath = document.createElement('canvas')
   texture.width = 2048
@@ -105,7 +105,7 @@ function fieldTextures(app: Application, m: Surfaces) {
   return [mask(app, m.grain, texture), mask(app, m.cards, swath)]
 }
 
-function stalks(app: Application, close: boolean) {
+function stalks(app: AppBase, close: boolean) {
   const b = new Batch(),
     uv: number[] = []
   const random = stream(speedrunSeed, 'stalks')
@@ -134,7 +134,7 @@ function stalks(app: Application, close: boolean) {
   return b.mesh(app, true, uv)
 }
 
-export function crops(app: Application, m: Surfaces, layer: number, rear: number) {
+export function crops(app: AppBase, m: Surfaces, layer: number, rear: number) {
   const atlases = fieldTextures(app, m)
   const close = stalks(app, true),
     canopy = stalks(app, false)
@@ -180,79 +180,81 @@ export function crops(app: Application, m: Surfaces, layer: number, rear: number
 
 export function cerealVertex(near: boolean, transform: string, mask: string) {
   return `${mask}
-    uniform vec3 view_position;
-    uniform vec4 combinePose;
-    uniform float cutting;
-    uniform float stalkReach;
-    uniform float dawnTime;
-    varying vec4 vStem;
-    ${transform.replace(
-      'return posW;',
-      `
-      vec2 origin=modelMatrix[3].xz;
-      vec2 offset=vertex_color.rg-vec2(128./255.);
-      vec2 root=(modelMatrix*vec4(offset.x,0.,offset.y,1.)).xz;
-      float far=length(view_position.xz-origin);
-      float t=1.-vertex_texCoord0.y;
-      float clipped=harvested(root);
-      float seed=fract(dot(root,vec2(23.61,88.43)));
-      float border=smoothstep(stalkReach-5.,stalkReach,far);
-      float wave=sin(dot(root,vec2(.73,.429))-dawnTime*2.39);
-      float gust=wave+.55*sin(dot(root,vec2(1.37,-.63))-dawnTime*3.71);
-      float twitch=sin(6.28*seed+dawnTime*4.31);
-      vec2 wind=vec2(.096,.049)*(.58+gust+.38*twitch)+vec2(.028,-.04)*sin(dawnTime*1.52+root.y*.65);
-      vec2 delta=root-combinePose.xy;
-      float lateral=dot(delta,combinePose.zw);
-      vec2 forward=vec2(combinePose.w,-combinePose.z);
-      float ahead=dot(delta,forward);
-      float feeding=cutting*(1.-smoothstep(4.79,5.08,abs(lateral)))*(1.-smoothstep(.0,.69,abs(ahead-3.98)));
-      vec2 bend=(wind+vec2(.145,-.113)*(seed-.5)-forward*feeding*.28)*t*t;
-      posW.xz+=bend;
-      posW.xz+=smoothstep(.72,1.,t)*vec2(.077,.025)*(.46+seed*.71+.31*twitch);
-      posW.y-=t*(.194*feeding+.5*dot(bend,bend));
-      vec2 uv=vertex_texCoord0;
-      float lane=abs(abs(mod(root.x+4.8,9.6)-4.8)-1.51);
-      float press=(1.-smoothstep(.075,.24,lane))*(1.-clipped);
-      posW.y-=.13*press*t;
-      float tint=(.7+.35*vertex_color.b+.27*seed)*(.94+.144*gust);
-      ${
-        near
-          ? `
-      if(clipped>.5){
-        float stub=min(1.,t/.43);
-        posW.xz-=bend+smoothstep(.72,1.,t)*vec2(.077,.025)*(.46+seed*.71+.31*twitch);
-        posW.y=modelMatrix[3].y+stub*(.122+.085*seed);
-        uv.y=1.-stub*.17;
-        tint*=1.38;
+    uniform view_position: vec3f;
+    uniform combinePose: vec4f;
+    uniform cutting: f32;
+    uniform stalkReach: f32;
+    uniform dawnTime: f32;
+    varying vStem: vec4f;
+    var<private> stem: vec4f;
+${transform.replace(
+  'return posW;',
+  `
+      let origin = modelMatrix[3].xz;
+      let offset = vertex_color.rg - vec2f(128.0 / 255.0);
+      let root = (modelMatrix * vec4f(offset.x, 0.0, offset.y, 1.0)).xz;
+      let far = length(uniform.view_position.xz - origin);
+      let t = 1.0 - vertex_texCoord0.y;
+      let clipped = harvested(root);
+      let seed = fract(dot(root, vec2f(23.61, 88.43)));
+      let border = smoothstep(uniform.stalkReach - 5.0, uniform.stalkReach, far);
+      let wave = sin(dot(root, vec2f(0.73, 0.429)) - uniform.dawnTime * 2.39);
+      let gust = wave + 0.55 * sin(dot(root, vec2f(1.37, -0.63)) - uniform.dawnTime * 3.71);
+      let twitch = sin(6.28 * seed + uniform.dawnTime * 4.31);
+      let wind = vec2f(0.096, 0.049) * (0.58 + gust + 0.38 * twitch) + vec2f(0.028, -0.04) * sin(uniform.dawnTime * 1.52 + root.y * 0.65);
+      let delta = root - uniform.combinePose.xy;
+      let lateral = dot(delta, uniform.combinePose.zw);
+      let forward = vec2f(uniform.combinePose.w, -uniform.combinePose.z);
+      let ahead = dot(delta, forward);
+      let feeding = uniform.cutting * (1.0 - smoothstep(4.79, 5.08, abs(lateral))) * (1.0 - smoothstep(0.0, 0.69, abs(ahead - 3.98)));
+      let bend = (wind + vec2f(0.145, -0.113) * (seed - 0.5) - forward * feeding * 0.28) * t * t;
+      let tip = smoothstep(0.72, 1.0, t) * vec2f(0.077, 0.025) * (0.46 + seed * 0.71 + 0.31 * twitch);
+      let sway = vec4f(bend.x + tip.x, 0.0, bend.y + tip.y, 0.0);
+      posW += sway;
+      posW.y -= t * (0.194 * feeding + 0.5 * dot(bend, bend));
+      var uv = vertex_texCoord0;
+      let lane = abs(abs(root.x - 9.6 * floor(root.x / 9.6 + 0.5)) - 1.51);
+      let press = (1.0 - smoothstep(0.075, 0.24, lane)) * (1.0 - clipped);
+      posW.y -= 0.13 * press * t;
+      var tint = (0.7 + 0.35 * vertex_color.b + 0.27 * seed) * (0.94 + 0.144 * gust);
+${
+  near
+    ? `
+      if (clipped > 0.5) {
+        let stub = min(1.0, t / 0.43);
+        posW -= sway;
+        posW.y = modelMatrix[3].y + stub * (0.122 + 0.085 * seed);
+        uv.y = 1.0 - stub * 0.17;
+        tint *= 1.38;
       }
-      posW.y-=1.51*border;
-      `
-          : `
-      uv.x+=floor(seed*8.)*.125;
-      posW.y-=1.52*clipped;
-      posW.y-=.24*(1.-smoothstep(stalkReach-8.,stalkReach-4.,far));
-      `
-      }
-      vStem=vec4(uv,tint,t);
+      posW.y -= 1.51 * border;
+`
+    : `
+      uv.x += floor(seed * 8.0) * 0.125;
+      posW.y -= 1.52 * clipped;
+      posW.y -= 0.24 * (1.0 - smoothstep(uniform.stalkReach - 8.0, uniform.stalkReach - 4.0, far));
+`
+}
+      stem = vec4f(uv, tint, t);
       return posW;`,
-    )}
+)}
   `
 }
 
 export const grainSurface = `
-  void getAlbedo(){
-    vec4 texel=texture2D(ears,vStem.xy);
-    vec3 husk=mix(vec3(.902,.644,.241),texel.rgb,smoothstep(.57,1.,texel.a));
-    float coverage=noiseAt(vPositionW.xz*.53);
-    dAlbedo=pow(husk,vec3(1.86))*vec3(1.04,.91,.72)*vStem.z*(.54+.46*coverage);
+  fn getAlbedo() {
+    let texel = textureSample(ears, earsSampler, vStem.xy);
+    let husk = mix(vec3f(0.902, 0.644, 0.241), texel.rgb, smoothstep(0.57, 1.0, texel.a));
+    let coverage = noiseAt(vPositionW.xz * 0.53);
+    dAlbedo = pow(husk, vec3f(1.86)) * vec3f(1.04, 0.91, 0.72) * vStem.z * (0.54 + 0.46 * coverage);
   }
 `
 export const grainLight = `
-  float lightThrough=smoothstep(.53,.98,vStem.w)*sunlight;
-  float tram=abs(abs(mod(world.x+4.8,9.6)-4.8)-1.51);
-  float groove=1.-smoothstep(.08,.27,tram);
-  color*=mix(.39,1.03,smoothstep(.0,.86,vStem.w))*(1.-.145*groove);
-  color+=litArgs_albedo*vec3(1.,.79,.52)*(.09+1.18*pow(sunward,6.))*lightThrough;
-  color+=vec3(.32,.167,.029)*pow(sunward,11.)*lightThrough*vStem.z;
+  let lightThrough = smoothstep(0.53, 0.98, vStem.w) * sunlight;
+  let tram = abs(abs(world.x - 9.6 * floor(world.x / 9.6 + 0.5)) - 1.51);
+  let groove = 1.0 - smoothstep(0.08, 0.27, tram);
+  color *= mix(0.39, 1.03, smoothstep(0.0, 0.86, vStem.w)) * (1.0 - 0.145 * groove);
+  color += litArgs_albedo * vec3f(1.0, 0.79, 0.52) * (0.09 + 1.18 * pow(sunward, 6.0)) * lightThrough;
+  color += vec3f(0.32, 0.167, 0.029) * pow(sunward, 11.0) * lightThrough * vStem.z;
 
 `

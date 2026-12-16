@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   type CameraComponent,
   CameraFrame,
   PIXELFORMAT_RGBA16F,
@@ -15,28 +15,20 @@ export const enabled = (name: string) => options?.get(name) !== '0'
 export const output = `
 #include "gammaPS"
 #include "tonemappingPS"
-vec3 displayLight(vec3 light){
+fn displayLight(light: vec3f) -> vec3f {
   return gammaCorrectOutput(toneMap(light));
 }
 `
 
-function supportsSamples(app: Application, samples: number) {
-  const gl = app.graphicsDevice.canvas.getContext('webgl2')
-  if (!gl) return false
-  const counts: unknown = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)
-  return counts instanceof Int32Array && counts.includes(samples)
-}
-
 export type Lighting = 'field' | 'city' | 'night'
 
-export function exposure(app: Application, camera: CameraComponent) {
+export function exposure(app: AppBase, camera: CameraComponent) {
   const device = app.graphicsDevice
   const samples = 4
   const hdr =
     enabled('hdr') &&
     device.getRenderableHdrFormat([PIXELFORMAT_RGBA16F], true, samples) === PIXELFORMAT_RGBA16F &&
-    device.maxSamples >= samples &&
-    supportsSamples(app, samples)
+    device.maxSamples >= samples
   const frame = hdr ? new CameraFrame(app, camera) : null
   if (frame) {
     frame.rendering.renderFormats = [PIXELFORMAT_RGBA16F]

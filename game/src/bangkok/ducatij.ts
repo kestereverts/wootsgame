@@ -22,124 +22,137 @@ import { attributes, paintResponse, varying } from './materials.ts'
 
 const degrees = 180 / Math.PI
 const jointLimit = 32
-const vertexGLSL =
+const vertexWGSL =
   varying +
   `
-attribute vec3 aPosition;
-attribute vec3 aNormal;
-attribute vec4 aColor;
-attribute vec4 panel;
-uniform mat4 jointMatrix[${jointLimit}];
+attribute aPosition: vec3f;
+attribute aNormal: vec3f;
+attribute aColor: vec4f;
+attribute panel: vec4f;
+uniform jointMatrix: array<mat4x4f,${jointLimit}>;
 ${projection}
-uniform mat4 gripTransform;
-varying float finishCode;
-varying float crown;
-varying vec3 local;
-varying vec3 localN;
-void main(){
-  localN=aNormal;
-  local=aPosition;
-  mat4 transform=jointMatrix[int(panel.x+.5)];
-  finishCode=panel.y;
-  crown=panel.z;
-  float armPart=panel.w;
-  fromEye=relativePoint(transform,aPosition);
-  normal=mat3(transform)*aNormal;
-  if(armPart>.5){
+uniform gripTransform: mat4x4f;
+varying finishCode: f32;
+varying crown: f32;
+varying local: vec3f;
+varying localN: vec3f;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  output.localN = aNormal;
+  output.local = aPosition;
+  let transform = uniform.jointMatrix[i32(panel.x + 0.5)];
+  output.finishCode = panel.y;
+  output.crown = panel.z;
+  let armPart = panel.w;
+  output.fromEye = relativePoint(transform, aPosition);
+  output.normal = mat3x3f(transform[0].xyz, transform[1].xyz, transform[2].xyz) * aNormal;
+  if (armPart > 0.5) {
     // Rider and steering pivots in the neutral glTF differ by hip minus neck.
-    float grasp=armPart>1.5?1.:smoothstep(.339,.655,-local.z);
-    vec3 hand=relativePoint(gripTransform,local+vec3(0.,.028,.782));
-    fromEye=mix(fromEye,hand,grasp);
-    normal=mix(normal,mat3(gripTransform)*aNormal,grasp);
+    let grasp = select(smoothstep(0.339, 0.655, -output.local.z), 1.0, armPart > 1.5);
+    let hand = relativePoint(uniform.gripTransform, output.local + vec3f(0.0, 0.028, 0.782));
+    output.fromEye = mix(output.fromEye, hand, grasp);
+    output.normal = mix(output.normal, mat3x3f(uniform.gripTransform[0].xyz, uniform.gripTransform[1].xyz, uniform.gripTransform[2].xyz) * aNormal, grasp);
   }
-  paint=aColor;
-  gl_Position=projectRelative(fromEye);
+  output.paint = aColor;
+  output.position = projectRelative(output.fromEye);
+  return output;
 }`
-const fragmentGLSL =
+const fragmentWGSL =
   common +
   varying +
   paintResponse +
   `
-varying float finishCode;
-varying float crown;
-uniform sampler2D rubberMark;
-uniform sampler2D leatherSlope;
-uniform sampler2D leatherGrain;
-uniform sampler2D weathering;
-varying vec3 local;
-varying vec3 localN;
-void main(){
-  vec3 world=view_position+fromEye;
-  vec3 ray=fromEye;
-  float distanceToEye=length(ray);
-  ray/=max(.001,distanceToEye);
-  vec3 n=normalize(normal);
-  if(dot(n,ray)>0.)n=-n;
-  int k=int(finishCode+.5);
-  vec3 albedo=paint.rgb;
-  vec3 dominant=abs(localN);
-  vec2 q=dominant.y>max(dominant.x,dominant.z)?local.xz:dominant.x>dominant.z?local.zy:local.xy;
-  vec2 grainQ=q/.4;
-  vec2 grain=texture2D(leatherSlope,grainQ,-.45).xy*2.-1.;
-  float nap=texture2D(leatherGrain,grainQ,-.34).r;
-  vec2 scuff=texture2D(weathering,q*vec2(2.5,4.23)).rg-.5;
-  float rough=.164+.041*nap;
-  float metal=.091;
-  float opacity=1.;
-  float wet=1.-viaductCover(-world.z)*.58;
-  vec2 bump=scuff*.044;
-  if(k==1){
-    rough=.219+.096*nap;
-    metal=.845;
-    bump=vec2(.17*scuff.x,.039*scuff.y);
-  }else if(k==2){
-    rough=.497+nap*.137;
-    metal=.0;
-    albedo*=.74+.44*nap;
-    bump=scuff*.31;
-    if(crown>.01){
-      float shoulder=abs(local.x)/(crown<.31?.061:.098);
-      float t=atan(local.z,local.y)*.15915494;
-      float radius=length(local.yz);
-      float stripe=clamp((radius-.237)/(.022+step(.31,crown)*.013),.0,1.);
-      float writing=texture2D(rubberMark,vec2(fract(t*sign(local.x)),1.-stripe)).r;
-      float tyreBand=1.-smoothstep(.75,.99,shoulder);
-      float track=1.-smoothstep(.06,.38,shoulder);
-      float ring=smoothstep(.72,.99,cos(radius*1120.))*(1.-tyreBand);
-      float water=wet*tyreBand;
-      albedo*=.73-.16*track+ring*.24+writing*1.72;
-      rough=mix(.462+ring*.12-.13*writing,.325-.094*track,water);
-      bump*=1.-.77*water;
+varying finishCode: f32;
+varying crown: f32;
+var rubberMark: texture_2d<f32>;
+var rubberMarkSampler: sampler;
+var leatherSlope: texture_2d<f32>;
+var leatherSlopeSampler: sampler;
+var leatherGrain: texture_2d<f32>;
+var leatherGrainSampler: sampler;
+var weathering: texture_2d<f32>;
+var weatheringSampler: sampler;
+varying local: vec3f;
+varying localN: vec3f;
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let world = uniform.view_position + fromEye;
+  var ray = fromEye;
+  let distanceToEye = length(ray);
+  ray /= max(0.001, distanceToEye);
+  var n = normalize(normal);
+  if (dot(n, ray) > 0.0) { n = -n; }
+  let k = i32(finishCode + 0.5);
+  var albedo = paint.rgb;
+  let dominant = abs(localN);
+  let q = select(select(local.xy, local.zy, dominant.x>dominant.z), local.xz, dominant.y>max(dominant.x, dominant.z));
+  let grainQ = q / 0.4;
+  let grain = textureSampleBias(leatherSlope, leatherSlopeSampler, grainQ, -0.45).xy * 2.0 - 1.0;
+  let nap = textureSampleBias(leatherGrain, leatherGrainSampler, grainQ, -0.34).r;
+  let scuff = textureSample(weathering, weatheringSampler, q * vec2f(2.5, 4.23)).rg - 0.5;
+  var rough = 0.164 + 0.041 * nap;
+  var metal = 0.091;
+  var opacity = 1.0;
+  let wet = 1.0 - viaductCover(-world.z) * 0.58;
+  var bump = scuff * 0.044;
+  let t = atan2(local.z, local.y) * 0.15915494;
+  let radius = length(local.yz);
+  let stripe = clamp((radius - 0.237) / (0.022 + step(0.31, crown) * 0.013), 0.0, 1.0);
+  let markUV = vec2f(fract(t * sign(local.x)), 1.0 - stripe);
+  let markDx = dpdx(markUV);
+  let markDy = dpdy(markUV);
+  let weaveQ = vec2f(q.x - q.y, q.x + q.y) * 173.0;
+  let weaveFade = 1.0 - smoothstep(0.35, 1.08, length(fwidth(weaveQ)));
+  if (k == 1) {
+    rough = 0.219 + 0.096 * nap;
+    metal = 0.845;
+    bump = vec2f(0.17 * scuff.x, 0.039 * scuff.y);
+  } else if (k == 2) {
+    rough = 0.497 + nap * 0.137;
+    metal = 0.0;
+    albedo *= 0.74 + 0.44 * nap;
+    bump = scuff * 0.31;
+    if (crown > 0.01) {
+      let shoulder = abs(local.x) / (select(0.098, 0.061, crown < 0.31));
+      let writing = textureSampleGrad(rubberMark, rubberMarkSampler, markUV, markDx, markDy).r;
+      let tyreBand = 1.0 - smoothstep(0.75, 0.99, shoulder);
+      let track = 1.0 - smoothstep(0.06, 0.38, shoulder);
+      let ring = smoothstep(0.72, 0.99, cos(radius * 1120.0)) * (1.0 - tyreBand);
+      let water = wet * tyreBand;
+      albedo *= 0.73 - 0.16 * track + ring * 0.24 + writing * 1.72;
+      rough = mix(0.462 + ring * 0.12 - 0.13 * writing, 0.325 - 0.094 * track, water);
+      bump *= 1.0 - 0.77 * water;
     }
-  }else if(k==3){
-    vec2 weaveQ = vec2(q.x-q.y,q.x+q.y)*173.;
-    float alias=1.-smoothstep(.35,1.08,length(fwidth(weaveQ)));
-    float weave=sin(weaveQ.x*6.28)*sin(weaveQ.y*6.28)*alias;
-    albedo*=.89+.31*weave;
-    rough=.312+.053*weave;
-    metal=.29;
-    bump+=vec2(.013,-.009)*weave;
-  }else if(k==4){
-    rough=.28+.38*nap;
-    albedo*=.63+.55*nap;
-    metal=.01;
-    bump=.71*grain+.074*scuff;
-  }else if(k==5 || k==6){
-    rough=k==5?.075:.11;
-    metal=k==5?.86:.22;
-    if(k==6)opacity=.31+.23*oneMinus5(max(0.,-dot(ray,n)));
-    bump*=.085;
+  } else if (k == 3) {
+    let weave = sin(weaveQ.x * 6.28) * sin(weaveQ.y * 6.28) * weaveFade;
+    albedo *= 0.89 + 0.31 * weave;
+    rough = 0.312 + 0.053 * weave;
+    metal = 0.29;
+    bump += vec2f(0.013, -0.009) * weave;
+  } else if (k == 4) {
+    rough = 0.28 + 0.38 * nap;
+    albedo *= 0.63 + 0.55 * nap;
+    metal = 0.01;
+    bump = 0.71 * grain + 0.074 * scuff;
+  } else if (k == 5 || k == 6) {
+    rough = select(0.11, 0.075, k == 5);
+    metal = select(0.22, 0.86, k == 5);
+    if (k == 6) { opacity = 0.31 + 0.23 * oneMinus5(max(0.0, -dot(ray, n))); }
+    bump *= 0.085;
   }
-  float beadRadius=.211;
-  vec3 beads=beadSlope(q*122.,beadRadius)+.57*beadSlope(q*63.+.21,.128);
-  float mask=wet*(1.-smoothstep(.085,.61,length(fwidth(q*122.))))*(k==2?.21:1.);
-  bump+=beads.xy*(.63*mask);
-  rough=mix(rough,.069,min(1.,beads.z*mask));
-  vec3 shading=microSurface(n,fromEye,q,bump);
-  float visibility=.085+.915*sqrt(paint.a);
-  vec3 light=bodyLight(world,shading,ray,albedo,rough,metal,1.,visibility);
-  if(k==7)light=albedo*(albedo.r>.72 && albedo.g<.11?3.5+8.9*weather.z:4.7);
-  gl_FragColor=vec4(displayLight(light),opacity);
+  let beadRadius = 0.211;
+  let beads = beadSlope(q * 122.0, beadRadius) + 0.57 * beadSlope(q * 63.0 + 0.21, 0.128);
+  let mask = wet * (1.0 - smoothstep(0.085, 0.61, length(fwidth(q * 122.0)))) * (select(1.0, 0.21, k == 2));
+  bump += beads.xy * (0.63 * mask);
+  rough = mix(rough, 0.069, min(1.0, beads.z * mask));
+  let shading = normalize(n + surfaceBasis(n, fromEye, q) * bump);
+  var visibility = 0.085 + 0.915 * sqrt(paint.a);
+  var light = bodyLight(world, shading, ray, albedo, rough, metal, 1.0, visibility);
+  if (k == 7) { light = albedo * (select(4.7, 3.5 + 8.9 * uniform.weather.z, albedo.r > 0.72 && albedo.g < 0.11)); }
+  output.color = vec4f(displayLight(light), opacity);
+  return output;
 }`
 
 function sidewall(light: Lights) {
@@ -181,8 +194,8 @@ function bikeMaterial(light: Lights, clear: boolean) {
     new ShaderMaterial({
       uniqueName: 'Ducatij lacquer',
       attributes: { ...attributes, panel: SEMANTIC_TEXCOORD0 },
-      vertexGLSL,
-      fragmentGLSL: withDepth(fragmentGLSL),
+      vertexWGSL,
+      fragmentWGSL: withDepth(fragmentWGSL),
     }),
   )
   light.street.bind(mat)

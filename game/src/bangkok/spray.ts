@@ -1,162 +1,167 @@
 import { hz } from '../simulation/harvest.ts'
 import { projection } from '../world/projection.ts'
-import { coverGLSL } from './canopies.ts'
+import { coverWGSL } from './canopies.ts'
 import { history, slots } from './wake.ts'
 
 export const streaks = `
-attribute vec4 seed;
-attribute vec3 corner;
+attribute seed: vec4f;
+attribute corner: vec3f;
 ${projection}
-uniform vec4 ridePose;
-uniform vec4 weather;
-varying vec2 particle;
-varying vec4 tint;
-void streak(vec3 ray,vec3 vector,float thickness){
-  vec3 crosswise=normalize(cross(ray,vector)+vec3(.00001));
-  vec3 q=ray+crosswise*corner.x*thickness+corner.y*vector;
-  particle=corner.xy;
-  gl_Position=projectRelative(q);
+uniform ridePose: vec4f;
+uniform weather: vec4f;
+varying particle: vec2f;
+varying tint: vec4f;
+fn streak(ray: vec3f, vector: vec3f, thickness: f32) -> vec4f {
+  let crosswise = normalize(cross(ray, vector) + vec3f(0.00001));
+  let q = ray + crosswise * corner.x * thickness + corner.y * vector;
+  return projectRelative(q);
 }
 `
 
 export const thrown =
   streaks +
-  coverGLSL +
+  coverWGSL +
   `
-uniform highp sampler2D contacts;
-varying vec2 curl;
-uniform float emissionTick;
-vec3 backlight(vec3 p,vec3 ray,float fine){
-  float dz=mod(p.z+15.,30.)-15.;
-  vec3 toward=vec3(sign(p.x)*9.56-p.x,8.35-p.y,-dz);
-  float exposed=1.-viaductCover(-p.z);
-  float cool=mod(floor(-p.z/30.+.5),2.)*exposed;
-  vec3 source=mix(vec3(1.,.675,.441),vec3(.71,.889,1.),cool);
-  float scatter=pow(max(0.,dot(normalize(toward),ray)),5.);
-  float power=(.26+.54*scatter)/(1.+dot(toward,toward)*.0071);
-  vec2 q=p.xz-ridePose.xy;
-  float t=dot(q,vec2(sin(ridePose.z),-cos(ridePose.z)));
-  float cone=smoothstep(.71,2.1,t)*(1.-smoothstep(.15,.55,abs(dot(q,vec2(cos(ridePose.z),sin(ridePose.z))))/(.71+abs(t))));
-  vec3 white=vec3(.63,.811,1.)*cone/(1.+.009*t*t);
-  float rear=1./(1.+dot(q,q)*1.13+6.*(p.y-.89)*(p.y-.89));
-  vec3 tail=vec3(1.,.028,.009)*rear*(.18+weather.z*.67);
-  vec3 ambient=vec3(.063,.086,.117);
-  return ambient+source*power+tail+white*mix(.86,.43,fine);
+var contacts: texture_2d<uff>;
+varying curl: vec2f;
+uniform emissionTick: f32;
+fn backlight(p: vec3f, ray: vec3f, fine: f32) -> vec3f {
+  let dz = p.z - 30.0 * floor((p.z + 15.0) / 30.0);
+  let toward = vec3f(sign(p.x) * 9.56 - p.x, 8.35 - p.y, -dz);
+  let exposed = 1.0 - viaductCover(-p.z);
+  let cool = 2.0 * fract(0.5 * floor(-p.z / 30.0 + 0.5)) * exposed;
+  let source = mix(vec3f(1.0, 0.675, 0.441), vec3f(0.71, 0.889, 1.0), cool);
+  let scatter = pow(max(0.0, dot(normalize(toward), ray)), 5.0);
+  let power = (0.26 + 0.54 * scatter) / (1.0 + dot(toward, toward) * 0.0071);
+  let q = p.xz - uniform.ridePose.xy;
+  let t = dot(q, vec2f(sin(uniform.ridePose.z), -cos(uniform.ridePose.z)));
+  let cone = smoothstep(0.71, 2.1, t) * (1.0 - smoothstep(0.15, 0.55, abs(dot(q, vec2f(cos(uniform.ridePose.z), sin(uniform.ridePose.z)))) / (0.71 + abs(t))));
+  let white = vec3f(0.63, 0.811, 1.0) * cone / (1.0 + 0.009 * t * t);
+  let rear = 1.0 / (1.0 + dot(q, q) * 1.13 + 6.0 * (p.y - 0.89) * (p.y - 0.89));
+  let tail = vec3f(1.0, 0.028, 0.009) * rear * (0.18 + uniform.weather.z * 0.67);
+  let ambient = vec3f(0.063, 0.086, 0.117);
+  return ambient + source * power + tail + white * mix(0.86, 0.43, fine);
 }
-void main(){
-  float slot=seed.w;
-  bool player=slot<.5;
-  float mist=0.;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  let slot = seed.w;
+  let player = slot < 0.5;
+  var mist = 0.0;
   #ifdef MIST
-    mist=1.;
+    mist = 1.0;
   #endif
-  float period=mix(16.+seed.y*23.,51.+seed.y*55.,mist);
-  float time=emissionTick+seed.x*period;
-  float cycle=floor(time/period);
-  float ageTicks=time-period*cycle;
-  float age=ageTicks/${hz}.;
-  float phase=ageTicks/period;
-  int i=int(mod(emissionTick-ceil(ageTicks),${history}.));
-  int j=int(3.*slot);
-  vec4 patchPose=texelFetch(contacts,ivec2(i,j),0);
-  vec4 water=texelFetch(contacts,ivec2(i,j+1),0);
-  vec4 wheel=texelFetch(contacts,ivec2(i,j+2),0);
-  float speed=length(patchPose.zw);
-  vec3 rnd=fract(seed.yzx*vec3(47.94,71.11,29.3)+cycle*vec3(.75487,.56984,.46411));
-  float a=rnd.x,b=rnd.y,c=rnd.z;
-  bool front=seed.z>.68;
-  float signX=a>.5?1.:-1.;
-  float mm=front?(signX<0.?water.z:water.w):(signX<0.?water.x:water.y);
-  float amount=smoothstep(.055,1.18,mm);
-  float energy=.38*smoothstep(.015,.205,mm)+.62*sqrt(amount);
-  float wet=energy*smoothstep(.76,18.,speed);
-  float breakup=smoothstep(3.,21.,speed);
+  let period = mix(16.0 + seed.y * 23.0, 51.0 + seed.y * 55.0, mist);
+  let time = uniform.emissionTick + seed.x * period;
+  let cycle = floor(time / period);
+  let ageTicks = time - period * cycle;
+  let age = ageTicks/${hz}.0;
+  let phase = ageTicks / period;
+  let born = uniform.emissionTick - ceil(ageTicks);
+  let i = i32(born - ${history}.0 * floor(born / ${history}.0));
+  let j = i32(3.0 * slot);
+  let patchPose = textureLoad(contacts, vec2i(i, j), 0);
+  let water = textureLoad(contacts, vec2i(i, j + 1), 0);
+  let wheel = textureLoad(contacts, vec2i(i, j + 2), 0);
+  let speed = length(patchPose.zw);
+  let rnd = fract(seed.yzx * vec3f(47.94, 71.11, 29.3) + cycle * vec3f(0.75487, 0.56984, 0.46411));
+  let a = rnd.x;
+  let b = rnd.y;
+  let c = rnd.z;
+  let front = seed.z > 0.68;
+  let signX = select(-1.0, 1.0, a > 0.5);
+  let mm = select((select(water.y, water.x, signX < 0.0)), (select(water.w, water.z, signX < 0.0)), front);
+  let amount = smoothstep(0.055, 1.18, mm);
+  let energy = 0.38 * smoothstep(0.015, 0.205, mm) + 0.62 * sqrt(amount);
+  var wet = energy * smoothstep(0.76, 18.0, speed);
+  let breakup = smoothstep(3.0, 21.0, speed);
   #ifdef MIST
-    wet*=breakup;
+    wet *= breakup;
   #endif
-  tint=vec4(0.);
-  particle=corner.xy;
-  curl=vec2(0.);
-  if(speed<.76||wet<.002||abs(patchPose.y-view_position.z)>53.){
-    gl_Position=vec4(2.,2.,2.,1.);
-    return;
+  output.tint = vec4f(0.0);
+  output.particle = corner.xy;
+  output.curl = vec2f(0.0);
+  if (speed < 0.76 || wet < 0.002 || abs(patchPose.y - uniform.view_position.z) > 53.0) {
+    output.position = vec4f(2.0, 2.0, 2.0, 1.0);
+    return output;
   }
-  vec2 f=patchPose.zw/speed;
-  vec2 side=vec2(-f.y,f.x);
-  vec4 steering=player?texelFetch(contacts,ivec2(i,${3 * slots}),0):vec4(speed,.0,.0,.0);
-  float spin=front?steering.x:wheel.z;
-  float lock=front?steering.z:0.;
-  float lateral=steering.y+(front?steering.w:0.);
-  vec2 heading=f*cos(lock)+side*sin(lock);
-  vec2 travel=patchPose.zw+side*lateral;
-  bool car=wheel.y>.01;
-  float radius=player?(front?.302:.318):car?.323:.236;
-  float width=player?(front?.058:.093):car?.102:.053;
-  vec2 centre=patchPose.xy+travel*((ceil(ageTicks)-ageTicks)/${hz}.);
-  centre+=side*(signX*wheel.y)+(front?wheel.x:0.)*f;
-  bool jet=fract(seed.y*259.)<.47;
-  float theta=jet?.041+.146*b*b:.131+(.331+.086*amount)*b*b;
-  float across=signX*width*(jet?.93+seed.x*.11:.22+.84*seed.y);
-  vec2 tangent=vec2(-heading.y,heading.x);
-  vec2 start=centre+tangent*across-heading*(radius*sin(theta));
-  float offset=radius*(1.-cos(theta))+.002;
-  vec3 birth=vec3(start.x,offset,start.y);
-  float speedY=spin*sin(theta)*(.365+.441*c);
-  float outflow=jet?.058+.221*c*c:.019+.088*c*c;
-  vec2 velocity=travel-heading*spin*cos(theta)*(.94+.072*b);
-  velocity+=tangent*(signX*outflow-.038*wheel.w)*spin;
-  vec3 initial=vec3(velocity.x,speedY,velocity.y);
-  float drag=mix(2.41+8.*(1.-c),12.+6.*c,mist);
-  float response=(1.-exp(-drag*age))/drag;
-  vec2 draft=f*speed*(.079+mist*(.32+.17*a))+vec2(-.9,.46);
-  vec3 wind=vec3(draft.x,mist*(.51+1.23*b),draft.y);
-  vec3 gravity=vec3(0.,-9.81,0.);
-  vec3 p=birth+wind*age+(initial-wind)*response+gravity*((age-response)/drag);
-  float vortices=age*mist*(.27+.54*speed/47.);
-  p.xz+=side*(vortices*(signX*.47+.61*sin(14.*age+seed.x*22.)));
-  p.y+=vortices*(.46+.47*sin(11.*age+21.*b));
-  vec3 toDrop=p-view_position;
-  float distanceToEye=length(toDrop);
-  vec3 ray=toDrop/max(.01,distanceToEye);
-  float fade=smoothstep(.55,1.84,distanceToEye)*(1.-smoothstep(23.,49.,distanceToEye));
-  vec3 light=backlight(p,ray,mist);
-  if(!player){
-    vec2 now=centre+f*(age*speed);
-    float trans=clamp(dot(ray.xz,f),-1.,1.);
-    float beat=1./(1.+dot(p.xz-now,p.xz-now)*.18);
-    light+=mix(vec3(.412,.517,.663),vec3(.184,.046,.026),smoothstep(-.43,.67,trans))*beat;
+  let f = patchPose.zw / speed;
+  let side = vec2f(-f.y, f.x);
+  let steering = select(vec4f(speed, 0.0, 0.0, 0.0), textureLoad(contacts, vec2i(i,${3 * slots}), 0), player);
+  let spin = select(wheel.z, steering.x, front);
+  let lock = select(0.0, steering.z, front);
+  let lateral = steering.y + (select(0.0, steering.w, front));
+  let heading = f * cos(lock) + side * sin(lock);
+  let travel = patchPose.zw + side * lateral;
+  let car = wheel.y > 0.01;
+  let radius = select(select(0.236, 0.323, car), (select(0.318, 0.302, front)), player);
+  let width = select(select(0.053, 0.102, car), (select(0.093, 0.058, front)), player);
+  var centre = patchPose.xy + travel * ((ceil(ageTicks) - ageTicks)/${hz}.0);
+  centre += side * (signX * wheel.y) + (select(0.0, wheel.x, front)) * f;
+  let jet = fract(seed.y * 259.0) < 0.47;
+  let theta = select(0.131 + (0.331 + 0.086 * amount) * b * b, 0.041 + 0.146 * b * b, jet);
+  let across = signX * width * (select(0.22 + 0.84 * seed.y, 0.93 + seed.x * 0.11, jet));
+  let tangent = vec2f(-heading.y, heading.x);
+  let start = centre + tangent * across - heading * (radius * sin(theta));
+  let offset = radius * (1.0 - cos(theta)) + 0.002;
+  let birth = vec3f(start.x, offset, start.y);
+  let speedY = spin * sin(theta) * (0.365 + 0.441 * c);
+  let outflow = select(0.019 + 0.088 * c * c, 0.058 + 0.221 * c * c, jet);
+  var velocity = travel - heading * spin * cos(theta) * (0.94 + 0.072 * b);
+  velocity += tangent * (signX * outflow - 0.038 * wheel.w) * spin;
+  let initial = vec3f(velocity.x, speedY, velocity.y);
+  let drag = mix(2.41 + 8.0 * (1.0 - c), 12.0 + 6.0 * c, mist);
+  let response = (1.0 - exp(-drag * age)) / drag;
+  let draft = f * speed * (0.079 + mist * (0.32 + 0.17 * a)) + vec2f(-0.9, 0.46);
+  let wind = vec3f(draft.x, mist * (0.51 + 1.23 * b), draft.y);
+  let gravity = vec3f(0.0, -9.81, 0.0);
+  var p = birth + wind * age + (initial - wind) * response + gravity * ((age - response) / drag);
+  let vortices = age * mist * (0.27 + 0.54 * speed / 47.0);
+  p = vec3f(p.xz + (side * (vortices * (signX * 0.47 + 0.61 * sin(14.0 * age + seed.x * 22.0)))), p.y).xzy;
+  p.y += vortices * (0.46 + 0.47 * sin(11.0 * age + 21.0 * b));
+  let toDrop = p - uniform.view_position;
+  let distanceToEye = length(toDrop);
+  let ray = toDrop / max(0.01, distanceToEye);
+  let fade = smoothstep(0.55, 1.84, distanceToEye) * (1.0 - smoothstep(23.0, 49.0, distanceToEye));
+  var light = backlight(p, ray, mist);
+  if (!player) {
+    let now = centre + f * (age * speed);
+    let trans = clamp(dot(ray.xz, f), -1.0, 1.0);
+    let beat = 1.0 / (1.0 + dot(p.xz - now, p.xz - now) * 0.18);
+    light += mix(vec3f(0.412, 0.517, 0.663), vec3f(0.184, 0.046, 0.026), smoothstep(-0.43, 0.67, trans)) * beat;
   }
   #ifdef MIST
-    float scale=mix(.41,1.,breakup);
-    float size=min(.057*distanceToEye,(.031+.138*c+age*(.88+.996*c))*scale);
-    if(fade<.03||phase>.91||(matrix_view3*toDrop).z>-.14){
-      gl_Position=vec4(2.,2.,2.,1.);
-      return;
+    let scale = mix(0.41, 1.0, breakup);
+    let size = min(0.057 * distanceToEye, (0.031 + 0.138 * c + age * (0.88 + 0.996 * c)) * scale);
+    if (fade < 0.03 || phase > 0.91 || (uniform.matrix_view3 * toDrop).z>-0.14) {
+      output.position = vec4f(2.0, 2.0, 2.0, 1.0);
+      return output;
     }
-    float opacity=smoothstep(.0,.028,age)*(1.-smoothstep(.13,.96,phase));
-    opacity*=wet*(player?.202:car?.253:.167)*fade;
-    if(front)opacity*=.53;
-    vec2 local=corner.xy*vec2(1.34,.944)*size;
-    vec3 screen=vec3(local,0.)*matrix_view3;
-    gl_Position=projectRelative(toDrop+screen);
-    vec3 surface=p+screen;
-    curl=vec2(surface.x+.144*surface.z,surface.y*1.23+.085*surface.z)+vec2(.283,-.41)*weather.x;
-    tint=vec4(light*.69,opacity*smoothstep(-.063,.068,p.y+screen.y));
+    var opacity = smoothstep(0.0, 0.028, age) * (1.0 - smoothstep(0.13, 0.96, phase));
+    opacity *= wet * (select(select(0.167, 0.253, car), 0.202, player)) * fade;
+    if (front) { opacity *= 0.53; }
+    let local = corner.xy * vec2f(1.34, 0.944) * size;
+    let screen = vec3f(local, 0.0) * uniform.matrix_view3;
+    output.position = projectRelative(toDrop + screen);
+    let surface = p + screen;
+    output.curl = vec2f(surface.x + 0.144 * surface.z, surface.y * 1.23 + 0.085 * surface.z) + vec2f(0.283, -0.41) * uniform.weather.x;
+    output.tint = vec4f(light * 0.69, opacity * smoothstep(-0.063, 0.068, p.y + screen.y));
   #else
-    vec3 v=wind+(initial-wind)*exp(-drag*age)+gravity*response;
-    vec2 carry=vec2(sin(ridePose.z),-cos(ridePose.z))*weather.y;
-    v.xz-=carry;
-    float widthInWorld=.00073+.00206*seed.x*seed.x+.00068*amount;
-    float w=max(widthInWorld,distanceToEye*.00062);
-    float area=min(1.,widthInWorld/w);
-    float shine=fract(seed.x*484.+seed.y*277.);
-    vec3 radiance=light*(1.13+2.13*shine*shine+7.*smoothstep(.93,1.,shine));
-    float opacity=wet*fade*area*(1.-smoothstep(.29,.97,phase));
-    opacity*=smoothstep(.0,.026,p.y)*(player?1.47:1.88);
-    tint=vec4(radiance,min(.84,opacity));
-    vec3 shutter=v*(.00022+.000398*c);
-    if(length(shutter)<w)shutter=normalize(shutter+vec3(.0,.0001,.0))*w;
-    streak(toDrop,shutter,w);
+    var v = wind + (initial - wind) * exp(-drag * age) + gravity * response;
+    let carry = vec2f(sin(uniform.ridePose.z), -cos(uniform.ridePose.z)) * uniform.weather.y;
+    v = vec3f(v.xz - (carry), v.y).xzy;
+    let widthInWorld = 0.00073 + 0.00206 * seed.x * seed.x + 0.00068 * amount;
+    let w = max(widthInWorld, distanceToEye * 0.00062);
+    let area = min(1.0, widthInWorld / w);
+    let shine = fract(seed.x * 484.0 + seed.y * 277.0);
+    let radiance = light * (1.13 + 2.13 * shine * shine + 7.0 * smoothstep(0.93, 1.0, shine));
+    var opacity = wet * fade * area * (1.0 - smoothstep(0.29, 0.97, phase));
+    opacity *= smoothstep(0.0, 0.026, p.y) * (select(1.88, 1.47, player));
+    output.tint = vec4f(radiance, min(0.84, opacity));
+    var shutter = v * (0.00022 + 0.000398 * c);
+    if (length(shutter)<w) { shutter = normalize(shutter + vec3f(0.0, 0.0001, 0.0)) * w; }
+    output.position = streak(toDrop, shutter, w);
   #endif
+  return output;
 }
 `

@@ -1,4 +1,4 @@
-import { type Application, PIXELFORMAT_SRGBA8 } from 'playcanvas'
+import { type AppBase, PIXELFORMAT_SRGBA8 } from 'playcanvas'
 import { districts } from '../simulation/avenue.ts'
 import { sceneAtlas } from '../world/assets.ts'
 import type { Rect } from './geometry.ts'
@@ -243,7 +243,7 @@ function fascia(g: CanvasRenderingContext2D, id: number, main: string, minor: st
   g.fillRect(0, 0, 512, 128)
 }
 
-export async function printAtlas(app: Application, next: () => Promise<void>) {
+export async function printAtlas(app: AppBase, next: () => Promise<void>) {
   const sheet = document.createElement('canvas')
   sheet.width = sheet.height = 2048
   const g = sheet.getContext('2d')

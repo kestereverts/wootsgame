@@ -1,8 +1,8 @@
-import { type Application, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas'
+import { type AppBase, PIXELFORMAT_SRGBA8, Texture } from 'playcanvas'
 
 const lettering = 'Tahoma, "Thonburi", "Noto Sans Thai", sans-serif'
 const prefixes = ['กจ', 'นย', 'ทม', 'พก', 'กท', 'ขข', 'ชร', 'วล']
-export function fleetGraphics(app: Application) {
+export function fleetGraphics(app: AppBase) {
   const sheet = document.createElement('canvas')
   sheet.width = 1536
   sheet.height = 768

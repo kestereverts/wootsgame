@@ -1,4 +1,4 @@
-import type { Application } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation, farmBuildings, lane } from './layout.ts'
 import type { Surfaces } from './light.ts'
@@ -99,7 +99,7 @@ function house(
   b.box(0xeacdac, x + w * 0.22, peak + 1.2, z - d * 0.29, 1.13, 0.26, 1.08)
 }
 
-export function village(app: Application, m: Surfaces, layer: number) {
+export function village(app: AppBase, m: Surfaces, layer: number) {
   parkingBay(app, m)
   const pallets = new Batch()
   const boards = stream(speedrunSeed, 'loading bay')
@@ -223,7 +223,7 @@ export function village(app: Application, m: Surfaces, layer: number) {
   if (bales.render) bales.render.layers = [layer]
 }
 
-function parkingBay(app: Application, m: Surfaces) {
+function parkingBay(app: AppBase, m: Surfaces) {
   const b = new Batch()
   const x = -35,
     z = -71

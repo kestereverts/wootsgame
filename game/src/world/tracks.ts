@@ -1,4 +1,4 @@
-import { ADDRESS_CLAMP_TO_EDGE, type Application, FILTER_LINEAR, PIXELFORMAT_R8, Texture } from 'playcanvas'
+import { ADDRESS_CLAMP_TO_EDGE, type AppBase, FILTER_LINEAR, PIXELFORMAT_R8, Texture } from 'playcanvas'
 import { fenceX, fenceZ } from '../simulation/field.ts'
 import type { View } from '../simulation/harvest.ts'
 import type { Surfaces } from './light.ts'
@@ -7,13 +7,14 @@ const density = 12,
   columns = 2 * fenceX * density,
   rows = 2 * fenceZ * density
 export const trackSampler = `
-  uniform sampler2D tracks;
-  float trackAt(vec2 p) {
-    return texture2D(tracks,p/vec2(${2 * fenceX}.,${2 * fenceZ}.)+.5).r;
+  var tracks: texture_2d<f32>;
+  var tracksSampler: sampler;
+  fn trackAt(p: vec2f) -> f32 {
+    return textureSampleLevel(tracks, tracksSampler, p / vec2f(${2 * fenceX}.,${2 * fenceZ}.) + 0.5, 0.0).r;
   }
 `
 
-export function wheelMarks(app: Application, m: Surfaces) {
+export function wheelMarks(app: AppBase, m: Surfaces) {
   const values = new Uint8Array(columns * rows)
   const map = new Texture(app.graphicsDevice, {
     name: 'Tyre imprints',

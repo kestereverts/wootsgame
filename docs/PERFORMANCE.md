@@ -2,7 +2,7 @@
 
 The goal is to open a link, start harvesting within three seconds and finish the run without a loading screen. Steering should feel consistent even when a slower device drops visual detail.
 
-These are working targets for the game. The [CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes, including browser behavior. Run the full Gutland benchmark separately on comparable hardware.
+These are working targets for the game. The [manual CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes. The default positive WebGPU test uses software rendering. Use a [hardware runner](DECISIONS.md#rendering-and-loading) for the full main game playthrough. Run benchmarks separately on comparable hardware.
 
 The main game loads the field first, then Luxembourg and Bangkok on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. The main game reports MP3 and FLAC files in `audio/` separately and excludes them from its download caps. The JavaScript mixer counts towards the script limit. During Level 4 development, the main game checks the remaining files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 75,000 and 5,000,000 bytes. The browser test checks that none of the six vehicle exports or thirteen Bangkok maps loads with the field. The checker still prints the total across all levels including audio. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
 
@@ -54,6 +54,66 @@ Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benc
 | [Original build](../prototypes/countryside/README.md#first-benchmark) | 16.7 ms | 130 | 1,497,932 | 32.4 MiB |
 
 The prototype keeps both looks loaded for quick comparisons. Use **V** to compare the same view in motion. Switching to Original in the current build still retains the new assets, so use the earlier measurement for the original memory footprint.
+
+## Speedrun background loading
+
+On 16 December 2026 in Chrome on the M5, a fresh speedrun on the first WebGPU deployment stalled for 200–233 ms three times during the opening pass. The same field in practice ran smoothly once driving began. Starting a speedrun builds Line 10, and four seconds into the bus route the game starts preparing Bangkok. Both used to submit new pipelines for hidden draws on the active rendering path.
+
+The [warm-up passes](../game/src/city/warm.ts) now use `createRenderPipelineAsync` one request at a time. The [engine patch](../game/patches/playcanvas@2.24.4.patch) only publishes a successful result if the device is still current and no live draw has already filled the same cache entry. The simulation, quality settings and start conditions are unchanged.
+
+A matched High replay at a 2560 × 1440 viewport with sound on and Chrome’s shader disk cache disabled recorded **232 synchronous background pipeline creations before and zero after**. The new build completed 118 asynchronous requests for Line 10 and 114 for Bangkok with zero failures. Neither vehicle switch showed a loader. The repeated baseline did not reproduce all the initial stalls, so the [handover check](../game/tests/handover.ts) enforces the scheduling behaviour and reports frame intervals separately. Run `bun run handover` after the production build.
+
+## WebGPU migration
+
+Measured on 16 December 2026 on an Apple M5, macOS 26.7.3, headless Chrome 159.0.8154.107 with hardware WebGPU (`apple`, `metal-3`), Bun 1.4.5 and PlayCanvas 2.24.4. The comparison build is `abad1b4`. All results below use the main game. The earlier WebGL measurements further down remain historical references.
+
+The [game bootstrap](../game/src/graphics.ts) passes a WebGPU device to `AppBase` with four component systems and two resource handlers. The build drops the unused WebGL device and other engine features. The two standalone prototypes are unchanged. Production entry SHA-256 `0ef439ec1da5b0412812d6017975aea58e0085a423163e00bba1a3e2f7f8a8b5`, deferred Bangkok SHA-256 `9923cb4fe230f8a1b9bf8ed83b93cc22007a8d168b471eca53e15452518c6e0f`.
+
+| Compressed estimate | Reference | WebGPU | Enforced cap |
+| --- | ---: | ---: | ---: |
+| Scripts through Line 10 | 716,141 B | 487,498 B | 750,000 B |
+| Through Line 10 excluding audio | 4,926,336 B | 4,697,750 B | 5,000,000 B |
+| Deferred Bangkok renderer | 65,245 B | 68,635 B | 75,000 B |
+| Deferred Bangkok artwork | 4,724,173 B | 4,724,173 B | 5,000,000 B |
+| Audio | 26,359,485 B | 26,359,485 B | Separate |
+| Entire build including audio | 36,075,239 B | 35,850,043 B | Report only |
+
+The [cold start](../game/tests/startup.ts) took **2.182 s at the median** from navigation until throttle moved the combine. Three fresh Chrome profiles measured 2.180, 2.182 and 2.188 s. All three reported 3,637,807 transferred bytes in completed requests by that point, including startup audio. These cache-disabled loopback runs used 20 Mbit/s and 20 ms of emulated latency. The build check includes files beyond this first interaction.
+
+### Real-time replays
+
+Run `bun run build` in `game/`, then `WEBGPU_HARDWARE=1 bun run benchmark high` for the harvest. Append `bus` or `bangkok` to change jobs and `cab` for the interior view. The [benchmark](../game/tests/benchmark.ts) uses 1920 × 1080 High, sound on, normal pacing, no timestamp queries and seed `4755544c414e442d57484541542d3031`. Draws are PlayCanvas counters. Triangles count direct and indexed WebGPU draws with instances across all passes, including mip generation. Memory covers engine-tracked resources. Driver and browser overhead are outside that count.
+
+| Route and camera | Frames | fps | Interval ms · median / p95 / p99 / max | > 50 ms | Draws · median / peak | Triangles · median / peak | Peak MiB · textures / total |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Harvest · mixed | 10,107 | 60.00 | 16.7 / 16.7 / 16.8 / 33.3 | 0 | 123 / 174 | 868,512 / 1,081,528 | 120.1 / 143.1 |
+| Harvest · cab | 10,108 | 60.00 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 160 / 175 | 1,016,452 / 1,093,470 | 120.1 / 143.2 |
+| Line 10 · mixed | 13,715 | 59.98 | 16.7 / 16.7 / 16.8 / 100.0 | 1 | 178 / 242 | 932,793 / 1,382,830 | 140.1 / 253.1 |
+| Line 10 · cab | 13,720 | 60.00 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 193 / 222 | 1,167,421 / 1,382,830 | 140.1 / 253.2 |
+| Bangkok · mixed | 11,010 | 60.00 | 16.7 / 16.8 / 16.8 / 16.8 | 0 | 173 / 236 | 830,115 / 1,324,183 | 198.9 / 293.5 |
+| Bangkok · helmet | 11,010 | 60.00 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 180 / 242 | 820,081 / 1,295,704 | 198.9 / 293.5 |
+
+All six runs passed the enforced resource checks. The Mac was also in use during testing. Treat individual frame peaks as observations on a shared machine. The mixed Line 10 replay had a 100 ms interval at 118.525 s. Bangkok’s mixed run registered 16.8 ms at p95, just over the 16.7 ms pacing target.
+
+An earlier harvest cab run reached 100 ms at 120.325 s. A separate `PROFILE=1` run on the final build measured an 83.3 ms interval at 120.408 s. The [GPU profiler](../game/tests/profile.ts) received all 10,103 timestamp reports, with a median of 11.99 ms and a maximum of 17.17 ms. The two preceding GPU measurements were 11.08 and 11.34 ms. The only new render pipeline in that run appeared at 36.325 s. The unprofiled cab replay in the table stayed at or below 16.8 ms. When the browser withheld timestamps, the diagnostic reported zero samples and left the GPU percentiles empty.
+
+### Handovers and visual checks
+
+**The uninterrupted run finished in 09:40.592.** `WEBGPU_HARDWARE=1 FULL=1 bun run handover` played all 69,671 ticks of the [rules 7 recording](../game/tests/bangkok-route.ts) with sound and music on. All four bus and six district splits matched, with 110 close passes and zero impacts. Across 34,835 frames, zero showed a loader and zero exceeded 50 ms. The worst interval was 33.4 ms during scene preparation. Each switch stayed at or below 16.8 ms. Peak textures were 220.6 MiB and tracked resources were 404.8 MiB.
+
+The [handover test](../game/tests/handover.ts) samples peak residency throughout preparation and both switches. The short check fast-forwards between measurement windows. The field to bus and bus to motorcycle windows each took at most 16.8 ms per frame, with zero loading frames. They still created 16 and 12 render pipelines respectively. Neither the first cab view nor the first helmet view created another pipeline. Preparation reached 33.4 ms. Peak textures were 220.6 MiB and tracked resources were 405.2 MiB. [Overlapping practice loads](../game/tests/loading-browser.ts) in both orders at a 2560 × 1440 viewport peaked at 236.7 MiB and 421.1 MiB.
+
+For visual comparisons, the [field](../game/tests/look.ts), [city](../game/tests/line-look.ts) and [night](../game/tests/night-look.ts) scripts captured 47 matching frames without the HUD. Median per-image mean absolute channel differences on a 0–255 scale were 2.53 across 17 harvest views, 1.18 across 12 bus views and 0.88 across 18 Bangkok views. This is diagnostic evidence, with JPEG compression on the first two routes and PNG in Bangkok. The biggest change (8.30) was the saloon at 89 s. [Updating the pane material](../game/src/city/reflections.ts) applies its existing 0.089 interior opacity on camera changes, making the street clearer than the previously retained 0.744 exterior tint.
+
+Five motion comparisons advanced both builds by four simulation ticks per output frame. The harvest turn (26–35 s), cab (27–32 s), Corniche (17–24 s), saloon (85–91 s) and helmet crossing (29–40 s) produced 1,140 distinct pairs at 1280 × 720 per view. This checks appearance at fixed ticks. Only the real-time replays above measure pacing. The [visor check](../game/tests/webgpu-browser.ts) separately tracks highlights against a dry frame to confirm that drops move down when the rider stops.
+
+The original real-time video tool lost frames under load. A 42 s Bangkok recording contained a 934 ms gap. The [recorder](../game/tests/line-film.ts) now schedules draws for its 30 fps output while leaving the replay and audio clock running. Chrome encoded 1,381 frames in 46 s of Bangkok and 751 in 25 s of Line 10. The longest gaps measured with `ffprobe` were 50 and 51 ms respectively. Both 1080p WebM files decoded with audible Opus tracks. This scheduling applies only during export.
+
+Chrome, windowed Firefox 162.0 and a visible macOS WKWebView each rendered the main menu, the combine and its cab, Fleet 317 and its cab, the Bangkok crossing at 34 and 37 s and the bridge at 164 s. Each ran once with normal device negotiation and once with core limits and features only. The six runs logged zero WebGL context requests or WGSL compilation errors and released the application. The three engines all ran on the same Mac. Windows, Linux hardware, lower-end laptops, Safari itself, phones and tablets remain unmeasured.
+
+In Chrome, delaying the replacement device by 1.6 s during each job’s load exposed stale geometry buffers in the first port. The [loader](../game/src/world/assets.ts) now waits for recovery between stages. The [device](../game/src/graphics.ts) also discards late vertex and index buffer handles from in-flight decoders before PlayCanvas reuploads their data. The menu, both city loads and background preparation recovered in the delayed tests. Six active GPU textures matched byte for byte after a reset across the three jobs. These tests destroy a real device and supply a recoverable loss reason. They do not reproduce a physical driver crash.
+
+The [restart check](../game/tests/preview.ts) waits for submitted GPU work to finish and compares texture, geometry, storage and uniform bytes plus buffer and texture counts. PlayCanvas 2.24.4 charges a pool of reusable 100 KiB upload buffers to uniform memory. Only the free staging pool is excluded from that equality check. **All allocations still count toward the memory caps.** A Bangkok diagnostic measured 306,609,410 bytes outside the free pool through 20 restarts. Submitting ten frames in a burst grew the pool from six to twelve buffers while the same 306,609,410 bytes and 1,476 tracked buffers remained.
 
 ## Bangkok triangle optimisation
 
@@ -247,7 +307,7 @@ I repeated seconds 134–160 in fresh browser sessions, switching from the cab t
 
 Low at 10× playback peaked at 985,884 submitted triangles, 146 draws, 67.02 MiB of textures and 88.75 MiB tracked at 1333 × 750. This is a resource check on the M5. Touch and portrait/landscape were tested in Chrome emulation. Lower-end hardware and physical phones remain unmeasured.
 
-Use the following commands in `game/`. Keep GPU profiling separate from pacing runs. The [profiler](../game/tests/profile.ts) samples every twelfth frame from prerender through frame end where the browser supports disjoint timer queries. It discards pending intervals on a disjoint event and omits outstanding queries at the finish. Target sizes and shader links cover the drive after menu warm-up.
+Use the following commands in `game/`. Keep GPU profiling separate from pacing runs. The WebGL profiler used for these historical results sampled every twelfth frame, discarded pending intervals on a disjoint event and omitted outstanding queries at the finish. The current [WebGPU profiler](../game/tests/profile.ts) collects each available timestamp result and waits for pending readbacks at the finish. See the [migration measurements](#webgpu-migration).
 
 ```sh
 bun run verify

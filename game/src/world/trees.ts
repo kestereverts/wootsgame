@@ -1,9 +1,9 @@
-import { type Application, CULLFACE_NONE, Texture, Vec3 } from 'playcanvas'
+import { type AppBase, CULLFACE_NONE, Texture, Vec3 } from 'playcanvas'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Site, shade } from './mesh.ts'
 
-function foliageAtlas(app: Application, m: Surfaces) {
+function foliageAtlas(app: AppBase, m: Surfaces) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1024
   const ctx = canvas.getContext('2d')
@@ -138,7 +138,7 @@ export class Branches {
     }
     this.leaves.indices.push(v, v + 1, v + 2, v, v + 2, v + 3)
   }
-  crown(app: Application) {
+  crown(app: AppBase) {
     const mesh = this.leaves.mesh(app, true, this.uv)
     mesh.setNormals(this.normals)
     mesh.update()
@@ -199,7 +199,7 @@ export function tree(tall: boolean, close: boolean) {
 }
 
 export function groves(
-  app: Application,
+  app: AppBase,
   m: Surfaces,
   layer: number,
   rear: number,

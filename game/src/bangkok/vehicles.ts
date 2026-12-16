@@ -1,4 +1,4 @@
-import { type Application, Mesh, SEMANTIC_COLOR, TYPE_UINT8, TYPE_UINT16 } from 'playcanvas'
+import { type AppBase, Mesh, SEMANTIC_COLOR, TYPE_UINT8, TYPE_UINT16 } from 'playcanvas'
 import { Batch } from '../world/mesh.ts'
 
 type Geometry = {
@@ -137,7 +137,7 @@ function readGeometry(mesh: Mesh): Geometry {
   return { positions, normals, colors, uv, indices }
 }
 
-function buildMesh(app: Application, data: ReturnType<typeof cluster>) {
+function buildMesh(app: AppBase, data: ReturnType<typeof cluster>) {
   const result = new Mesh(app.graphicsDevice)
   result.setPositions(data.positions)
   result.setNormals(data.normals)
@@ -148,7 +148,7 @@ function buildMesh(app: Application, data: ReturnType<typeof cluster>) {
   return result
 }
 
-export function middleDistance(app: Application, mesh: Mesh, scooter: boolean, axle?: Float32Array) {
+export function middleDistance(app: AppBase, mesh: Mesh, scooter: boolean, axle?: Float32Array) {
   const source = readGeometry(mesh)
   return {
     mid: buildMesh(
@@ -159,7 +159,7 @@ export function middleDistance(app: Application, mesh: Mesh, scooter: boolean, a
   }
 }
 
-export function distant(app: Application, scooter: boolean) {
+export function distant(app: AppBase, scooter: boolean) {
   const paint = 0xffffff,
     glass = 0x203446,
     front = 0xfce6b6,
