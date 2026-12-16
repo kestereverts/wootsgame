@@ -117,7 +117,7 @@ export async function buildCity(
     await next()
     quarters(city, signs)
     await city.flush(next)
-    signs.finish(city)
+    const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)
     warm(app, root, hdr, { rear })
@@ -154,7 +154,7 @@ export async function buildCity(
       reflect(mode, q)
       return mode
     }
-    return { root, update, sun: light.sun }
+    return { root, update, sun: light.sun, atlas }
   } finally {
     app.off('destroy', cancel)
   }

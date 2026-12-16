@@ -11,7 +11,14 @@ import {
   startX,
   surfaceGrip,
 } from '../src/simulation/avenue.ts'
-import { backExtent, NightRide, railStop } from '../src/simulation/bangkok.ts'
+import {
+  backExtent,
+  frontExtent,
+  NightRide,
+  nightRules,
+  railStop,
+  reverseRules,
+} from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
@@ -19,6 +26,7 @@ import { speedrunSeed, stream } from '../src/simulation/random.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
 import { speedrunReplay } from './bus-route.ts'
+import recovery from './fixtures/bangkok-recovery-v6.json'
 
 function drive(replay: Replay, cadence: number, limitSeconds = 190) {
   const journey = new Journey(),
@@ -76,7 +84,8 @@ test('A single keyboard trace completes the last leg and the connected clock at 
   const speedrun = fullSpeedrun(earlier)
   expect(readReplay(speedrun)).toEqual(speedrun)
   expect(drive(speedrun, 2)).toEqual(checkpoints)
-  expect(night.rules).toBe(6)
+  expect(night.rules).toBe(7)
+  expect(drive(readReplay({ ...night, rules: reverseRules }), 4)).toEqual(checkpoints)
   expect(night.ticks).toBe(22019)
   expect(night.districts).toEqual([3569, 7771, 11977, 15020, 18989, 22019])
   expect(night.passes).toBe(110)
@@ -102,6 +111,7 @@ test('A brake, reverse and relaunch in Talat Noi replay through the finish at th
     commands: [...night.commands, 21400, command(-1, 0), 22360, command(1, 0)],
   }
   const checkpoints = drive(readReplay(trace), 1, 194)
+  expect(drive(readReplay({ ...trace, rules: reverseRules }), 2, 194)).toEqual(checkpoints)
   expect(checkpoints.some((row) => (row[3] ?? 0) < -1.6)).toBe(true)
   for (const stride of [2, 4]) expect(drive(trace, stride, 194)).toEqual(checkpoints)
   expect(() => readReplay({ ...trace, rules: 5 })).toThrow()
@@ -145,8 +155,8 @@ test('Reverse stops at the start, divider, traffic behind and the far railway ga
   expect(car.speed).toBeGreaterThanOrEqual(0)
 })
 
-test('Only the current bike walks back. Braking holds it, and both wheels roll with the bike', () => {
-  for (const version of [4, 5, 6]) {
+test('From rules 6 the bike walks back. Braking holds it, and both wheels roll with the bike', () => {
+  for (const version of [4, 5, 6, 7]) {
     const r = new NightRide()
     r.reset(speedrunSeed, version)
     r.traffic.length = 0
@@ -415,3 +425,75 @@ test('The starting queues clear all occupied tracks and a hard stop cannot compr
     expect(run.ticks).toBe(end)
   }
 }, 12000)
+
+function crowded(ride: NightRide) {
+  return ride.traffic.some(
+    (v) =>
+      Math.abs(v.x - ride.x) < v.width + 0.397 &&
+      v.s + v.half > ride.s - backExtent &&
+      v.s - v.half < ride.s + frontExtent,
+  )
+}
+
+test('Recovery checks the start lanes and stays in place if all five are occupied', () => {
+  for (const version of [reverseRules, nightRules])
+    for (const request of [1200, 4099]) {
+      const ride = new NightRide()
+      ride.reset(speedrunSeed, version)
+      for (let i = 0; i < request; i++) ride.step(i < 80 ? command(1, 0) : Brake)
+      const stopped = ride.s
+      expect(stopped).toBeCloseTo(3.18, 2)
+      ride.step(Recover)
+      expect(ride.s).toBe(request === 4099 && version === nightRules ? stopped : 0)
+      expect(crowded(ride)).toBe(version === reverseRules)
+      expect(ride.bike.speed).toBe(0)
+      for (let i = 0; i < hz; i++) ride.step(0)
+      expect(ride.strikes).toBe(version === reverseRules ? 1 : 0)
+      expect(ride.recoveries).toBe(1)
+      expect(ride.ticks).toBe(request + 1 + hz)
+    }
+})
+
+test('A train hit clears a waiting queue without adding a car impact under rules 7', () => {
+  for (const version of [reverseRules, nightRules])
+    for (const x of [-10.4, -6.9, -3.4]) {
+      const ride = new NightRide()
+      ride.reset(speedrunSeed, version)
+      for (let i = 0; i < 1500; i++) ride.step(Brake)
+      ride.s = 1349.5
+      ride.x = x
+      for (let i = 1500; i < 4200 && ride.cause !== 'train'; i++) ride.step(Brake)
+      expect(ride.cause).toBe('train')
+      expect(ride.ticks).toBeGreaterThan(3800)
+      expect(ride.s).toBeLessThan(1350 - railStop)
+      const hit = ride.strikes
+      if (version === reverseRules) {
+        expect(crowded(ride)).toBe(true)
+        expect(ride.recoveries).toBe(0)
+      } else {
+        expect(crowded(ride)).toBe(false)
+        expect(ride.recoveries).toBe(1)
+        expect(ride.x).toBeLessThan(-halfMedian)
+      }
+      for (let i = 0; i < 2 * hz; i++) ride.step(Brake)
+      expect(ride.strikes - hit).toBe(version === reverseRules ? 1 : 0)
+    }
+})
+
+test('The same train collision finishes with separate rules 6 and 7 scores and record keys', () => {
+  const previous = readReplay(recovery)
+  expect(previous.rules).toBe(reverseRules)
+  expect(previous.ticks).toBe(70357)
+  expect(() => readReplay({ ...recovery, rules: nightRules })).toThrow()
+  const current = {
+    ...previous,
+    rules: nightRules,
+    ticks: 51668,
+    districts: [10701, 23336, 30112, 36879, 44899, 51668],
+    passes: 66,
+    strikes: 181,
+  }
+  expect(readReplay(current)).toEqual(current)
+  for (const mode of ['speedrun', 'bangkok'] as const)
+    expect(recordKey(mode, speedrunSeed)).not.toBe(recordKey(mode, speedrunSeed, recovery.rules))
+}, 15000)

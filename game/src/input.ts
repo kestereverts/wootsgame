@@ -61,8 +61,10 @@ export function controls(
     { signal },
   )
   const held = new Set<string>()
+  const ignoreRepeats = new Set<string>()
   const pointers = new Map<number, string>()
   let padLook = 0
+  let gamepadsBlocked = false
   let padGlance = false,
     padLift = false
   let queued = 0,
@@ -73,9 +75,17 @@ export function controls(
     waitForRelease = true
   function keydown(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    if (!event.repeat) unlock()
-    if (event.code !== 'Enter') device = 'keyboard'
     const { code } = event
+    const confirm = code === 'Enter' || code === 'NumpadEnter'
+    if (event.repeat && (confirm || ignoreRepeats.has(code))) {
+      event.preventDefault()
+      return
+    }
+    if (!event.repeat) {
+      ignoreRepeats.delete(code)
+      unlock()
+    }
+    if (!confirm) device = 'keyboard'
     if (
       !playing() &&
       (code === 'ArrowLeft' || code === 'ArrowRight') &&
@@ -93,9 +103,9 @@ export function controls(
       dispatch(code === 'ArrowUp' ? 'up' : 'down')
       return
     }
-    if (!playing() && code === 'Enter' && event.target === document.body) {
+    if (!playing() && confirm && event.target === document.body) {
       event.preventDefault()
-      if (!event.repeat) dispatch('confirm')
+      dispatch('confirm')
       return
     }
     const shortcut = shortcuts[code]
@@ -114,7 +124,14 @@ export function controls(
     queued |= actions[key] ?? 0
   }
   window.addEventListener('keydown', keydown, { signal })
-  window.addEventListener('keyup', (event) => held.delete(event.code), { signal })
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      held.delete(event.code)
+      ignoreRepeats.delete(event.code)
+    },
+    { signal },
+  )
   window.addEventListener(
     'pointerdown',
     (event) => {
@@ -151,6 +168,7 @@ export function controls(
   }
   function clear() {
     padLook = 0
+    for (const code of held) ignoreRepeats.add(code)
     held.clear()
     pointers.clear()
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
@@ -159,8 +177,17 @@ export function controls(
     padGlance = padLift = false
     waitForRelease = true
   }
+  function gamepads() {
+    if (gamepadsBlocked) return
+    try {
+      return navigator.getGamepads?.()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
+      gamepadsBlocked = true
+    }
+  }
   function poll() {
-    const pads = navigator.getGamepads?.()
+    const pads = gamepads()
     let pad: Gamepad | null = null
     if (pads)
       for (const p of pads)

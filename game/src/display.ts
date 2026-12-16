@@ -169,7 +169,7 @@ export function display(settings: Settings) {
   let panel: HTMLElement = home
   function select(step: number) {
     const choices = panel.querySelectorAll<HTMLElement>(
-      'button:not([hidden]):not([disabled]), input[type=range]:enabled',
+      'button:not([hidden]):not([disabled]), input[type=range]:enabled, details:not([hidden]) > summary',
     )
     if (!choices.length) return
     const index = Array.prototype.indexOf.call(choices, document.activeElement)
@@ -178,7 +178,8 @@ export function display(settings: Settings) {
   function confirm() {
     const active = document.activeElement
     if (active instanceof HTMLInputElement && panel.contains(active)) return
-    if (active instanceof HTMLButtonElement && panel.contains(active)) active.click()
+    if (active instanceof HTMLElement && panel.contains(active) && active.matches('button, summary'))
+      active.click()
     else panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.click()
   }
   function selectRoute(step: number) {

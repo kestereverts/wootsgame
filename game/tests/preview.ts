@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import type { Application } from 'playcanvas'
 import { chromium, type Page } from 'playwright-core'
 import { preview } from 'vite'
@@ -5,6 +6,29 @@ import { preview } from 'vite'
 declare global {
   interface Window {
     landscape: Application
+  }
+}
+
+export async function trackMemory(page: Page) {
+  const monitor = await page.evaluateHandle(() => {
+    const app = window.landscape
+    let textures = 0,
+      tracked = 0
+    const frames = app.on('frameend', () => {
+      textures = Math.max(textures, app.stats.vramTextureBytes)
+      tracked = Math.max(tracked, app.stats.vramTotalBytes)
+    })
+    return () => {
+      frames.off()
+      return { textures, tracked }
+    }
+  })
+  return async () => {
+    const peak = await monitor.evaluate((stop) => stop())
+    await monitor.dispose()
+    assert.ok(peak.textures > 0 && peak.textures <= 256 * 1048576, JSON.stringify(peak))
+    assert.ok(peak.tracked >= peak.textures && peak.tracked <= 512 * 1048576, JSON.stringify(peak))
+    return peak
   }
 }
 

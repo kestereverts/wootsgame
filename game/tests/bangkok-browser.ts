@@ -5,7 +5,9 @@ import forward from '../src/bangkok/night-v5.json'
 import { recordKey, time } from '../src/records.ts'
 import { command, Header } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
+import { readReplay } from '../src/simulation/replay.ts'
 import { night } from './bangkok-route.ts'
+import recovery from './fixtures/bangkok-recovery-v6.json'
 import weave from './fixtures/bangkok-return-v5.json'
 import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
@@ -237,14 +239,50 @@ await inspect(
       assert.equal(retry.footprint, warm.footprint)
       assert.equal(await text('clock'), time(0))
     }
+    const brakeTick = 13230,
+      crossingTick = 16134,
+      departTick = 17000,
+      finishTick = 51668
+    await page.keyboard.down('w')
+    await drive(brakeTick)
+    await page.keyboard.up('w')
+    await page.keyboard.down('Space')
+    await drive(crossingTick - brakeTick)
+    assert.equal(await text('clock'), time(crossingTick))
+    const clear = await pose()
+    assert.ok(Math.abs(clear.x + 8.65) < 0.001 && Math.abs(clear.s - 1335.998) < 0.001)
+    await drive(departTick - crossingTick)
+    await page.keyboard.up('Space')
+    await page.keyboard.down('w')
+    await drive(finishTick - departTick)
+    await page.keyboard.up('w')
+    assert.equal(await text('resultTime'), time(finishTick))
+    const recovered = readReplay(JSON.parse((await stored()) ?? 'null'))
+    assert.equal(recovered.rules, 7)
+    assert.deepEqual(recovered.commands, recovery.commands)
+    await click('retry')
     await keyboard(page, night, true)
     await capture('night-result')
     assert.equal(await text('resultTime'), time(night.ticks))
     assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
-    await page.locator('#splitSheet summary').click()
+    await press('m')
+    assert.equal(await text('firstLabel'), 'Top speed')
+    assert.equal(await text('secondLabel'), 'Wheelie')
+    await press('m')
+    await pad(0)
+    await pad(4096)
+    assert.ok(await page.locator('#splitSheet summary:focus').isVisible())
+    await pad(0)
+    await pad(1)
+    assert.ok(await page.locator('#stopTimes').isVisible())
     assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), night.districts?.map(time))
     await click('home')
     const oldKey = recordKey('bangkok', previous.seed, 4)
+    const sixthKey = recordKey('bangkok', recovery.seed, recovery.rules)
+    await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
+      key: sixthKey,
+      replay: recovery,
+    })
     await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
       key: recordKey('bangkok', forward.seed, 5),
       replay: forward,
@@ -257,6 +295,19 @@ await inspect(
     await page.locator('#home').waitFor()
     await click('records')
     assert.equal(await text('bangkokBest'), time(night.ticks))
+    await click('watchBangkok6')
+    await wait()
+    await drive(brakeTick)
+    await drive(crossingTick - brakeTick)
+    assert.equal(await text('clock'), time(crossingTick))
+    const oldLanding = await pose()
+    assert.ok(Math.abs(oldLanding.x + 6.9) < 0.001 && Math.abs(oldLanding.s - 1341.998) < 0.001)
+    await drive(recovery.ticks - crossingTick)
+    assert.equal(await text('resultTime'), time(recovery.ticks))
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), sixthKey), JSON.stringify(recovery))
+    await click('home')
+    await click('records')
     await click('watchBangkok5')
     await wait()
     await drive(forward.ticks)

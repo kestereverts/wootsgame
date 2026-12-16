@@ -49,9 +49,11 @@ These are game measurements. The bike uses a balance assist, low-speed steering 
 
 ## Timing and replay
 
-The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. New runs use rules 6. Personal bests from [rules 4](../game/src/bangkok/night-v4.json) and rules 5 still play with the original controls and traffic in both practice and the full speedrun.
+The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. New runs use rules 7. Personal bests from [rules 4](../game/src/bangkok/night-v4.json), 5 and 6 still play with their original controls, traffic and recovery positions in both practice and the full speedrun.
 
 The [keyboard regression](../game/tests/bangkok-browser.ts) starts from rest on the speedrun seed. Hold W and E at tick 0, release E at 120 and hold D from 575 to 743. At 1,180 the rider is pinned against the median at 179.238 m. Switch to S and A for 600 ticks and then W for 500. The rider passes 220 m without a recovery. With rules 5, S only applied the brakes. A [second trace](../game/tests/bangkok.test.ts) backs up in Talat Noi and finishes in 23,179 ticks under three render schedules.
+
+The [rules 6 recovery recording](../game/tests/fixtures/bangkok-recovery-v6.json) reproduces a collision on revision `182f0b0`. From rest on the speedrun seed, hold W from tick 0, switch to Space at 13,230 and switch back to W at 17,000. At tick 16,134 the train put the bike inside a queued car, causing a second impact one tick later. The recording still finishes in 70,357 ticks. Rules 7 check the landing and place the bike in a clear lane 6 m farther back. The clock keeps running.
 
 | End of district | Distance | Local tick | Elapsed |
 | --- | ---: | ---: | ---: |

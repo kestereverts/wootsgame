@@ -4,6 +4,7 @@ import { recordKey, time } from '../src/records.ts'
 import { Brake, Header, Pipe, steering, throttle } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
+import { keyboard } from './keyboard.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook } from './visibility.ts'
@@ -121,7 +122,10 @@ await inspect(async (page) => {
   assert.equal(await selected(), 'bus')
   await press('Escape')
   assert.equal(await selected(), 'practice')
-  await press('Enter')
+  await page.keyboard.down('Enter')
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  assert.equal(await selected(), 'harvest')
   await click('harvest')
   await capture('ready')
   assert.equal(await page.locator('#playing [data-do=camera] kbd').textContent(), 'C')
@@ -355,7 +359,10 @@ await inspect(async (page) => {
       },
     })
   })
+  const share = page.locator('[data-do=share]')
+  assert.equal(await share.textContent(), 'Copy result')
   await click('share')
+  assert.equal(await share.textContent(), 'Result copied')
   assert.equal(
     await page.evaluate(() => window.copied),
     `woot's game · Practice · Wheat harvest · ${time(run.ticks)}\n95% harvested · ${time(run.targetTick)}`,
@@ -393,7 +400,17 @@ await inspect(async (page) => {
   const end = await page.evaluate(() => window.landscape.stats.vramTotalBytes)
   console.log('Tracked bytes for six retries', start, end)
   assert.ok(end <= start + 1024)
+  await page.keyboard.down('ArrowDown')
+  await advance(12)
   await press('Escape')
+  await page.keyboard.down('ArrowDown')
+  await page.keyboard.up('ArrowDown')
+  assert.equal(await selected(), 'resume')
+  await press('Enter')
+  assert.equal(await page.locator('#clock').textContent(), time(12))
+  await press('Escape')
+  await press('ArrowDown')
+  assert.equal(await selected(), 'restart')
   await click('home')
   await press('Enter')
   assert.ok(await page.locator('#playing').isVisible())
@@ -430,6 +447,23 @@ await inspect(async (page) => {
   await pad(128)
   await advance(120)
   assert.equal(await page.locator('#gearbox').textContent(), 'D')
+  const beforeBlur = await page.locator('#clock').textContent()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false })
+  })
+  await advance(12)
+  await pad(0)
+  await pad(1)
+  await advance(120)
+  assert.ok(await page.locator('#pause').isVisible())
+  assert.equal(await page.locator('#clock').textContent(), beforeBlur)
+  await page.evaluate(() => Reflect.deleteProperty(document, 'hasFocus'))
+  await pad(1)
+  assert.ok(await page.locator('#pause').isVisible())
+  await pad(0)
+  await pad(1)
+  assert.ok(await page.locator('#playing').isVisible())
+  assert.equal(await page.locator('#clock').textContent(), beforeBlur)
   await pad(0)
   await press('Escape')
   await click('home')
@@ -437,6 +471,17 @@ await inspect(async (page) => {
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await page.setViewportSize({ width: 390, height: 844 })
   await capture('phone')
+  await click('records')
+  await click('watchPractice')
+  await advance(3 * hz)
+  assert.ok(await page.locator('#watching').isVisible())
+  assert.ok(await page.locator('#touch').isHidden())
+  await page.setViewportSize({ width: 844, height: 390 })
+  await capture('phone-replay')
+  assert.ok(await page.locator('#touch').isHidden())
+  await click('pause')
+  await click('home')
+  await page.setViewportSize({ width: 390, height: 844 })
   await click('speedrun')
   await capture('phone-hud')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
@@ -466,3 +511,71 @@ await inspect(async (page) => {
     'Speedrun, practice, five keyboard passes, record, replay, cameras, settings and teardown passed.',
   )
 })
+
+await inspect(
+  async (page) => {
+    const click = (action: string) => page.locator(`[data-do="${action}"]:visible`).click({ timeout: 3000 })
+    const stored = () => page.evaluate((k) => localStorage.getItem(k), key)
+    const publish = (key: string, value: string) =>
+      page.evaluate(
+        ({ key, value }) => {
+          const other = window.open()
+          if (!other) throw new Error('Second tab blocked')
+          other.localStorage.setItem(key, value)
+          other.close()
+        },
+        { key, value },
+      )
+    await click('records')
+    assert.equal(await page.locator('#practiceBest').textContent(), 'No time yet')
+    await publish(recordKey('speedrun', run.seed, 1), JSON.stringify({ ...run, mode: 'campaign' }))
+    await page.locator('[data-do=watchLegacy]').waitFor({ timeout: 3000 })
+    assert.equal(await page.locator('#legacyBest').textContent(), time(run.ticks))
+    await click('back')
+    await publish(key, JSON.stringify(run))
+    await click('practice')
+    await click('harvest')
+    await keyboard(page, { ticks: hz, commands: [0, Brake] })
+    await keyboard(page, run)
+    assert.equal(await page.locator('#resultTime').textContent(), time(run.ticks + hz))
+    assert.equal(
+      await page.locator('#comparison').textContent(),
+      `Best time · ${time(run.ticks)} (+00:01.000)`,
+    )
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), run)
+    await click('home')
+    await click('records')
+    assert.equal(await page.locator('#practiceBest').textContent(), time(run.ticks))
+    await click('back')
+    await page.evaluate((k) => {
+      localStorage.removeItem(k)
+      Storage.prototype.setItem = () => {
+        throw new DOMException('No storage space', 'QuotaExceededError')
+      }
+    }, key)
+    await click('practice')
+    await click('harvest')
+    await keyboard(page, run)
+    assert.match((await page.locator('#notice').textContent()) ?? '', /only in memory/)
+    assert.equal(await stored(), null)
+    await click('home')
+    await click('records')
+    assert.equal(await page.locator('#practiceBest').textContent(), time(run.ticks))
+    await click('watchPractice')
+    await page.evaluate((dt) => window.landscape.fire('update', dt), run.ticks / hz)
+    assert.equal(await page.locator('#resultTitle').textContent(), 'Replay complete')
+    assert.equal(await page.locator('#resultTime').textContent(), time(run.ticks))
+    assert.equal(await stored(), null)
+    console.log('Keyboard without gamepad access, cross-tab bests and session-only replay passed.')
+  },
+  async (page) => {
+    await page.route('**/', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'permissions-policy': 'gamepad=()' },
+      })
+    })
+  },
+  true,
+)

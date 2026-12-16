@@ -1,7 +1,8 @@
-import { type Application, type Entity, type StandardMaterial, Texture } from 'playcanvas'
+import { type Application, type Entity, PIXELFORMAT_RGBA8, type StandardMaterial } from 'playcanvas'
 import { length, width } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
+import { sceneAtlas } from './assets.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Site } from './mesh.ts'
 
@@ -63,21 +64,14 @@ function plant(ctx: CanvasRenderingContext2D, variant: number) {
 }
 
 function mask(app: Application, mat: StandardMaterial, source: HTMLCanvasElement) {
-  const texture = new Texture(app.graphicsDevice, {
-    name: mat.name,
-    width: source.width,
-    height: source.height,
-    mipmaps: true,
-  })
-  texture.anisotropy = 4
-  texture.setSource(source)
-  mat.opacityMap = texture
+  const atlas = sceneAtlas(app, mat.name, source, PIXELFORMAT_RGBA8, 4)
+  mat.opacityMap = atlas.texture
   mat.opacityMapChannel = 'a'
   mat.alphaTest = 0.26
   mat.alphaToCoverage = true
-  mat.setParameter('ears', texture)
+  mat.setParameter('ears', atlas.texture)
   mat.update()
-  app.on('destroy', () => texture.destroy())
+  return atlas
 }
 
 function fieldTextures(app: Application, m: Surfaces) {
@@ -108,8 +102,7 @@ function fieldTextures(app: Application, m: Surfaces) {
     }
     far.restore()
   }
-  mask(app, m.grain, texture)
-  mask(app, m.cards, swath)
+  return [mask(app, m.grain, texture), mask(app, m.cards, swath)]
 }
 
 function stalks(app: Application, close: boolean) {
@@ -142,7 +135,7 @@ function stalks(app: Application, close: boolean) {
 }
 
 export function crops(app: Application, m: Surfaces, layer: number, rear: number) {
-  fieldTextures(app, m)
+  const atlases = fieldTextures(app, m)
   const close = stalks(app, true),
     canopy = stalks(app, false)
   const random = stream(speedrunSeed, 'placement'),
@@ -178,10 +171,11 @@ export function crops(app: Application, m: Surfaces, layer: number, rear: number
       }
   }
   only(draw(app, 'Reflected wheat', shells.mesh(app, true), m.reflection, false), rear)
-  return (x: number, z: number, detail: number) => {
+  function update(x: number, z: number, detail: number) {
     const range = detail + 5.7
     for (const tile of tiles) tile.entity.enabled = (tile.x - x) ** 2 + (tile.z - z) ** 2 < range * range
   }
+  return { atlases, update }
 }
 
 export function cerealVertex(near: boolean, transform: string, mask: string) {
