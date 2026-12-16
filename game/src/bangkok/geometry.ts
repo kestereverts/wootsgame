@@ -1,4 +1,4 @@
-import { type Application, Entity, LAYERID_WORLD, type Material, type Mesh, MeshInstance } from 'playcanvas'
+import { type AppBase, Entity, LAYERID_WORLD, type Material, type Mesh, MeshInstance } from 'playcanvas'
 import { Batch, type Point } from '../world/mesh.ts'
 import { type Quad, rectangle, signCase } from '../world/signs.ts'
 
@@ -201,13 +201,13 @@ export class Fabric extends Batch {
     }
   }
 
-  bake(app: Application) {
+  bake(app: AppBase) {
     return this.mesh(app, false, this.uv)
   }
 
   // Keep the large surfaces and light sources of each street frontage. Bolts,
   // stalks and other subpixel triangles drop out well beyond the side probes.
-  distanceMeshes(app: Application, reach: number, minArea: number, keep?: readonly number[]) {
+  distanceMeshes(app: AppBase, reach: number, minArea: number, keep?: readonly number[]) {
     const far = new Fabric()
     const vertices = new Int32Array(this.p.length / 3).fill(-1)
     const threshold = 4 * minArea ** 2
@@ -268,7 +268,7 @@ export function instance(
 }
 
 export class Streetscape {
-  readonly app: Application
+  readonly app: AppBase
   readonly root: Entity
   readonly surface: Material
   readonly detail: number
@@ -279,7 +279,7 @@ export class Streetscape {
     extent: number
     levels: { near: Entity; far: Entity; reach: number } | undefined
   }[] = []
-  constructor(app: Application, root: Entity, surface: Material, detail: number, reflected: number) {
+  constructor(app: AppBase, root: Entity, surface: Material, detail: number, reflected: number) {
     this.app = app
     this.root = root
     this.surface = surface

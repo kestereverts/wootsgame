@@ -1,6 +1,6 @@
 import {
   ADDRESS_CLAMP_TO_EDGE,
-  type Application,
+  type AppBase,
   Color,
   Entity,
   GAMMA_NONE,
@@ -21,7 +21,7 @@ import {
 const halfWidth = 36,
   height = 24,
   pixels = 672
-export function reflections(app: Application, root: Entity) {
+export function reflections(app: AppBase, root: Entity) {
   const layer = new Layer({ name: 'Street reflections' })
   app.scene.layers.insert(layer, 1)
   const device = app.graphicsDevice
@@ -88,30 +88,32 @@ export function reflections(app: Application, root: Entity) {
 }
 
 export const parallax = `
-uniform sampler2D westShops;
-uniform sampler2D eastShops;
-uniform vec2 storefront;
-vec3 surroundings(vec3 p,vec3 r,float rough){
-  vec3 dir=normalize(r);
-  float side=dir.x<0.?-1.:1.;
-  float t=max(.3,(17.4-side*p.x)/max(.001,abs(dir.x)));
-  vec2 hit=vec2((p.z-storefront.x+dir.z*t)*side,p.y+dir.y*t);
-  vec2 uv=vec2(.5+hit.x/${halfWidth * 2}.,1.-hit.y/${height}.);
-  vec3 night=sky(dir)*.67;
-  vec3 base=mix(vec3(.021,.027,.039),night,smoothstep(-.17,.13,dir.y));
-  float horizon=1.-smoothstep(.0,.32,abs(dir.y));
-  base+=horizon*(vec3(.039,.058,.094)+neon(p+dir*16.)*.037);
-  float fade=(1.-smoothstep(.37,.5,abs(uv.x-.5)))*(1.-smoothstep(.42,.51,abs(uv.y-.5)));
-  float level=clamp(log2(1.+t*13.*rough*rough),.0,7.);
-  vec3 shop=side<0.?texture2DLod(westShops,uv,level).rgb:texture2DLod(eastShops,uv,level).rgb;
-  float under=viaductCover(-p.z);
-  vec3 city=mix(base,shop,fade*(1.-.41*under));
-  vec3 high=p+dir*(7.75-p.y)/max(.01,dir.y);
-  float section=abs(centre(high.z+(-p.z<2840.?2530.:2890.),8.));
-  float gap=1.-smoothstep(.05,.17+rough*3.,section);
-  vec3 deck=mix(vec3(.029,.023,.021),vec3(3.9,1.71,.387),gap/(1.+8.*rough));
-  city=mix(city,deck,under*smoothstep(.04,.31,dir.y));
-  city+=fixtures(p,dir,rough)*(1.-under);
-  return mix(city,city*vec3(.681,.756,.817),storefront.y);
+var westShops: texture_2d<f32>;
+var westShopsSampler: sampler;
+var eastShops: texture_2d<f32>;
+var eastShopsSampler: sampler;
+uniform storefront: vec2f;
+fn surroundings(p: vec3f, r: vec3f, rough: f32) -> vec3f {
+  let dir = normalize(r);
+  let side = select(1.0, -1.0, dir.x < 0.0);
+  let t = max(0.3, (17.4 - side * p.x) / max(0.001, abs(dir.x)));
+  let hit = vec2f((p.z - uniform.storefront.x + dir.z * t) * side, p.y + dir.y * t);
+  var uv = vec2f(0.5 + hit.x/${halfWidth * 2}.0,1.0-hit.y/${height}.0);
+  let night = sky(dir) * 0.67;
+  var base = mix(vec3f(0.021, 0.027, 0.039), night, smoothstep(-0.17, 0.13, dir.y));
+  let horizon = 1.0 - smoothstep(0.0, 0.32, abs(dir.y));
+  base += horizon * (vec3f(0.039, 0.058, 0.094) + neon(p + dir * 16.0) * 0.037);
+  let fade = (1.0 - smoothstep(0.37, 0.5, abs(uv.x - 0.5))) * (1.0 - smoothstep(0.42, 0.51, abs(uv.y - 0.5)));
+  let level = clamp(log2(1.0 + t * 13.0 * rough * rough), 0.0, 7.0);
+  let shop = select(textureSampleLevel(eastShops, eastShopsSampler, uv, level).rgb, textureSampleLevel(westShops, westShopsSampler, uv, level).rgb, side < 0.0);
+  let under = viaductCover(-p.z);
+  var city = mix(base, shop, fade * (1.0 - 0.41 * under));
+  let high = p + dir * (7.75 - p.y) / max(0.01, dir.y);
+  let section = abs(centre(high.z + (select(2890.0, 2530.0, -p.z < 2840.0)), 8.0));
+  let gap = 1.0 - smoothstep(0.05, 0.17 + rough * 3.0, section);
+  let deck = mix(vec3f(0.029, 0.023, 0.021), vec3f(3.9, 1.71, 0.387), gap / (1.0 + 8.0 * rough));
+  city = mix(city, deck, under * smoothstep(0.04, 0.31, dir.y));
+  city += fixtures(p, dir, rough) * (1.0 - under);
+  return mix(city, city * vec3f(0.681, 0.756, 0.817), uniform.storefront.y);
 }
 `

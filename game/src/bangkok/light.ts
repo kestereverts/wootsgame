@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   CULLFACE_NONE,
   Entity,
   SEMANTIC_POSITION,
@@ -10,10 +10,10 @@ import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import { output } from '../world/exposure.ts'
 import { projection } from '../world/projection.ts'
-import { coverGLSL } from './canopies.ts'
+import { coverWGSL } from './canopies.ts'
 import { movingLights } from './moving-lights.ts'
 import { practicals } from './practicals.ts'
-import { beamGLSL, projector } from './projector.ts'
+import { beamWGSL, projector } from './projector.ts'
 import type { reflections } from './reflections.ts'
 
 export type Maps = {
@@ -39,14 +39,23 @@ export type Maps = {
 export function withDepth(fragment: string, coverage = '') {
   return `
 #ifdef HEADLAMP_PASS
-void main(){
-  float d=4./gl_FragCoord.w;
-  gl_FragColor=vec4(floor(d)/255.,fract(d),0.,1.);
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let d = 4.0 / pcPosition.w;
+  output.color = vec4f(floor(d) / 255.0, fract(d), 0.0, 1.0);
+  return output;
 }
 #elif defined(PREPASS_PASS)
 #include "floatAsUintPS"
 ${coverage}
-void main(){ ${coverage ? 'cutout();' : ''} gl_FragColor=float2vec4(1./gl_FragCoord.w); }
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  ${coverage ? 'cutout();' : ''}
+  output.color = float2vec4(1.0 / pcPosition.w);
+  return output;
+}
 #else
 ${fragment}
 #endif
@@ -55,94 +64,97 @@ ${fragment}
 
 export const common =
   output +
-  coverGLSL +
-  beamGLSL +
+  coverWGSL +
+  beamWGSL +
   practicals +
   `
-uniform vec3 view_position;
-uniform vec4 ridePose;
-uniform vec4 weather;
-uniform sampler2D monsoon;
-const vec3 ice=vec3(.098,.638,.89);
-const vec3 orchid=vec3(.952,.053,.27);
-const vec3 amber=vec3(1.,.417,.12);
-const vec3 midnight=vec3(.004,.01,.024);
-float hash(vec2 p){
-  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
-  q+=dot(q,q.yzx+33.33);
-  return fract((q.x+q.y)*q.z);
+uniform view_position: vec3f;
+uniform ridePose: vec4f;
+uniform weather: vec4f;
+var monsoon: texture_2d<f32>;
+var monsoonSampler: sampler;
+const ice: vec3f = vec3f(0.098, 0.638, 0.89);
+const orchid: vec3f = vec3f(0.952, 0.053, 0.27);
+const amber: vec3f = vec3f(1.0, 0.417, 0.12);
+const midnight: vec3f = vec3f(0.004, 0.01, 0.024);
+fn hash(p: vec2f) -> f32 {
+  var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.103, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
 }
-float noise2d(vec2 p){
-  vec2 a=floor(p);
-  vec2 f=fract(p);
-  f=f*f*(3.-2.*f);
-  return mix(mix(hash(a),hash(a+vec2(1.,0.)),f.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),f.x),f.y);
+fn noise2d(p: vec2f) -> f32 {
+  let a = floor(p);
+  var f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(a), hash(a + vec2f(1.0, 0.0)), f.x), mix(hash(a + vec2f(0.0, 1.0)), hash(a + 1.0), f.x), f.y);
 }
-vec3 sky(vec3 d){
-  float u=atan(d.x,-d.z)*.15915494+.57;
-  float v=clamp(.957-1.11*asin(clamp(d.y,-1.,1.)),.015,.993);
-  vec3 c=texture2D(monsoon,vec2(u,v)).rgb;
-  c=c*c*vec3(.335,.339,.396);
-  return mix(c,midnight,smoothstep(.86,1.,d.y));
+fn sky(d: vec3f) -> vec3f {
+  let u = atan2(d.x, -d.z) * 0.15915494 + 0.57;
+  let v = clamp(0.957 - 1.11 * asin(clamp(d.y, -1.0, 1.0)), 0.015, 0.993);
+  var c = textureSampleLevel(monsoon, monsoonSampler, vec2f(u, v), 0.0).rgb;
+  c = c * c * vec3f(0.335, 0.339, 0.396);
+  return mix(c, midnight, smoothstep(0.86, 1.0, d.y));
 }
-vec3 haze(vec3 c,vec3 p,float distanceToEye){
-  float air=1.-exp2(-max(0.,distanceToEye-3.)*(.0079-.0043*smoothstep(12.,97.,p.y)));
-  float low=1.-smoothstep(.2,15.,p.y);
-  float veil=exp2(-distanceToEye*.012);
-  float red=smoothstep(4610.,4820.,-p.z)*(1.-smoothstep(5740.,6050.,-p.z));
-  float gold=viaductCover(-p.z);
-  vec3 fog=mix(vec3(.021,.048,.077),vec3(.019,.032,.056),smoothstep(10.,62.,p.y));
-  fog+=low*(.67+.33*sin(p.z*.039+p.x*.082))*mix(vec3(.014,.019,.023),vec3(.067,.009,.005),red);
-  fog=mix(fog,vec3(.085,.044,.026),gold);
-  return mix(c,fog,air)+vec3(.012,.021,.022)*low*(1.-veil)*veil;
+fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
+  let air = 1.0 - exp2(-max(0.0, distanceToEye - 3.0) * (0.0079 - 0.0043 * smoothstep(12.0, 97.0, p.y)));
+  let low = 1.0 - smoothstep(0.2, 15.0, p.y);
+  let veil = exp2(-distanceToEye * 0.012);
+  let red = smoothstep(4610.0, 4820.0, -p.z) * (1.0 - smoothstep(5740.0, 6050.0, -p.z));
+  let gold = viaductCover(-p.z);
+  var fog = mix(vec3f(0.021, 0.048, 0.077), vec3f(0.019, 0.032, 0.056), smoothstep(10.0, 62.0, p.y));
+  fog += low * (0.67 + 0.33 * sin(p.z * 0.039 + p.x * 0.082)) * mix(vec3f(0.014, 0.019, 0.023), vec3f(0.067, 0.009, 0.005), red);
+  fog = mix(fog, vec3f(0.085, 0.044, 0.026), gold);
+  return mix(c, fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
 }
-float centre(float x,float period){return mod(x+.5*period,period)-.5*period;}
-vec3 neon(vec3 p){
-  float k=sin(p.z*.066+sin(p.z*.117)*1.3+p.x*.15);
-  float old=smoothstep(4650.,4920.,-p.z)*(1.-smoothstep(5770.,6160.,-p.z));
-  vec3 sign=mix(orchid,ice,smoothstep(-.4,.4,k));
-  float fashion=smoothstep(3550.,3820.,-p.z)*(1.-smoothstep(4320.,4540.,-p.z));
-  vec3 tone=mix(sign,mix(amber,orchid,.34+.21*k),old);
-  tone=mix(tone,mix(vec3(.29,.094,1.),orchid,.5+.31*k),fashion);
-  return mix(tone,vec3(1.,.303,.086),viaductCover(-p.z));
+fn centre(x: f32, period: f32) -> f32 {
+  return x - period * floor(x / period + 0.5);
 }
-vec3 overhead(vec3 p){
-  float pole=floor(-p.z/30.+.5);
-  vec3 lamp=mix(vec3(1.,.62,.327),vec3(.544,.821,1.),mod(pole,2.));
-  lamp=mix(lamp,vec3(1.,.537,.231),viaductCover(-p.z));
-  if(-p.z>6120. && -p.z<6660.)lamp=vec3(.56,.709,1.);
+fn neon(p: vec3f) -> vec3f {
+  let k = sin(p.z * 0.066 + sin(p.z * 0.117) * 1.3 + p.x * 0.15);
+  let old = smoothstep(4650.0, 4920.0, -p.z) * (1.0 - smoothstep(5770.0, 6160.0, -p.z));
+  let sign = mix(orchid, ice, smoothstep(-0.4, 0.4, k));
+  let fashion = smoothstep(3550.0, 3820.0, -p.z) * (1.0 - smoothstep(4320.0, 4540.0, -p.z));
+  var tone = mix(sign, mix(amber, orchid, 0.34 + 0.21 * k), old);
+  tone = mix(tone, mix(vec3f(0.29, 0.094, 1.0), orchid, 0.5 + 0.31 * k), fashion);
+  return mix(tone, vec3f(1.0, 0.303, 0.086), viaductCover(-p.z));
+}
+fn overhead(p: vec3f) -> vec3f {
+  let pole = floor(-p.z / 30.0 + 0.5);
+  var lamp = mix(vec3f(1.0, 0.62, 0.327), vec3f(0.544, 0.821, 1.0), 2.0 * fract(pole * 0.5));
+  lamp = mix(lamp, vec3f(1.0, 0.537, 0.231), viaductCover(-p.z));
+  if (-p.z > 6120.0 && -p.z < 6660.0) { lamp = vec3f(0.56, 0.709, 1.0); }
   return lamp;
 }
-vec3 toLamp(vec3 p){
-  float under=viaductCover(-p.z);
-  float z=centre(p.z,30.);
-  if(under>.5)z=centre(p.z+(-p.z<2840.?2530.:2890.),8.);
-  float x=under>.5?(abs(p.x)<6.9?2.33:11.47):9.56;
-  return vec3(sign(p.x)*x-p.x,8.41-under*.81-p.y,-z);
+fn toLamp(p: vec3f) -> vec3f {
+  let under = viaductCover(-p.z);
+  var z = centre(p.z, 30.0);
+  if (under > 0.5) { z = centre(p.z + (select(2890.0, 2530.0, -p.z < 2840.0)), 8.0); }
+  let x = select(9.56, (select(11.47, 2.33, abs(p.x) < 6.9)), under > 0.5);
+  return vec3f(sign(p.x) * x - p.x, 8.41 - under * 0.81 - p.y, -z);
 }
-vec3 pools(vec3 p,vec3 n) {
-  vec3 l=toLamp(p);
-  float r2=dot(l,l);
-  vec3 dir=l*inversesqrt(max(.01,r2));
-  float shape=smoothstep(-.09,.92,dir.y);
-  float level=(.045+max(0.,dot(n,dir))*shape)*(.065+64./(13.+r2));
-  float shelter=viaductCover(-p.z);
-  float fringe=1.-smoothstep(5.,18.,abs(l.z));
-  vec3 key=overhead(p)*level*fringe;
-  vec3 spill=vec3(sign(p.x)*16.42-p.x,4.2-p.y,-centre(p.z+1.,12.));
-  vec3 side=.33*vec3(1.,.615,.376)+neon(p)*(.34+.22*cos(p.z*.54));
-  float wrap=.24+.76*max(0.,dot(n,normalize(spill)));
-  vec3 bounce=side*wrap/(1.+.059*dot(spill,spill));
-  float zone=1.-smoothstep(14.,21.,abs(centre(-p.z-150.,300.)));
-  bounce*=mix(.12,1.,1.-zone);
-  if(-p.z>6180.&&-p.z<6660.)bounce=vec3(.038,.055,.107)*wrap;
-  vec3 skyFill=mix(vec3(.085,.139,.209),vec3(.078,.045,.023),shelter);
-  vec3 indirect=mix(vec3(.031,.029,.037),skyFill,.45+.44*n.y);
-  return key+bounce*(1.-.86*shelter)+indirect+practicalLight(p,n,shelter);
+fn pools(p: vec3f, n: vec3f) -> vec3f {
+  let l = toLamp(p);
+  let r2 = dot(l, l);
+  let dir = l * inverseSqrt(max(0.01, r2));
+  let shape = smoothstep(-0.09, 0.92, dir.y);
+  let level = (0.045 + max(0.0, dot(n, dir)) * shape) * (0.065 + 64.0 / (13.0 + r2));
+  let shelter = viaductCover(-p.z);
+  let fringe = 1.0 - smoothstep(5.0, 18.0, abs(l.z));
+  let key = overhead(p) * level * fringe;
+  let spill = vec3f(sign(p.x) * 16.42 - p.x, 4.2 - p.y, -centre(p.z + 1.0, 12.0));
+  let side = 0.33 * vec3f(1.0, 0.615, 0.376) + neon(p) * (0.34 + 0.22 * cos(p.z * 0.54));
+  let wrap = 0.24 + 0.76 * max(0.0, dot(n, normalize(spill)));
+  var bounce = side * wrap / (1.0 + 0.059 * dot(spill, spill));
+  let zone = 1.0 - smoothstep(14.0, 21.0, abs(centre(-p.z - 150.0, 300.0)));
+  bounce *= mix(0.12, 1.0, 1.0 - zone);
+  if (-p.z > 6180.0 && -p.z < 6660.0) { bounce = vec3f(0.038, 0.055, 0.107) * wrap; }
+  let skyFill = mix(vec3f(0.085, 0.139, 0.209), vec3f(0.078, 0.045, 0.023), shelter);
+  let indirect = mix(vec3f(0.031, 0.029, 0.037), skyFill, 0.45 + 0.44 * n.y);
+  return key + bounce * (1.0 - 0.86 * shelter) + indirect + practicalLight(p, n, shelter);
 }
 `
 
-export function lights(app: Application, maps: Maps, street: ReturnType<typeof reflections>) {
+export function lights(app: AppBase, maps: Maps, street: ReturnType<typeof reflections>) {
   const pose = new Float32Array(4),
     weather = new Float32Array(4)
   const materials: ShaderMaterial[] = []
@@ -192,25 +204,31 @@ export function backdrop(light: Lights, root: Entity) {
     new ShaderMaterial({
       uniqueName: 'Chao Phraya night sky',
       attributes: { aPosition: SEMANTIC_POSITION },
-      vertexGLSL: `
-      attribute vec3 aPosition;
-      ${projection}
-      varying vec3 ray;
-      void main(){
-        ray=aPosition;
-        vec4 p=projectRelative(aPosition);
-        gl_Position=p.xyww;
+      vertexWGSL: `
+      attribute aPosition: vec3f;
+${projection}
+      varying ray: vec3f;
+      @vertex
+      fn vertexMain(input: VertexInput) -> VertexOutput {
+        var output: VertexOutput;
+        output.ray = aPosition;
+        let p = projectRelative(aPosition);
+        output.position = p.xyww;
+        return output;
       }`,
-      fragmentGLSL:
+      fragmentWGSL:
         common +
         `
-      varying vec3 ray;
-      void main(){
-        vec3 dir=normalize(ray);
-        vec3 color=sky(dir);
-        float horizon=1.-smoothstep(-.03,.22,dir.y);
-        color+=vec3(.016,.029,.045)*horizon;
-        gl_FragColor=vec4(displayLight(color),1.);
+      varying ray: vec3f;
+      @fragment
+      fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+        var output: FragmentOutput;
+        let dir = normalize(ray);
+        var color = sky(dir);
+        let horizon = 1.0 - smoothstep(-0.03, 0.22, dir.y);
+        color += vec3f(0.016, 0.029, 0.045) * horizon;
+        output.color = vec4f(displayLight(color), 1.0);
+        return output;
       }`,
     }),
   )

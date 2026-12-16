@@ -1,4 +1,4 @@
-import { type Application, type Entity, Vec3 } from 'playcanvas'
+import { type AppBase, type Entity, Vec3 } from 'playcanvas'
 import { rollAngle } from '../simulation/articulation.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { elevation, halfRoad, roadDistance, smooth } from '../simulation/streets.ts'
@@ -8,7 +8,7 @@ export type BusCamera = CameraMode | 'scenic' | 'saloon' | 'kerb'
 export type Direction = 'live' | 'replay' | 'manual'
 
 const degrees = 180 / Math.PI
-export function viewpoints(app: Application, camera: Entity) {
+export function viewpoints(app: AppBase, camera: Entity) {
   const lookAt = new Vec3()
   const road = { x: 0, z: 0, s: 0, h: 0 }
   let platform = false,

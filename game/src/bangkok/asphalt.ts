@@ -31,194 +31,211 @@ import { common, type Lights, withDepth } from './light.ts'
 import { vehicleLights } from './moving-lights.ts'
 import { apron, spanLength } from './wake.ts'
 
-const vertexGLSL = `
-attribute vec3 aPosition;
+const vertexWGSL = `
+attribute aPosition: vec3f;
 ${projection}
-uniform mat4 matrix_model;
-varying vec3 fromEye;
-void main(){
-  fromEye=relativePoint(matrix_model,aPosition);
-  gl_Position=projectRelative(fromEye);
+uniform matrix_model: mat4x4f;
+varying fromEye: vec3f;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  output.fromEye = relativePoint(uniform.matrix_model, aPosition);
+  output.position = projectRelative(output.fromEye);
+  return output;
 }`
 
-const fragmentGLSL =
+const fragmentWGSL =
   common +
   specular +
   vehicleLights +
   inlays +
   `
-uniform sampler2D fracture;
-uniform sampler2D aggregate;
-uniform sampler2D asphaltNormal;
-uniform sampler2D asphaltHeight;
-uniform sampler2D worn;
-uniform sampler2D wearNormal;
-uniform sampler2D grading;
-uniform sampler2D tyreWash;
-uniform sampler2D wetView;
-uniform mat4 wetMatrix;
-varying vec3 fromEye;
-float mark(float d,float w,float aa){
-  return 1.-smoothstep(w-aa,w+aa,abs(d));
+var fracture: texture_2d<f32>;
+var fractureSampler: sampler;
+var aggregate: texture_2d<f32>;
+var aggregateSampler: sampler;
+var asphaltNormal: texture_2d<f32>;
+var asphaltNormalSampler: sampler;
+var asphaltHeight: texture_2d<f32>;
+var asphaltHeightSampler: sampler;
+var worn: texture_2d<f32>;
+var wornSampler: sampler;
+var wearNormal: texture_2d<f32>;
+var wearNormalSampler: sampler;
+var grading: texture_2d<f32>;
+var gradingSampler: sampler;
+var tyreWash: texture_2d<f32>;
+var tyreWashSampler: sampler;
+var wetView: texture_2d<f32>;
+var wetViewSampler: sampler;
+uniform wetMatrix: mat4x4f;
+varying fromEye: vec3f;
+fn mark(d: f32, w: f32, aa: f32) -> f32 {
+  return 1.0 - smoothstep(w - aa, w + aa, abs(d));
 }
-vec2 rings(vec2 p,float t){
-  vec2 cell=floor(p);
-  float phase=hash(cell);
-  float age=fract(t*1.93+phase);
-  vec2 local=fract(p)-.5-.39*(vec2(phase,hash(cell+73.))-.5);
-  float r=length(local);
-  float front=r-.277*age;
-  float rip=sin(front*90.)*smoothstep(.0,.105,age)*(1.-age)*(1.-smoothstep(.008,.113,abs(front)));
-  return (local/max(r,.01))*rip;
+fn rings(p: vec2f, t: f32) -> vec2f {
+  let cell = floor(p);
+  let phase = hash(cell);
+  let age = fract(t * 1.93 + phase);
+  let local = fract(p) - 0.5 - 0.39 * (vec2f(phase, hash(cell + 73.0)) - 0.5);
+  let r = length(local);
+  let front = r - 0.277 * age;
+  let rip = sin(front * 90.0) * smoothstep(0.0, 0.105, age) * (1.0 - age) * (1.0 - smoothstep(0.008, 0.113, abs(front)));
+  return (local / max(r, 0.01)) * rip;
 }
-float drainageSample(vec2 q){
-  return texture2D(grading,(q+.5)/${drainageSize}.).r;
+fn drainageSample(q: vec2f) -> f32 {
+  return textureSampleLevel(grading, gradingSampler, (q + 0.5)/${drainageSize}.0, 0.0).r;
 }
-float waterMillimetres(vec2 road,float rut,float x,float cover){
-  vec2 q=vec2(road.x,-road.y);
-  float land=drainageSample(q*vec2(.41,.117));
-  float hollows=drainageSample(q*vec2(1.35,.69)+vec2(26.,0.));
-  float puddle=smoothstep(.42,.825,.66*land+.34*hollows);
-  float gutter=smoothstep(${kerb - 1.6},${kerb - 0.16},x)+(1.-smoothstep(${halfMedian + 0.08},${halfMedian + 1.12},x))*smoothstep(0.,${halfMedian},x);
-  return (.083+.22*hollows+.23*rut+.47*gutter+1.16*puddle)*(1.-.9*cover);
+fn waterMillimetres(road: vec2f, rut: f32, x: f32, cover: f32) -> f32 {
+  let q = vec2f(road.x, -road.y);
+  let land = drainageSample(q * vec2f(0.41, 0.117));
+  let hollows = drainageSample(q * vec2f(1.35, 0.69) + vec2f(26.0, 0.0));
+  let puddle = smoothstep(0.42, 0.825, 0.66 * land + 0.34 * hollows);
+  let gutter = smoothstep(${kerb - 1.6},${kerb - 0.16}, x) + (1.0 - smoothstep(${halfMedian + 0.08},${halfMedian + 1.12}, x)) * smoothstep(0.0,${halfMedian}, x);
+  return (0.083 + 0.22 * hollows + 0.23 * rut + 0.47 * gutter + 1.16 * puddle) * (1.0 - 0.9 * cover);
 }
-vec3 reflectedStreet(vec3 p,vec3 ray,vec3 n,float rough,float d){
-  vec3 r=reflect(ray,n);
-  float lens=mix(.72,2.1,smoothstep(1.,11.,d));
-  vec4 projected=wetMatrix*vec4(p+r*lens,1.);
-  vec2 uv=getGrabScreenPos(projected);
-  float film=rough*rough;
-  float footprint=float(textureSize(wetView,0).y)*.055*film;
-  float level=clamp(log2(max(.94,footprint)),0.,4.7);
-  float blur=.00176+film*.235;
-  vec2 streak=vec2(.02,1.)*blur;
-  vec3 colour=.34*texture2DLod(wetView,uv,level).rgb;
-  colour+=.226*(texture2DLod(wetView,uv-streak,level).rgb+texture2DLod(wetView,uv+streak,level).rgb);
-  colour+=.104*(texture2DLod(wetView,uv-2.46*streak,level+.54).rgb+texture2DLod(wetView,uv+2.46*streak,level+.54).rgb);
-  float fade=smoothstep(.0,.022,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
-  return mix(vec3(.029,.049,.067),colour,fade);
+fn reflectedStreet(p: vec3f, ray: vec3f, n: vec3f, rough: f32, d: f32) -> vec3f {
+  let r = reflect(ray, n);
+  let lens = mix(0.72, 2.1, smoothstep(1.0, 11.0, d));
+  let projected = uniform.wetMatrix * vec4f(p + r * lens, 1.0);
+  var uv = getGrabScreenPos(projected);
+  let film = rough * rough;
+  let footprint = f32(textureDimensions(wetView, 0).y) * 0.055 * film;
+  let level = clamp(log2(max(0.94, footprint)), 0.0, 4.7);
+  let blur = 0.00176 + film * 0.235;
+  var streak = vec2f(0.02, 1.0) * blur;
+  var colour = 0.34 * textureSampleLevel(wetView, wetViewSampler, uv, level).rgb;
+  colour += 0.226 * (textureSampleLevel(wetView, wetViewSampler, uv - streak, level).rgb + textureSampleLevel(wetView, wetViewSampler, uv + streak, level).rgb);
+  colour += 0.104 * (textureSampleLevel(wetView, wetViewSampler, uv - 2.46 * streak, level + 0.54).rgb + textureSampleLevel(wetView, wetViewSampler, uv + 2.46 * streak, level + 0.54).rgb);
+  let fade = smoothstep(0.0, 0.022, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+  return mix(vec3f(0.029, 0.049, 0.067), colour, fade);
 }
-void main(){
-  vec3 p=view_position+fromEye;
-  vec3 ray=fromEye;
-  float d=length(ray);
-  ray/=max(.001,d);
-  float x=abs(p.x);
-  float channel=x-${halfMedian};
-  float lane=centre(channel-${laneWidth / 2},${laneWidth});
-  bool bridge=-p.z>=${bridgeStart}.&&-p.z<=${bridgeEnd}.;
-  float junction=bridge?98.:centre(-p.z-${block / 2}.,${block}.);
-  vec2 road=p.xz;
-  vec2 aa=clamp(fwidth(road)*.62,vec2(.002),vec2(.14,.41));
-  float roadEdge=1.-smoothstep(${kerb - 0.04},${kerb},x);
-  float around=1.-smoothstep(27.,29.,abs(junction));
-  float medianEnd=1.-smoothstep(${junctionHalf - 0.1},${junctionHalf}.,abs(junction));
-  float marker=(1.-around)*step(.45,channel)*step(x,${kerb - 0.5})*mark(abs(lane)-1.75,.066,aa.x);
-  marker*=max(mark(centre(p.z,9.),1.79,aa.y),1.-smoothstep(41.,55.,abs(junction)));
-  float outer=mark(x-${kerb - 0.28},.066,aa.x)*(1.-medianEnd);
-  float inner=mark(x-${halfMedian + 0.26},.075,aa.x)*(1.-medianEnd);
-  float crossing=mark(abs(junction)-21.,2.8,aa.y)*mark(centre(p.x,1.04),.308,aa.x);
-  crossing*=step(1.71,x)*step(x,11.9);
-  float stopline=mark(junction*sign(p.x)-26.4,.21,aa.y)*step(1.82,x)*roadEdge;
-  float zn=centre(junction*sign(p.x)-44.,300.);
-  float arrow=max(mark(lane,.118,aa.x)*mark(zn-.8,1.62,aa.y),
-    mark(abs(lane)-.451*(zn+2.55),.137,aa.x)*mark(zn+1.65,.91,aa.y)) * roadEdge * step(0.,channel);
-  float flag=mark(-p.z-${finishLine}.,1.02,aa.y)*roadEdge;
-  float squares=mod(floor(p.x*2.)+floor(p.z*2.),2.);
-  float white=max(max(marker,outer),max(max(stopline,crossing),max(arrow,flag*squares)));
-  float close=1.-smoothstep(8.,39.,d);
-  float cover=viaductCover(-p.z);
-  float rut=1.-smoothstep(.07,.39,abs(abs(lane)-.83));
-  float depth=waterMillimetres(road,rut,x,cover);
-  float cleared=texture2D(tyreWash,road/vec2(${apron}.,-${spanLength}.)+vec2(.5,.0)).r;
-  cleared*=roadEdge*(1.-smoothstep(27.,49.,d));
-  depth*=1.-cleared*.61;
-  vec2 uv=road/4.04;
-  vec4 casting=utility(road,x,d,junction,min(.04,.5*(aa.x+aa.y)));
-  vec2 bend=vec2(drainageSample(road*.265),drainageSample(road*.65+16.))-.5;
-  vec2 fixes=road+vec2(.153,.187)*bend;
-  vec2 cracks=vec2(texture2D(fracture,fixes/3.,-.55).r,texture2D(fracture,(fixes.yx+1.35)/3.17,-.41).r);
-  float exposed=smoothstep(.21,.76,drainageSample(road*vec2(.394,.237)+.65));
-  float split=(1.-smoothstep(.078,.209,mix(cracks.x,cracks.y,smoothstep(.27,.53,bend.x))))*exposed;
-  float roll=1.-smoothstep(.165,.318,abs(abs(lane)-.84+.116*bend.x));
-  split*=1.-smoothstep(8.,32.,d);
-  vec3 aggregateRGB=texture2D(aggregate,uv,-.41).rgb;
-  float h=texture2D(asphaltHeight,uv,-.5).r;
-  vec2 grains=texture2D(asphaltNormal,uv,-.48).xy*2.-1.;
-  float dark=texture2D(worn,road*vec2(.238,.147),-.34).r;
-  vec2 wornN=texture2D(wearNormal,road*vec2(.36,.241),-.49).xy*2.-1.;
-  float grit=texture2D(worn,road*.97,-.43).r;
-  float flecks=clamp(.53+(h-.4)*1.92+(grit-.236)*1.12+.79*(cracks.x-.349),.07,1.32);
-  float broad=noise2d(road*vec2(1.47,.73));
-  float wash=(dark-.28)*.78+.17*(broad-.5);
-  float slick=smoothstep(.124,.874,depth+wash-1.94*(h-.4)-.21*(cracks.y-.34));
-  float filler=1.-smoothstep(.003,.026+aa.x,abs(abs(lane)-1.75+.071*(broad-.5)));
-  float seam=mark(centre(p.z+.033*(dark-.2)+step(0.,lane)*.22,29.3),.015,aa.y)*.65;
-  float service=centre(p.z+floor(channel/3.5)*7.91,41.);
-  float contract=hash(vec2(floor(channel/3.5),floor((p.z+floor(channel/3.5)*7.91+20.5)/41.)));
-  float band=lane+(contract-.49)*1.6+.069*(dark-.237);
-  float lengthOfCut=1.77+contract*1.76;
-  float widthOfCut=.397+.65*abs(contract-.37);
-  float repair=mark(band,widthOfCut,.004+aa.x)*mark(service+grit*.036,lengthOfCut,.011+aa.y);
-  float edgeTar=mark(abs(band)-widthOfCut,.011,aa.x)*mark(service,lengthOfCut,aa.y)+mark(abs(service)-lengthOfCut,.012,aa.y)*mark(band,widthOfCut,aa.x);
-  float drain=casting.a;
-  slick*=1.-.49*repair;
-  slick=mix(slick,.411+.288*casting.z,drain);
-  float wear=smoothstep(.122,.412,.688*h+grit*.413-.089*rut+.266*(dark-.232)+.57*(cracks.y-.338)-split*.17);
-  float pigment=clamp(max(white,inner)*wear*(1.-.44*filler),0.,1.);
-  vec3 bitumen=aggregateRGB*aggregateRGB*vec3(.156,.164,.174);
-  bitumen*=mix(.44,1.53,flecks)*(1.-.19*rut-.39*repair-.135*roll)*(1.-.57*max(max(filler,seam),min(1.,edgeTar)));
-  bitumen*=(1.-.29*slick)*(1.-.78*split);
-  vec3 paint=mix(vec3(.453,.457,.411),vec3(.692,.413,.043),inner);
-  vec3 base=mix(bitumen,paint*mix(.562,1.16,flecks),pigment);
-  base=mix(base,vec3(.213,.182,.145)*casting.z*casting.z,drain);
-  vec2 impact=rings(road*2.35,weather.x)+.72*rings(road*3.93+3.1,weather.x*1.41);
-  impact*=close*(1.-cover)*(1.-cleared*.73);
-  vec2 tilt=vec2(dark-.24,broad-.5)*vec2(.042,.025);
-  vec2 slope=(grains*.83+wornN*.47)*mix(.83,.065,slick)+tilt;
-  slope+=impact*(.017+.036*slick);
-  slope=mix(slope,casting.xy*.94,drain);
-  vec3 n=normalize(vec3(slope.x,1.,-slope.y));
-  vec3 diffuseN=normalize(vec3(grains.x+wornN.x,1.,-grains.y-wornN.y));
-  float rough=mix(.431,.142,slick)+.061*pigment+.147*(.54-flecks)-.037*roll;
-  rough=clamp(rough+.049*cover+.084*cleared,.085,.568);
-  rough=mix(rough,.362-.148*casting.z,drain);
-  diffuseN=mix(diffuseN,n,drain);
-  float contactShade;
-  vec3 glitter;
-  vec3 passing=movingLight(p,n,-ray,rough,contactShade,glitter);
-  vec3 spot=ledWhite*headlight(p)*2.12;
-  vec3 lit=base*(pools(p,diffuseN)+passing+spot*(1.12-.46*diffuseN.z));
-  vec3 reflection=reflectedStreet(p,ray,n,rough,d);
-  float grazing=oneMinus5(max(0.,dot(n,-ray)));
-  float fresnelWet=mix(.0204+.9796*grazing,.241+.59*grazing,drain);
-  float reflectivity=fresnelWet*mix(.36,.94,slick)*(1.-.65*pigment)*(1.-.46*cover);
-  vec3 glint=lampGlint(p,n,-ray,mix(vec3(.021),vec3(.237,.215,.198),drain),rough);
-  vec3 surface=mix(lit,reflection,reflectivity)+(glint+glitter)*(.42+.47*slick);
-  surface+=reflection*(.016+.044*slick)*(.42+.74*flecks)*(1.-pigment*.44)*(1.-cover*.82);
-  surface+=impact.y*impact.y*.034*overhead(p);
-  surface*=contactShade*(1.-.473*split)*mix(1.,smoothstep(.029,.296,casting.z),drain);
-  float stud=mark(abs(lane)-1.75,.054,aa.x)*mark(centre(p.z+3.,9.),.069,aa.y);
-  stud*=(1.-around)*step(.45,channel)*step(x,${kerb - 0.5})*(1.-smoothstep(25.,57.,d));
-  if(stud>.0001){
-    float lens=mark(abs(centre(p.z+3.,9.))-.041,.014,aa.y);
-    surface=mix(surface,vec3(.32,.33,.287)*(.16+.27*lens+headlight(p)*lens*2.7),stud);
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  let p = uniform.view_position + fromEye;
+  var ray = fromEye;
+  let d = length(ray);
+  ray /= max(0.001, d);
+  let x = abs(p.x);
+  let channel = x-${halfMedian};
+  let lane = centre(channel-${laneWidth / 2},${laneWidth});
+  let bridge = -p.z >= ${bridgeStart}.0 && -p.z <= ${bridgeEnd}.0;
+  let junction = select(centre(-p.z-${block / 2}.0,${block}.0), 98.0, bridge);
+  let road = p.xz;
+  let aa = clamp(fwidth(road) * 0.62, vec2f(0.002), vec2f(0.14, 0.41));
+  let roadEdge = 1.0 - smoothstep(${kerb - 0.04},${kerb}, x);
+  let around = 1.0 - smoothstep(27.0, 29.0, abs(junction));
+  let medianEnd = 1.0 - smoothstep(${junctionHalf - 0.1},${junctionHalf}.0, abs(junction));
+  var marker = (1.0 - around) * step(0.45, channel) * step(x,${kerb - 0.5}) * mark(abs(lane) - 1.75, 0.066, aa.x);
+  marker *= max(mark(centre(p.z, 9.0), 1.79, aa.y), 1.0 - smoothstep(41.0, 55.0, abs(junction)));
+  let outer = mark(x-${kerb - 0.28}, 0.066, aa.x) * (1.0 - medianEnd);
+  let inner = mark(x-${halfMedian + 0.26}, 0.075, aa.x) * (1.0 - medianEnd);
+  var crossing = mark(abs(junction) - 21.0, 2.8, aa.y) * mark(centre(p.x, 1.04), 0.308, aa.x);
+  crossing *= step(1.71, x) * step(x, 11.9);
+  let stopline = mark(junction * sign(p.x) - 26.4, 0.21, aa.y) * step(1.82, x) * roadEdge;
+  let zn = centre(junction * sign(p.x) - 44.0, 300.0);
+  let arrow = max(mark(lane, 0.118, aa.x) * mark(zn - 0.8, 1.62, aa.y),
+    mark(abs(lane) - 0.451 * (zn + 2.55), 0.137, aa.x) * mark(zn + 1.65, 0.91, aa.y)) * roadEdge * step(0.0, channel);
+  let flag = mark(-p.z-${finishLine}.0, 1.02, aa.y) * roadEdge;
+  let check = floor(p.x * 2.0) + floor(p.z * 2.0);
+  let squares = 2.0 * fract(check * 0.5);
+  let white = max(max(marker, outer), max(max(stopline, crossing), max(arrow, flag * squares)));
+  let close = 1.0 - smoothstep(8.0, 39.0, d);
+  let cover = viaductCover(-p.z);
+  let rut = 1.0 - smoothstep(0.07, 0.39, abs(abs(lane) - 0.83));
+  var depth = waterMillimetres(road, rut, x, cover);
+  var cleared = textureSampleLevel(tyreWash, tyreWashSampler, road / vec2f(${apron}.0,-${spanLength}.0) + vec2f(0.5, 0.0), 0.0).r;
+  cleared *= roadEdge * (1.0 - smoothstep(27.0, 49.0, d));
+  depth *= 1.0 - cleared * 0.61;
+  var uv = road / 4.04;
+  let casting = utility(road, x, d, junction, min(0.04, 0.5 * (aa.x + aa.y)));
+  let bend = vec2f(drainageSample(road * 0.265), drainageSample(road * 0.65 + 16.0)) - 0.5;
+  let fixes = road + vec2f(0.153, 0.187) * bend;
+  let cracks = vec2f(textureSampleBias(fracture, fractureSampler, fixes / 3.0, -0.55).r, textureSampleBias(fracture, fractureSampler, (fixes.yx + 1.35) / 3.17, -0.41).r);
+  let exposed = smoothstep(0.21, 0.76, drainageSample(road * vec2f(0.394, 0.237) + 0.65));
+  var split = (1.0 - smoothstep(0.078, 0.209, mix(cracks.x, cracks.y, smoothstep(0.27, 0.53, bend.x)))) * exposed;
+  let roll = 1.0 - smoothstep(0.165, 0.318, abs(abs(lane) - 0.84 + 0.116 * bend.x));
+  split *= 1.0 - smoothstep(8.0, 32.0, d);
+  let aggregateRGB = textureSampleBias(aggregate, aggregateSampler, uv, -0.41).rgb;
+  let h = textureSampleBias(asphaltHeight, asphaltHeightSampler, uv, -0.5).r;
+  let grains = textureSampleBias(asphaltNormal, asphaltNormalSampler, uv, -0.48).xy * 2.0 - 1.0;
+  let dark = textureSampleBias(worn, wornSampler, road * vec2f(0.238, 0.147), -0.34).r;
+  let wornN = textureSampleBias(wearNormal, wearNormalSampler, road * vec2f(0.36, 0.241), -0.49).xy * 2.0 - 1.0;
+  let grit = textureSampleBias(worn, wornSampler, road * 0.97, -0.43).r;
+  let flecks = clamp(0.53 + (h - 0.4) * 1.92 + (grit - 0.236) * 1.12 + 0.79 * (cracks.x - 0.349), 0.07, 1.32);
+  let broad = noise2d(road * vec2f(1.47, 0.73));
+  let wash = (dark - 0.28) * 0.78 + 0.17 * (broad - 0.5);
+  var slick = smoothstep(0.124, 0.874, depth + wash - 1.94 * (h - 0.4) - 0.21 * (cracks.y - 0.34));
+  let filler = 1.0 - smoothstep(0.003, 0.026 + aa.x, abs(abs(lane) - 1.75 + 0.071 * (broad - 0.5)));
+  let seam = mark(centre(p.z + 0.033 * (dark - 0.2) + step(0.0, lane) * 0.22, 29.3), 0.015, aa.y) * 0.65;
+  let service = centre(p.z + floor(channel / 3.5) * 7.91, 41.0);
+  let contract = hash(vec2f(floor(channel / 3.5), floor((p.z + floor(channel / 3.5) * 7.91 + 20.5) / 41.0)));
+  let band = lane + (contract - 0.49) * 1.6 + 0.069 * (dark - 0.237);
+  let lengthOfCut = 1.77 + contract * 1.76;
+  let widthOfCut = 0.397 + 0.65 * abs(contract - 0.37);
+  let repair = mark(band, widthOfCut, 0.004 + aa.x) * mark(service + grit * 0.036, lengthOfCut, 0.011 + aa.y);
+  let edgeTar = mark(abs(band) - widthOfCut, 0.011, aa.x) * mark(service, lengthOfCut, aa.y) + mark(abs(service) - lengthOfCut, 0.012, aa.y) * mark(band, widthOfCut, aa.x);
+  let drain = casting.a;
+  slick *= 1.0 - 0.49 * repair;
+  slick = mix(slick, 0.411 + 0.288 * casting.z, drain);
+  var wear = smoothstep(0.122, 0.412, 0.688 * h + grit * 0.413 - 0.089 * rut + 0.266 * (dark - 0.232) + 0.57 * (cracks.y - 0.338) - split * 0.17);
+  let pigment = clamp(max(white, inner) * wear * (1.0 - 0.44 * filler), 0.0, 1.0);
+  var bitumen = aggregateRGB * aggregateRGB * vec3f(0.156, 0.164, 0.174);
+  bitumen *= mix(0.44, 1.53, flecks) * (1.0 - 0.19 * rut - 0.39 * repair - 0.135 * roll) * (1.0 - 0.57 * max(max(filler, seam), min(1.0, edgeTar)));
+  bitumen *= (1.0 - 0.29 * slick) * (1.0 - 0.78 * split);
+  let paint = mix(vec3f(0.453, 0.457, 0.411), vec3f(0.692, 0.413, 0.043), inner);
+  var base = mix(bitumen, paint * mix(0.562, 1.16, flecks), pigment);
+  base = mix(base, vec3f(0.213, 0.182, 0.145) * casting.z * casting.z, drain);
+  var impact = rings(road * 2.35, uniform.weather.x) + 0.72 * rings(road * 3.93 + 3.1, uniform.weather.x * 1.41);
+  impact *= close * (1.0 - cover) * (1.0 - cleared * 0.73);
+  let tilt = vec2f(dark - 0.24, broad - 0.5) * vec2f(0.042, 0.025);
+  var slope = (grains * 0.83 + wornN * 0.47) * mix(0.83, 0.065, slick) + tilt;
+  slope += impact * (0.017 + 0.036 * slick);
+  slope = mix(slope, casting.xy * 0.94, drain);
+  let n = normalize(vec3f(slope.x, 1.0, -slope.y));
+  var diffuseN = normalize(vec3f(grains.x + wornN.x, 1.0, -grains.y - wornN.y));
+  var rough = mix(0.431, 0.142, slick) + 0.061 * pigment + 0.147 * (0.54 - flecks) - 0.037 * roll;
+  rough = clamp(rough + 0.049 * cover + 0.084 * cleared, 0.085, 0.568);
+  rough = mix(rough, 0.362 - 0.148 * casting.z, drain);
+  diffuseN = mix(diffuseN, n, drain);
+  let passing = movingLight(p, n, -ray, rough);
+  let spot = ledWhite * headlight(p) * 2.12;
+  let lit = base * (pools(p, diffuseN) + passing.radiance + spot * (1.12 - 0.46 * diffuseN.z));
+  let reflection = reflectedStreet(p, ray, n, rough, d);
+  let grazing = oneMinus5(max(0.0, dot(n, -ray)));
+  let fresnelWet = mix(0.0204 + 0.9796 * grazing, 0.241 + 0.59 * grazing, drain);
+  let reflectivity = fresnelWet * mix(0.36, 0.94, slick) * (1.0 - 0.65 * pigment) * (1.0 - 0.46 * cover);
+  let glint = lampGlint(p, n, -ray, mix(vec3f(0.021), vec3f(0.237, 0.215, 0.198), drain), rough);
+  var surface = mix(lit, reflection, reflectivity) + (glint + passing.glitter) * (0.42 + 0.47 * slick);
+  surface += reflection * (0.016 + 0.044 * slick) * (0.42 + 0.74 * flecks) * (1.0 - pigment * 0.44) * (1.0 - cover * 0.82);
+  surface += impact.y * impact.y * 0.034 * overhead(p);
+  surface *= passing.contact * (1.0 - 0.473 * split) * mix(1.0, smoothstep(0.029, 0.296, casting.z), drain);
+  var stud = mark(abs(lane) - 1.75, 0.054, aa.x) * mark(centre(p.z + 3.0, 9.0), 0.069, aa.y);
+  stud *= (1.0 - around) * step(0.45, channel) * step(x,${kerb - 0.5}) * (1.0 - smoothstep(25.0, 57.0, d));
+  if (stud > 0.0001) {
+    let lens = mark(abs(centre(p.z + 3.0, 9.0)) - 0.041, 0.014, aa.y);
+    surface = mix(surface, vec3f(0.32, 0.33, 0.287) * (0.16 + 0.27 * lens + headlight(p) * lens * 2.7), stud);
   }
-  vec2 delta=p.xz-ridePose.xy;
-  vec2 forward=vec2(sin(ridePose.z),-cos(ridePose.z));
-  vec2 contact=vec2(dot(delta,vec2(-forward.y,forward.x)),-dot(delta,forward));
-  vec2 silhouette=contact*vec2(1.85,.89)+vec2(0.,.61);
-  surface*=1.-.93*exp(-dot(silhouette,silhouette)*1.43);
-  float glow=exp(-4.3*contact.x*contact.x-.66*abs(contact.y-1.1))*smoothstep(.05,.81,contact.y);
-  surface+=brakeRed*(.018+.099*weather.z)*glow*flecks;
-  surface*=1.-.54*max(smoothstep(${kerb - 0.58},${kerb},x),1.-smoothstep(${halfMedian},${halfMedian + 0.46},x))*(1.-medianEnd)*roadEdge;
-  if(bridge && x>15.5){
-    vec2 shift=vec2(0.,weather.x*.071);
-    vec2 current=texture2D(asphaltNormal,road*vec2(.044,.094)+shift).rg-.5;
-    vec2 river=getGrabScreenPos(wetMatrix*vec4(p,1.))+vec2(.053,.43)*current;
-    surface=vec3(.007,.021,.047)+.78*texture2D(wetView,river).rgb;
+  let delta = p.xz - uniform.ridePose.xy;
+  let forward = vec2f(sin(uniform.ridePose.z), -cos(uniform.ridePose.z));
+  let contact = vec2f(dot(delta, vec2f(-forward.y, forward.x)), -dot(delta, forward));
+  let silhouette = contact * vec2f(1.85, 0.89) + vec2f(0.0, 0.61);
+  surface *= 1.0 - 0.93 * exp(-dot(silhouette, silhouette) * 1.43);
+  let glow = exp(-4.3 * contact.x * contact.x - 0.66 * abs(contact.y - 1.1)) * smoothstep(0.05, 0.81, contact.y);
+  surface += brakeRed * (0.018 + 0.099 * uniform.weather.z) * glow * flecks;
+  surface *= 1.0 - 0.54 * max(smoothstep(${kerb - 0.58},${kerb}, x), 1.0 - smoothstep(${halfMedian},${halfMedian + 0.46}, x)) * (1.0 - medianEnd) * roadEdge;
+  let riverUV = road * vec2f(0.044, 0.094);
+  let riverDx = dpdx(riverUV);
+  let riverDy = dpdy(riverUV);
+  if (bridge && x > 15.5) {
+    let shift = vec2f(0.0, uniform.weather.x * 0.071);
+    let current = textureSampleGrad(asphaltNormal, asphaltNormalSampler, riverUV + shift, riverDx, riverDy).rg - 0.5;
+    let river = getGrabScreenPos(uniform.wetMatrix * vec4f(p, 1.0)) + vec2f(0.053, 0.43) * current;
+    surface = vec3f(0.007, 0.021, 0.047) + 0.78 * textureSampleLevel(wetView, wetViewSampler, river, 0.0).rgb;
   }
-  gl_FragColor=vec4(displayLight(haze(surface,p,d*.79)),1.);
+  output.color = vec4f(displayLight(haze(surface, p, d * 0.79)), 1.0);
+  return output;
 }`
 
 export function carriageway(
@@ -248,10 +265,11 @@ export function carriageway(
     new ShaderMaterial({
       uniqueName: 'Water film',
       attributes: { aPosition: SEMANTIC_POSITION },
-      vertexGLSL,
-      fragmentGLSL: withDepth(fragmentGLSL),
+      vertexWGSL,
+      fragmentWGSL: withDepth(fragmentWGSL),
     }),
   )
+  mat.setParameter('wetView', lights.maps.sky)
   mat.setParameter('wetMatrix', planar.viewProjectionMatrix.data)
   const level = new Texture(lights.app.graphicsDevice, {
     name: 'Surface drainage',

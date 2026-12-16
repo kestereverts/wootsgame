@@ -1,11 +1,17 @@
 import {
-  type Application,
+  type AppBase,
   BoundingBox,
   calculateNormals,
   Entity,
   type Material,
   Mesh,
   MeshInstance,
+  SEMANTIC_COLOR,
+  SEMANTIC_NORMAL,
+  SEMANTIC_POSITION,
+  SEMANTIC_TEXCOORD0,
+  TYPE_FLOAT32,
+  TYPE_UINT8,
   Vec3,
   VertexBuffer,
   VertexFormat,
@@ -90,8 +96,18 @@ export class Batch {
     this.face(c, ...high)
     this.face(c, ...low.reverse())
   }
-  mesh(app: Application, up = false, uv?: number[]) {
-    const mesh = new Mesh(app.graphicsDevice)
+  mesh(app: AppBase, up = false, uv?: number[]) {
+    const device = app.graphicsDevice
+    const mesh = new Mesh(device)
+    // PlayCanvas includes stream offsets in its WebGPU pipeline key. Interleave
+    // the attributes so batches with different vertex counts share a layout.
+    const format = new VertexFormat(device, [
+      { semantic: SEMANTIC_POSITION, components: 3, type: TYPE_FLOAT32 },
+      { semantic: SEMANTIC_NORMAL, components: 3, type: TYPE_FLOAT32 },
+      { semantic: SEMANTIC_COLOR, components: 4, type: TYPE_UINT8, normalize: true },
+      ...(uv ? [{ semantic: SEMANTIC_TEXCOORD0, components: 2, type: TYPE_FLOAT32 }] : []),
+    ])
+    mesh.vertexBuffer = new VertexBuffer(device, format, this.p.length / 3)
     mesh.setPositions(this.p)
     mesh.setNormals(up ? this.p.map((_, i) => (i % 3 === 1 ? 1 : 0)) : calculateNormals(this.p, this.indices))
     if (uv) mesh.setUvs(0, uv)
@@ -105,7 +121,7 @@ export function only(entity: Entity, layer: number) {
   if (entity.render) entity.render.layers = [layer]
 }
 
-export function draw(app: Application, name: string, mesh: Mesh, mat: Material, cast = true, sites?: Site[]) {
+export function draw(app: AppBase, name: string, mesh: Mesh, mat: Material, cast = true, sites?: Site[]) {
   const part = new Entity(name)
   const mi = new MeshInstance(mesh, mat)
   part.addComponent('render', { meshInstances: [mi], castShadows: cast })

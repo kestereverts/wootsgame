@@ -1,8 +1,8 @@
-import { type Application, PIXELFORMAT_R8, Texture } from 'playcanvas'
+import { type AppBase, PIXELFORMAT_R8, Texture } from 'playcanvas'
 
 // Height stamps share a single channel. The road lights the ribs and the film
 // between them using the same view and reflection as the surrounding asphalt.
-export function ironwork(app: Application) {
+export function ironwork(app: AppBase) {
   const size = 384
   const stamp = document.createElement('canvas')
   stamp.width = size
@@ -86,26 +86,27 @@ export function ironwork(app: Application) {
 }
 
 export const inlays = `
-uniform sampler2D drains;
-vec4 utility(vec2 road,float x,float d,float junction,float aa){
-  vec4 outlay=vec4(0.);
-  if(d>57. || abs(junction)<28. || x>12.16)return outlay;
-  float shift=road.x<0.?0.:21.7;
-  float row=floor((road.y+shift+23.5)/47.);
-  float r=hash(vec2(row,shift));
-  float lateral=r>.64?8.108:r>.33?5.84:10.91;
-  vec2 q=vec2((x-lateral)*sign(road.x),centre(road.y+shift,47.)+r*8.-4.);
-  vec2 gutter=vec2(x-11.698,centre(road.y+shift+4.3,17.1));
-  float gate=max(abs(gutter.x)*1.51,abs(gutter.y));
-  bool grid=gate<.408;
-  float edge=grid?gate-.368:length(q)-.392;
-  if(edge>.05)return outlay;
-  float mask=(1.-smoothstep(-aa,aa,edge))*(1.-smoothstep(23.,56.,d));
-  vec2 uv=grid?gutter*vec2(1.94,.639)+vec2(.5,.75):q*vec2(1.23,.615)+vec2(.5,.25);
-  float level=clamp(log2(.38*d),.24,5.1);
-  vec2 eps=exp2(level)*vec2(.0026,.0013);
-  float h=texture2DLod(drains,uv,level).r;
-  vec2 gradient=vec2(texture2DLod(drains,uv+vec2(eps.x,0.),level).r,texture2DLod(drains,uv+vec2(0.,eps.y),level).r)-h;
-  return vec4(gradient*vec2(grid?-sign(road.x):-1.,1.),h,mask);
+var drains: texture_2d<f32>;
+var drainsSampler: sampler;
+fn utility(road: vec2f, x: f32, d: f32, junction: f32, aa: f32) -> vec4f {
+  let outlay = vec4f(0.0);
+  if (d > 57.0 || abs(junction) < 28.0 || x > 12.16) { return outlay; }
+  let shift = select(21.7, 0.0, road.x < 0.0);
+  let row = floor((road.y + shift + 23.5) / 47.0);
+  let r = hash(vec2f(row, shift));
+  let lateral = select(select(10.91, 5.84, r > 0.33), 8.108, r > 0.64);
+  let q = vec2f((x - lateral) * sign(road.x), centre(road.y + shift, 47.0) + r * 8.0 - 4.0);
+  let gutter = vec2f(x - 11.698, centre(road.y + shift + 4.3, 17.1));
+  let gate = max(abs(gutter.x) * 1.51, abs(gutter.y));
+  let grid = gate < 0.408;
+  let edge = select(length(q) - 0.392, gate - 0.368, grid);
+  if (edge > 0.05) { return outlay; }
+  let mask = (1.0 - smoothstep(-aa, aa, edge)) * (1.0 - smoothstep(23.0, 56.0, d));
+  var uv = select(q * vec2f(1.23, 0.615) + vec2f(0.5, 0.25), gutter * vec2f(1.94, 0.639) + vec2f(0.5, 0.75), grid);
+  let level = clamp(log2(0.38 * d), 0.24, 5.1);
+  let eps = exp2(level) * vec2f(0.0026, 0.0013);
+  let h = textureSampleLevel(drains, drainsSampler, uv, level).r;
+  let gradient = vec2f(textureSampleLevel(drains, drainsSampler, uv + vec2f(eps.x, 0.0), level).r, textureSampleLevel(drains, drainsSampler, uv + vec2f(0.0, eps.y), level).r) - h;
+  return vec4f(gradient * vec2f(select(-1.0, -sign(road.x), grid), 1.0), h, mask);
 }
 `

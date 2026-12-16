@@ -20,75 +20,86 @@ import { Fabric, finish, instance, type Streetscape } from './geometry.ts'
 import { type Lights, withDepth } from './light.ts'
 
 const attributes = { p: SEMANTIC_POSITION, tex: SEMANTIC_TEXCOORD0 }
-const vertexGLSL = `
-attribute vec3 p;
-attribute vec2 tex;
-uniform mat4 matrix_model;
+const vertexWGSL = `
+attribute p: vec3f;
+attribute tex: vec2f;
+uniform matrix_model: mat4x4f;
 ${projection}
-varying vec2 uv;
-void main(){
-  gl_Position=projectRelative(relativePoint(matrix_model,p));
-  uv=tex;
+varying uv: vec2f;
+@vertex
+fn vertexMain(input: VertexInput) -> VertexOutput {
+  var output: VertexOutput;
+  output.position = projectRelative(relativePoint(uniform.matrix_model, p));
+  output.uv = tex;
+  return output;
 }
 `
 const panel =
   output +
   `
-uniform vec4 gauges;
-uniform sampler2D bezel;
-varying vec2 uv;
-float bar(vec2 p,vec2 a,vec2 b){
-  vec2 v=b-a;
-  vec2 q=p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.);
-  return 1.-smoothstep(.043,.085,length(q));
+uniform gauges: vec4f;
+var bezel: texture_2d<f32>;
+var bezelSampler: sampler;
+varying uv: vec2f;
+fn bar(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let v = b - a;
+  let q = p - a - v * clamp(dot(p - a, v) / dot(v, v), 0.0, 1.0);
+  return 1.0 - smoothstep(0.043, 0.085, length(q));
 }
-float digit(vec2 p,int value){
-  if(value<0)return 0.;
-  const int bits[10]=int[10](63,6,91,79,102,109,125,7,127,111);
-  int mask=bits[value%10];
-  float l=0.;
-  if((mask&1)>0)l+=bar(p,vec2(.07,1.),vec2(.51,1.));
-  if((mask&2)>0)l+=bar(p,vec2(.58,.93),vec2(.58,.57));
-  if((mask&4)>0)l+=bar(p,vec2(.58,.43),vec2(.58,.07));
-  if((mask&8)>0)l+=bar(p,vec2(.07,0.),vec2(.51,0.));
-  if((mask&16)>0)l+=bar(p,vec2(0.,.07),vec2(0.,.43));
-  if((mask&32)>0)l+=bar(p,vec2(0.,.57),vec2(0.,.93));
-  if((mask&64)>0)l+=bar(p,vec2(.07,.5),vec2(.51,.5));
-  return min(1.,l);
+fn digit(p: vec2f, value: i32) -> f32 {
+  if (value < 0) { return 0.0; }
+  let bits = array<i32, 10>(63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
+  let mask = bits[value%10];
+  var l = 0.0;
+  if ((mask&1) > 0) { l += bar(p, vec2f(0.07, 1.0), vec2f(0.51, 1.0)); }
+  if ((mask&2) > 0) { l += bar(p, vec2f(0.58, 0.93), vec2f(0.58, 0.57)); }
+  if ((mask&4) > 0) { l += bar(p, vec2f(0.58, 0.43), vec2f(0.58, 0.07)); }
+  if ((mask&8) > 0) { l += bar(p, vec2f(0.07, 0.0), vec2f(0.51, 0.0)); }
+  if ((mask&16) > 0) { l += bar(p, vec2f(0.0, 0.07), vec2f(0.0, 0.43)); }
+  if ((mask&32) > 0) { l += bar(p, vec2f(0.0, 0.57), vec2f(0.0, 0.93)); }
+  if ((mask&64) > 0) { l += bar(p, vec2f(0.07, 0.5), vec2f(0.51, 0.5)); }
+  return min(1.0, l);
 }
-void main(){
-  vec3 c=texture2D(bezel,vec2(uv.x,1.-uv.y)).rgb;
-  int speed=int(gauges.x+.5);
-  vec2 p=vec2((uv.x-.044)*4.76,(uv.y-.217)*2.23);
-  p.x-=p.y*.072;
-  float l=digit(p,speed>=100?speed/100:-1)+digit(p-vec2(.83,0.),speed>=10?speed/10:-1)+digit(p-vec2(1.66,0.),speed);
-  c+=vec3(.71,1.,1.)*l*1.52;
-  vec2 gear=vec2((uv.x-.801)*5.97,(uv.y-.227)*2.522);
-  gear.x-=gear.y*.04;
-  float neutral=bar(gear,vec2(0.,0.),vec2(0.,1.))+bar(gear,vec2(0.,1.),vec2(.58,0.))+bar(gear,vec2(.58,0.),vec2(.58,1.));
-  float reverse=bar(gear,vec2(0.,0.),vec2(0.,1.))+bar(gear,vec2(0.,1.),vec2(.55,1.))
-    +bar(gear,vec2(.55,1.),vec2(.55,.53))+bar(gear,vec2(.55,.53),vec2(0.,.53))
-    +bar(gear,vec2(.17,.53),vec2(.58,0.));
-  c+=vec3(.117,1.,.843)*(gauges.y<0.?reverse:gauges.y<.5?neutral:digit(gear,int(gauges.y)))*1.49;
-  if(uv.x>.608&&uv.x<.656&&uv.y>.309&&uv.y<.375)c+=vec3(.71,.15,.043)*gauges.a;
-  if(uv.y>.743 && uv.y<.836 && uv.x>.034 && uv.x<.959){
-    float r=(uv.x-.034)/.925;
-    vec3 glow=mix(vec3(.091,1.,.86),vec3(1.,.017,.088),smoothstep(.62,.86,r));
-    c+=glow*step(.14,fract(r*33.))*(r<gauges.z?1.69:.079);
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  var c = textureSample(bezel, bezelSampler, vec2f(uv.x, 1.0 - uv.y)).rgb;
+  let speed = i32(uniform.gauges.x + 0.5);
+  var p = vec2f((uv.x - 0.044) * 4.76, (uv.y - 0.217) * 2.23);
+  p.x -= p.y * 0.072;
+  var l = digit(p, select(-1, speed / 100, speed >= 100)) + digit(p - vec2f(0.83, 0.0), select(-1, speed / 10, speed >= 10)) + digit(p - vec2f(1.66, 0.0), speed);
+  c += vec3f(0.71, 1.0, 1.0) * l * 1.52;
+  var gear = vec2f((uv.x - 0.801) * 5.97, (uv.y - 0.227) * 2.522);
+  gear.x -= gear.y * 0.04;
+  let neutral = bar(gear, vec2f(0.0, 0.0), vec2f(0.0, 1.0)) + bar(gear, vec2f(0.0, 1.0), vec2f(0.58, 0.0)) + bar(gear, vec2f(0.58, 0.0), vec2f(0.58, 1.0));
+  let reverse = bar(gear, vec2f(0.0, 0.0), vec2f(0.0, 1.0)) + bar(gear, vec2f(0.0, 1.0), vec2f(0.55, 1.0))
+    +bar(gear, vec2f(0.55, 1.0), vec2f(0.55, 0.53)) + bar(gear, vec2f(0.55, 0.53), vec2f(0.0, 0.53))
+    +bar(gear, vec2f(0.17, 0.53), vec2f(0.58, 0.0));
+  c += vec3f(0.117, 1.0, 0.843) * (select(select(digit(gear, i32(uniform.gauges.y)), neutral, uniform.gauges.y < 0.5), reverse, uniform.gauges.y < 0.0)) * 1.49;
+  if (uv.x > 0.608 && uv.x < 0.656 && uv.y > 0.309 && uv.y < 0.375) { c += vec3f(0.71, 0.15, 0.043) * uniform.gauges.a; }
+  if (uv.y > 0.743 && uv.y < 0.836 && uv.x > 0.034 && uv.x < 0.959) {
+    let r = (uv.x - 0.034) / 0.925;
+    let glow = mix(vec3f(0.091, 1.0, 0.86), vec3f(1.0, 0.017, 0.088), smoothstep(0.62, 0.86, r));
+    c += glow * step(0.14, fract(r * 33.0)) * (select(0.079, 1.69, r<uniform.gauges.z));
   }
-  gl_FragColor=vec4(displayLight(c),1.);
+  output.color = vec4f(displayLight(c), 1.0);
+  return output;
 }
 `
 const mirror =
   output +
   `
-uniform sampler2D traffic;
-varying vec2 uv;
-void main(){
-  vec2 p=abs(vec2(fract(uv.x*2.),uv.y)-.5);
-  if(length(max((p-.31)*vec2(1.3,1.),vec2(0.)))>.215)discard;
-  vec3 view=texture2D(traffic,vec2(1.-uv.x,1.-uv.y)).rgb;
-  gl_FragColor=vec4(displayLight(view*vec3(.71,.91,1.)+.017),1.);
+var traffic: texture_2d<f32>;
+var trafficSampler: sampler;
+varying uv: vec2f;
+@fragment
+fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+  var output: FragmentOutput;
+  var p = abs(vec2f(fract(uv.x * 2.0), uv.y) - 0.5);
+  if (length(max((p - 0.31) * vec2f(1.3, 1.0), vec2f(0.0))) > 0.215) { discard; }
+  let view = textureSampleLevel(traffic, trafficSampler, vec2f(1.0 - uv.x, 1.0 - uv.y), 0.0).rgb;
+  output.color = vec4f(displayLight(view * vec3f(0.71, 0.91, 1.0) + 0.017), 1.0);
+  return output;
 }
 `
 
@@ -153,8 +164,8 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
     new ShaderMaterial({
       uniqueName: '404 instruments',
       attributes,
-      vertexGLSL,
-      fragmentGLSL: withDepth(panel),
+      vertexWGSL,
+      fragmentWGSL: withDepth(panel),
     }),
   )
   const values = new Float32Array(4)
@@ -218,8 +229,8 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
     new ShaderMaterial({
       uniqueName: 'Iridium mirrors',
       attributes,
-      vertexGLSL,
-      fragmentGLSL: withDepth(mirror),
+      vertexWGSL,
+      fragmentWGSL: withDepth(mirror),
     }),
   )
   view.setParameter('traffic', map)

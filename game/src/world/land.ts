@@ -1,4 +1,4 @@
-import type { Application } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
 import { fenceX, fenceZ } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation, lane, planting } from './layout.ts'
@@ -7,7 +7,7 @@ import { Batch, draw, only, shade } from './mesh.ts'
 import { groves } from './trees.ts'
 
 const { abs, sin } = Math
-export function terrain(app: Application, m: Surfaces, layer: number, rear: number) {
+export function terrain(app: AppBase, m: Surfaces, layer: number, rear: number) {
   const random = stream(speedrunSeed, 'meadow')
   const terrainMesh = new Batch()
   function axis(n: number) {
@@ -85,7 +85,7 @@ export function terrain(app: Application, m: Surfaces, layer: number, rear: numb
   only(draw(app, 'Reflected meadow', low.mesh(app), m.ground, false), rear)
 }
 
-export function woodland(app: Application, m: Surfaces, layer: number, rear: number) {
+export function woodland(app: AppBase, m: Surfaces, layer: number, rear: number) {
   const { poplars, oaks, groups } = planting()
   groves(app, m, layer, rear, poplars, oaks, groups)
 }

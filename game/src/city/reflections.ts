@@ -1,4 +1,4 @@
-import { type Application, Entity, Layer, type RenderComponent, type Texture, Vec3 } from 'playcanvas'
+import { type AppBase, Entity, Layer, type RenderComponent, type Texture, Vec3 } from 'playcanvas'
 import { PlanarRenderer } from 'playcanvas/scripts/esm/planar-renderer.mjs'
 import type { Quality } from '../world/light.ts'
 import type { BusCamera } from './cameras.ts'
@@ -52,7 +52,7 @@ function pane(bus: Entity, camera: Entity, layer: Layer, id: number) {
 }
 
 export function reflections(
-  app: Application,
+  app: AppBase,
   camera: Entity,
   root: Entity,
   bus: ReturnType<typeof fleet>,
@@ -79,6 +79,9 @@ export function reflections(
   const materials = [light.panes, light.windshield, light.bus]
   const on = new Float32Array(4)
   for (const material of materials) {
+    material.setParameter('reflectFront', sky)
+    material.setParameter('reflectTail', sky)
+    material.setParameter('reflectEnd', sky)
     material.setParameter('reflectFrontVP', leading.matrix)
     material.setParameter('reflectTailVP', trailing.matrix)
     material.setParameter('reflectEndVP', end.matrix)
@@ -88,7 +91,11 @@ export function reflections(
   return (mode: BusCamera, q: Quality) => {
     const outside = (mode === 'chase' || mode === 'scenic') && q !== 'low'
     const inside = mode === 'saloon' || mode === 'kerb' || mode === 'cab'
-    light.panes.opacity = inside ? 0.089 : 0.744
+    const opacity = inside ? 0.089 : 0.744
+    if (light.panes.opacity !== opacity) {
+      light.panes.opacity = opacity
+      light.panes.update()
+    }
     const eye = offset.sub2(camera.getPosition(), bus.front.getPosition())
     const aft = eye.dot(bus.back.forward) < 0
     const headSide = eye.dot(bus.front.right)

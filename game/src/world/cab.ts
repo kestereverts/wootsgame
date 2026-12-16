@@ -1,4 +1,4 @@
-import { type Application, Color, Entity, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
+import { type AppBase, Color, Entity, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
 import { cells } from '../simulation/field.ts'
 import type { View } from '../simulation/harvest.ts'
 
@@ -33,7 +33,7 @@ function permit(c: CanvasRenderingContext2D) {
   c.restore()
 }
 
-export function instrument(app: Application, vehicle: Entity, layer: number) {
+export function instrument(app: AppBase, vehicle: Entity, layer: number) {
   const panel = new Entity('Grain monitor')
   const display = document.createElement('canvas')
   display.width = 512

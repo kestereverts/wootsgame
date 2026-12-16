@@ -1,7 +1,7 @@
-import { ADDRESS_REPEAT, type Application, Asset, AssetListLoader, Entity, type Texture } from 'playcanvas'
+import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type Texture } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { streets } from '../simulation/streets.ts'
-import { compressed, load, model } from '../world/assets.ts'
+import { compressed, load, model, sceneStep } from '../world/assets.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { blocks } from './blocks.ts'
 import { type BusCamera, type Direction, viewpoints } from './cameras.ts'
@@ -27,7 +27,7 @@ import { warm } from './warm.ts'
 const names = ['asphalt', 'asphalt-normal', 'limestone', 'limestone-normal'] as const
 export type CityMaps = Record<(typeof names)[number], Texture>
 export async function buildCity(
-  app: Application,
+  app: AppBase,
   camera: Entity,
   detail: number,
   rear: number,
@@ -50,8 +50,7 @@ export async function buildCity(
     const surfaces = names.map(
       (name) => new Asset(name, 'texture', { url: `./textures/${name}.webp` }, { srgb: false }),
     )
-    await load(new AssetListLoader([vehicle, ...surfaces], app.assets))
-    abort.signal.throwIfAborted()
+    await load(app, [vehicle, ...surfaces], abort.signal)
     if (!vehicle.resource) throw new Error('Fleet 317 is missing')
     const maps = {} as CityMaps
     for (const [i, name] of names.entries()) {
@@ -73,13 +72,9 @@ export async function buildCity(
     const signs = new Lettering()
     const bus = fleet(app, vehicle.resource, light, detail, rear)
     stage()
-    const next = async () => {
+    const next = () => {
       stage()
-      await new Promise<void>((resolve) => {
-        if (preheat) requestAnimationFrame(() => resolve())
-        else setTimeout(resolve, 0)
-      })
-      abort.signal.throwIfAborted()
+      return sceneStep(app, abort.signal, preheat)
     }
     await next()
     const signals = streetscape(city, signs)
@@ -120,7 +115,7 @@ export async function buildCity(
     const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)
-    warm(app, root, hdr, { rear })
+    if (preheat) warm(app, root, hdr, { rear })
     const view = viewpoints(app, camera)
     function update(
       run: BusView,

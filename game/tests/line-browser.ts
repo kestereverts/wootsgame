@@ -12,7 +12,7 @@ import { fullSpeedrun, night } from './bangkok-route.ts'
 import { busReplay, speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import { keyboard } from './keyboard.ts'
-import { inspect } from './preview.ts'
+import { inspect, retryMemory } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
@@ -70,7 +70,6 @@ await inspect(
           door: node('Front door A').getLocalEulerAngles().y,
           rearDoor: node('Rear door A').getLocalEulerAngles().y,
           mirrors: mirrors.map((m) => m.renderTarget?.width),
-          resource: window.landscape.stats.vramTotalBytes,
         }
       })
     }
@@ -281,7 +280,7 @@ await inspect(
     await press('Escape')
     await click('restart')
     await capture('line-restart')
-    const bytes = (await pose()).resource
+    const memory = await retryMemory(page)
     for (let i = 0; i < 6; i++) {
       await press('q')
       await advance(150)
@@ -290,7 +289,7 @@ await inspect(
       await frame()
       assert.equal(await text('clock'), time(0))
     }
-    assert.equal((await pose()).resource, bytes)
+    assert.deepEqual((await retryMemory(page)).scene, memory.scene)
     async function pad(buttons: number) {
       await page.evaluate((bits) => {
         const controller = {
@@ -463,7 +462,7 @@ await inspect(
     await page.evaluate(() => window.landscape.destroy())
     console.log(
       'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v7, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
-      { speedrun: time(speedrun.ticks), line: time(bus.ticks), bytes, drop: start.front - low.front },
+      { speedrun: time(speedrun.ticks), line: time(bus.ticks), memory, drop: start.front - low.front },
     )
   },
   undefined,

@@ -5,7 +5,7 @@ import { Brake, Header, Pipe, steering, throttle } from '../src/simulation/comma
 import { hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
 import { keyboard } from './keyboard.ts'
-import { inspect } from './preview.ts'
+import { inspect, retryMemory } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook } from './visibility.ts'
 
@@ -389,7 +389,7 @@ await inspect(async (page) => {
   await click('retry')
   await frame()
   assert.equal((await impressions()).touched, 0)
-  const start = await page.evaluate(() => window.landscape.stats.vramTotalBytes)
+  const start = await retryMemory(page)
   for (let i = 0; i < 6; i++) {
     await press('e')
     await advance(150)
@@ -397,9 +397,9 @@ await inspect(async (page) => {
     await click('restart')
     await frame()
   }
-  const end = await page.evaluate(() => window.landscape.stats.vramTotalBytes)
+  const end = await retryMemory(page)
   console.log('Tracked bytes for six retries', start, end)
-  assert.ok(end <= start + 1024)
+  assert.deepEqual(end.scene, start.scene)
   await page.keyboard.down('ArrowDown')
   await advance(12)
   await press('Escape')

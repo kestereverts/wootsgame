@@ -1,36 +1,38 @@
-import type { Application, RenderPass } from 'playcanvas'
+import type { RenderPass } from 'playcanvas'
 
-// Executed in the benchmark page only. Keep the default pacing run free of
-// query readbacks and render-target tracking.
+// Run separately from the pacing benchmark. GPU samples arrive asynchronously,
+// and the browser can withhold timestamp queries on otherwise usable adapters.
 export function profile() {
-  const app: Application = window.landscape
-  const gl = document.querySelector('canvas')?.getContext('webgl2')
-  if (!gl) throw new Error('Expected WebGL 2')
-  const ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = gl.getExtension(
-    'EXT_disjoint_timer_query_webgl2',
-  )
+  const app = window.landscape
+  const device = app.graphicsDevice
+  const profiler = device.gpuProfiler
+  const context = document.querySelector('canvas')?.getContext('webgpu')
+  if (!(context instanceof GPUCanvasContext)) throw new Error('No WebGPU canvas')
+  const timer = !!context.getConfiguration?.()?.device.features.has('timestamp-query')
   const targets = new Set<string>()
-  const mirrors = new Set(['Left mirror', 'Right mirror', 'Kerb left', 'Kerb right', 'Saloon mirror'])
-  const intervals: number[] = []
+  const mirrors = new Set([
+    'Left mirror',
+    'Right mirror',
+    'Kerb left',
+    'Kerb right',
+    'Saloon mirror',
+    'Rear traffic',
+  ])
+  const intervals = new Map<number, number>()
+  const hitches: { version: number; clock: string; ms: number }[] = []
   const cuts: { mode: string; seconds: number }[] = []
-  const pending: WebGLQuery[] = []
-  let query: WebGLQuery | null = null
-  let frame = 0,
-    disjoint = 0,
-    links = 0,
-    passes = 0,
-    peak = 0
-  const linkTimes: string[] = []
-  const link = gl.linkProgram.bind(gl)
-  gl.linkProgram = (program) => {
-    links++
-    linkTimes.push(document.getElementById('clock')?.textContent ?? '')
-    link(program)
+  const pipelineTimes: string[] = []
+  const prototype = GPUDevice.prototype
+  const create = prototype.createRenderPipeline
+  prototype.createRenderPipeline = function (descriptor) {
+    pipelineTimes.push(document.getElementById('clock')?.textContent ?? '')
+    return create.call(this, descriptor)
   }
   let mirrorStart = 0,
     mirrorTriangles = 0,
-    peakMirrorTriangles = 0
-  const device = app.graphicsDevice
+    peakMirrorTriangles = 0,
+    passes = 0,
+    peak = 0
   const render = device.startRenderPass.bind(device)
   const complete = device.endRenderPass.bind(device)
   device.startRenderPass = (pass: RenderPass) => {
@@ -45,53 +47,54 @@ export function profile() {
     if (pass.renderTarget && mirrors.has(pass.renderTarget.name))
       mirrorTriangles += window.submitted - mirrorStart
   }
-  const start = () => {
-    if (!ext || frame++ % 12) return
-    if (gl.getParameter(ext.GPU_DISJOINT_EXT)) {
-      disjoint++
-      for (const q of pending) gl.deleteQuery(q)
-      pending.length = 0
-    }
-    while (pending[0] && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = pending.shift()
-      if (q) {
-        intervals.push(Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6)
-        gl.deleteQuery(q)
-      }
-    }
-    query = gl.createQuery()
-    if (query) gl.beginQuery(ext.TIME_ELAPSED_EXT, query)
+  const report = profiler.report
+  profiler.report = (version: number, timings: number[] | undefined, duration: number | undefined) => {
+    report.call(profiler, version, timings, duration)
+    if (timings?.length && profiler.renderVersion === version && profiler.frameTime !== undefined)
+      intervals.set(version, profiler.frameTime)
   }
-  const end = () => {
+  const samples = app.on('frameend', () => {
     peak = Math.max(peak, passes)
     passes = 0
     peakMirrorTriangles = Math.max(peakMirrorTriangles, mirrorTriangles)
     mirrorTriangles = 0
-    if (query && ext) {
-      gl.endQuery(ext.TIME_ELAPSED_EXT)
-      pending.push(query)
-      query = null
+    if (app.stats.frameTime > 50) {
+      hitches.push({
+        version: device.renderVersion,
+        clock: document.getElementById('clock')?.textContent ?? '',
+        ms: app.stats.frameTime,
+      })
     }
-  }
-  app.on('prerender', start)
-  app.on('frameend', end)
+  })
   window.profileRun = {
-    cut(mode, seconds) {
+    start() {
+      profiler.enabled = timer
+      targets.clear()
+      hitches.length = 0
+      pipelineTimes.length = 0
+      peak = peakMirrorTriangles = 0
+    },
+    cut(mode: string, seconds: number) {
       cuts.push({ mode, seconds })
     },
     finish() {
-      app.off('prerender', start)
-      app.off('frameend', end)
-      gl.linkProgram = link
+      samples.off()
+      profiler.enabled = false
+      profiler.report = report
+      prototype.createRenderPipeline = create
       device.startRenderPass = render
       device.endRenderPass = complete
-      for (const q of pending) gl.deleteQuery(q)
       return {
-        timer: !!ext,
-        disjoint,
-        intervals,
-        links,
-        linkTimes,
+        timer,
+        intervals: [...intervals.values()],
+        hitches: hitches.map(({ version, clock, ms }) => ({
+          clock,
+          ms,
+          // A delayed animation frame may be waiting on earlier GPU submissions.
+          gpuMs: [version - 2, version - 1, version].map((id) => intervals.get(id) ?? null),
+        })),
+        pipelines: pipelineTimes.length,
+        pipelineTimes,
         peakPasses: peak,
         peakMirrorTriangles,
         targetSizes: [...targets],
@@ -104,13 +107,14 @@ export function profile() {
 declare global {
   interface Window {
     profileRun?: {
+      start(): void
       cut(mode: string, seconds: number): void
       finish(): {
         timer: boolean
-        disjoint: number
         intervals: number[]
-        links: number
-        linkTimes: string[]
+        hitches: { clock: string; ms: number; gpuMs: (number | null)[] }[]
+        pipelines: number
+        pipelineTimes: string[]
         peakPasses: number
         peakMirrorTriangles: number
         targetSizes: string[]

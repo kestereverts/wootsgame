@@ -1,6 +1,6 @@
 import {
   ADDRESS_CLAMP_TO_EDGE,
-  type Application,
+  type AppBase,
   FILTER_LINEAR,
   PIXELFORMAT_RG8,
   PIXELFORMAT_RGBA8,
@@ -8,7 +8,7 @@ import {
 } from 'playcanvas'
 import { grid } from './daylight.ts'
 
-export function volumes(app: Application, street: ArrayBuffer, seats: ArrayBuffer) {
+export function volumes(app: AppBase, street: ArrayBuffer, seats: ArrayBuffer) {
   function atlas(name: string, width: number, height: number, channels: 2 | 4, bytes: ArrayBuffer) {
     if (bytes.byteLength !== width * height * channels) throw new Error(`Invalid ${name} volume`)
     const texture = new Texture(app.graphicsDevice, {
@@ -33,70 +33,74 @@ export function volumes(app: Application, street: ArrayBuffer, seats: ArrayBuffe
 }
 
 export const indirect = `
-uniform sampler2D streetLightMap;
-vec4 streetLight(vec3 p){
-  vec2 cell=clamp((p.xz-vec2(${grid.x}.,${grid.z}.))/${grid.step}.,vec2(0.),vec2(${grid.side - 1}.));
-  float level=clamp((p.y-(${grid.y}.))/${grid.rise}.,0.,${grid.layers - 1}.);
-  vec2 uv=(cell+.5)/${grid.side}.;
-  uv.y=(uv.y+floor(level))/${grid.layers}.;
-  return mix(texture2D(streetLightMap,uv),texture2D(streetLightMap,uv+vec2(0.,1./${grid.layers}.)),fract(level));
+var streetLightMap: texture_2d<f32>;
+var streetLightMapSampler: sampler;
+fn streetLight(p: vec3f) -> vec4f {
+  let cell = clamp((p.xz - vec2f(${grid.x}.0,${grid.z}.0))/${grid.step}.0, vec2f(0.0), vec2f(${grid.side - 1}.0));
+  let level = clamp((p.y - (${grid.y}.0))/${grid.rise}.0,0.0,${grid.layers - 1}.0);
+  var uv = (cell + 0.5)/${grid.side}.0;
+  uv.y = (uv.y + floor(level))/${grid.layers}.0;
+  return mix(textureSampleLevel(streetLightMap, streetLightMapSampler, uv, 0.0), textureSampleLevel(streetLightMap, streetLightMapSampler, uv + vec2f(0.0, 1.0/${grid.layers}.0), 0.0), fract(level));
 }
-void addAmbient(vec3 n){
-  vec4 light=streetLight(vPositionW+n*1.12);
-  float sky=.5+.5*n.y;
-  vec3 fill=mix(vec3(.171,.119,.092),vec3(.362,.461,.629),sky);
-  float bounced=max(0.,light.g+1.65*dot(n.xz,light.ba-128./255.));
-  dDiffuseLight+=fill*(.38+.62*light.r)+vec3(.028,.036,.048)
-    +vec3(.254,.132,.052)*bounced*(.74-.19*n.y);
+fn addAmbient(n: vec3f) {
+  var light = streetLight(vPositionW + n * 1.12);
+  let sky = 0.5 + 0.5 * n.y;
+  let fill = mix(vec3f(0.171, 0.119, 0.092), vec3f(0.362, 0.461, 0.629), sky);
+  let bounced = max(0.0, light.g + 1.65 * dot(n.xz, light.ba - 128.0 / 255.0));
+  dDiffuseLight += fill * (0.38 + 0.62 * light.r) + vec3f(0.028, 0.036, 0.048)
+    +vec3f(0.254, 0.132, 0.052) * bounced * (0.74 - 0.19 * n.y);
 }
 `
 
 export const cabin = `
-uniform sampler2D saloonMap;
-uniform mat4 frontSpace;
-uniform mat4 rearSpace;
-void lightCabin(inout vec3 color,vec3 world,vec3 normal,vec3 pigment){
-  vec3 p=(frontSpace*vec4(world,1.)).xyz;
-  if(p.z>0.)p=(rearSpace*vec4(world,1.)).xyz;
-  if(abs(p.x)>1.24 || p.z< -10.26 || p.z>7.23 || p.y<-.025 || p.y>2.42)return;
-  vec3 cell=clamp((p+vec3(1.333333,0.,10.45))*6.-.5,vec3(0.),vec3(15.,15.,107.));
-  vec2 uv=(cell.xz+.5)/vec2(16.,108.);
-  uv.y=(uv.y+floor(cell.y))/16.;
-  vec2 light=mix(texture2D(saloonMap,uv).rg,texture2D(saloonMap,uv+vec2(0.,1./16.)).rg,fract(cell.y));
-  float inside=(1.-smoothstep(1.14,1.24,abs(p.x)))*smoothstep(-.025,0.,p.y)
-    *(1.-smoothstep(2.35,2.42,p.y))*smoothstep(-10.26,-10.13,p.z)*(1.-smoothstep(7.10,7.23,p.z));
-  float open=light.x;
-  float ceiling=smoothstep(2.08,2.39,p.y);
-  float across=exp(-abs(abs(p.x)-.91)*3.);
-  vec3 warm=vec3(1.,.668,.367)*(light.y*(.51+.50*normal.y)+ceiling*(.079+.42*across));
-  color=mix(color,color*(.32+.52*open)+warm*(pigment+.039)*(.35+open),inside);
+var saloonMap: texture_2d<f32>;
+var saloonMapSampler: sampler;
+uniform frontSpace: mat4x4f;
+uniform rearSpace: mat4x4f;
+fn lightCabin(baseColor: vec3f, world: vec3f, normal: vec3f, pigment: vec3f) -> vec3f {
+  var color = baseColor;
+  var p = (uniform.frontSpace * vec4f(world, 1.0)).xyz;
+  if (p.z > 0.0) { p = (uniform.rearSpace * vec4f(world, 1.0)).xyz; }
+  if (abs(p.x) > 1.24 || p.z< -10.26 || p.z > 7.23 || p.y< -0.025 || p.y > 2.42) { return color; }
+  let cell = clamp((p + vec3f(1.333333, 0.0, 10.45)) * 6.0 - 0.5, vec3f(0.0), vec3f(15.0, 15.0, 107.0));
+  var uv = (cell.xz + 0.5) / vec2f(16.0, 108.0);
+  uv.y = (uv.y + floor(cell.y)) / 16.0;
+  var light = mix(textureSampleLevel(saloonMap, saloonMapSampler, uv, 0.0).rg, textureSampleLevel(saloonMap, saloonMapSampler, uv + vec2f(0.0, 1.0 / 16.0), 0.0).rg, fract(cell.y));
+  let inside = (1.0 - smoothstep(1.14, 1.24, abs(p.x))) * smoothstep(-0.025, 0.0, p.y)
+    *(1.0 - smoothstep(2.35, 2.42, p.y)) * smoothstep(-10.26, -10.13, p.z) * (1.0 - smoothstep(7.10, 7.23, p.z));
+  let open = light.x;
+  let ceiling = smoothstep(2.08, 2.39, p.y);
+  let across = exp(-abs(abs(p.x) - 0.91) * 3.0);
+  let warm = vec3f(1.0, 0.668, 0.367) * (light.y * (0.51 + 0.50 * normal.y) + ceiling * (0.079 + 0.42 * across));
+  color = mix(color, color * (0.32 + 0.52 * open) + warm * (pigment + 0.039) * (0.35 + open), inside);
+  return color;
 }
 `
 
 export const shopLight = `
-uniform vec3 shelter;
-uniform vec2 shelterAxis;
-float shelterShadow(vec3 world,vec3 normal){
-  vec2 rel=world.xz-shelter.xz;
-  if(dot(rel,rel)>23. || abs(world.y-shelter.y)>.24 || normal.y<.85)return 1.;
-  float x=abs(dot(rel,vec2(-shelterAxis.y,shelterAxis.x)));
-  float z=-dot(rel,shelterAxis);
-  float post=length(vec2(min(abs(x-.92),abs(x-2.84)),z+.61));
-  float seat=length(max(vec2(0.),vec2(x-2.03,abs(z-.05)-.19)));
-  return 1.-.61*exp(-post*6.4)-.49*exp(-seat*3.1);
+uniform shelter: vec3f;
+uniform shelterAxis: vec2f;
+fn shelterShadow(world: vec3f, normal: vec3f) -> f32 {
+  let rel = world.xz - uniform.shelter.xz;
+  if (dot(rel, rel) > 23.0 || abs(world.y - uniform.shelter.y) > 0.24 || normal.y < 0.85) { return 1.0; }
+  let x = abs(dot(rel, vec2f(-uniform.shelterAxis.y, uniform.shelterAxis.x)));
+  let z = -dot(rel, uniform.shelterAxis);
+  let post = length(vec2f(min(abs(x - 0.92), abs(x - 2.84)), z + 0.61));
+  let seat = length(max(vec2f(0.0), vec2f(x - 2.03, abs(z - 0.05) - 0.19)));
+  return 1.0 - 0.61 * exp(-post * 6.4) - 0.49 * exp(-seat * 3.1);
 }
-vec3 windowLight(vec3 world,vec3 normal){
-  vec3 p=world-bakery;
-  if(abs(p.z)>7. || abs(p.x)>6. || p.y>3.9 || p.y<-.3)return vec3(0.);
-  float row=abs(p.z);
-  float bay=min(abs(row-2.248),abs(row-4.354));
-  vec3 delta=vec3(1.446-p.x,2.46-p.y,bay);
-  float falloff=1./(.65+dot(delta,delta));
-  float pool=1.-smoothstep(.42,1.58,bay/(1.+.39*abs(delta.y)));
-  float inside=smoothstep(-.44,.24,p.x);
-  float fade=(1.-smoothstep(5.52,6.99,row))*(1.-smoothstep(3.,3.9,p.y));
-  float spill=exp(-.51*abs(p.x))*(1.-smoothstep(4.,6.,abs(p.x)));
-  float light=mix(spill*max(0.,normal.x+normal.y*.74)*.62,falloff*(1.+max(0.,normal.y)),inside);
-  return vec3(1.,.452,.121)*light*fade*(.41+1.23*pool);
+fn windowLight(world: vec3f, normal: vec3f) -> vec3f {
+  var p = world - uniform.bakery;
+  if (abs(p.z) > 7.0 || abs(p.x) > 6.0 || p.y > 3.9 || p.y< -0.3) { return vec3f(0.0); }
+  let row = abs(p.z);
+  let bay = min(abs(row - 2.248), abs(row - 4.354));
+  let delta = vec3f(1.446 - p.x, 2.46 - p.y, bay);
+  let falloff = 1.0 / (0.65 + dot(delta, delta));
+  let pool = 1.0 - smoothstep(0.42, 1.58, bay / (1.0 + 0.39 * abs(delta.y)));
+  let inside = smoothstep(-0.44, 0.24, p.x);
+  let fade = (1.0 - smoothstep(5.52, 6.99, row)) * (1.0 - smoothstep(3.0, 3.9, p.y));
+  let spill = exp(-0.51 * abs(p.x)) * (1.0 - smoothstep(4.0, 6.0, abs(p.x)));
+  var light = mix(spill * max(0.0, normal.x + normal.y * 0.74) * 0.62, falloff * (1.0 + max(0.0, normal.y)), inside);
+  return vec3f(1.0, 0.452, 0.121) * light * fade * (0.41 + 1.23 * pool);
 }
 `

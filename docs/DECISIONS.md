@@ -81,6 +81,12 @@ Keep package versions in each project's manifest and lockfile. CI is optional an
 
 ## Rendering and loading
 
+**The main game requires WebGPU.** Serve it over HTTPS or use localhost on the development machine. Create the [WebGPU device](../game/src/graphics.ts) directly and pass it to PlayCanvas `AppBase` with the components and asset handlers the game uses. The general device helper in 2.24.4 can silently select WebGL2. Use native WGSL for custom materials, shader chunks and camera effects. All quality levels run on WebGPU. Gutland and Line 10 as standalone prototypes keep their own renderers.
+
+Validate the first frames before enabling input. On device loss, clear held commands and pause play. Validate the rebuilt resources and a rendered frame before showing the pause menu again. If WebGPU is unavailable or recovery fails, explain the problem in the selected language and offer a reload. Preserve settings, records, simulation rules and replay formats.
+
+The [manual workflow](../.github/workflows/verify.yml) runs CPU checks, the production build and expected startup failures separately from positive rendering checks. By default a software WebGPU adapter draws all three jobs and exercises recovery, retry and overlapping practice loads. Set the repository variable `WEBGPU_RUNNER` to a trusted runner label with Bun support, Chrome and working hardware WebGPU for the full playthrough. Only hardware runs count towards performance comparisons.
+
 Target **60 fps at 1080p** on desktop and a playable first scene within **three seconds at 20 Mbit/s**. The [performance guide](PERFORMANCE.md) owns the budgets, measurement method and lower-end targets.
 
 Use the time spent in one job to prepare the next. The player can see the truck from the field before the city needs to be ready. Check the cost of having both environments in memory at the handover.

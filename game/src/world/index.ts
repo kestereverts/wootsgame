@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   Entity,
   FILLMODE_FILL_WINDOW,
   LAYERID_WORLD,
@@ -24,7 +24,7 @@ import { vehicles } from './vehicles.ts'
 import { village } from './village.ts'
 import { crops } from './wheat.ts'
 
-export async function landscape(app: Application) {
+export async function landscape(app: AppBase) {
   const { combine, truck, sky, maps, horizon, clouds } = await assets(app)
   const detail = new Layer({ name: 'Main camera details' })
   app.scene.layers.insert(detail, 1)

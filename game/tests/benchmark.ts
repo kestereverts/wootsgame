@@ -12,6 +12,45 @@ declare global {
     submitted: number
   }
 }
+
+// Count encoded draws, including mip generation and instancing, in this benchmark page only.
+function countTriangles() {
+  window.submitted = 0
+  const topologies = new WeakMap<GPURenderPipeline, GPUPrimitiveTopology>()
+  const active = new WeakMap<GPURenderPassEncoder, GPUPrimitiveTopology>()
+  const gpu = GPUDevice.prototype
+  const create = gpu.createRenderPipeline
+  gpu.createRenderPipeline = function (descriptor) {
+    const pipeline = create.call(this, descriptor)
+    topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
+    return pipeline
+  }
+  const pass = GPURenderPassEncoder.prototype
+  const { setPipeline, draw, drawIndexed } = pass
+  pass.setPipeline = function (pipeline) {
+    const topology = topologies.get(pipeline)
+    if (!topology) throw new Error('Untracked WebGPU render pipeline')
+    active.set(this, topology)
+    setPipeline.call(this, pipeline)
+  }
+  function count(encoder: GPURenderPassEncoder, vertices: number, instances = 1) {
+    const topology = active.get(encoder)
+    if (topology === 'triangle-list') window.submitted += instances * Math.floor(vertices / 3)
+    if (topology === 'triangle-strip') window.submitted += instances * Math.max(0, vertices - 2)
+  }
+  pass.draw = function (vertices, instances, ...rest) {
+    count(this, vertices, instances)
+    draw.call(this, vertices, instances, ...rest)
+  }
+  pass.drawIndexed = function (indices, instances, ...rest) {
+    count(this, indices, instances)
+    drawIndexed.call(this, indices, instances, ...rest)
+  }
+  pass.drawIndirect = pass.drawIndexedIndirect = () => {
+    throw new Error('Indirect commands need a GPU counter readback')
+  }
+}
+
 const bike = process.argv.includes('bangkok')
 const city = process.argv.includes('bus') || bike
 const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true)
@@ -25,6 +64,7 @@ await inspect(async (page) => {
     },
     { record: replay, key: recordKey(replay.mode, replay.seed, replay.rules), quality: settings },
   )
+  await page.addInitScript(countTriangles)
   await page.reload()
   await page.locator('#home [data-do=records]').click()
   if (city) {
@@ -38,42 +78,6 @@ await inspect(async (page) => {
     )
   }
   await page.waitForTimeout(1000)
-  // Instrument only this bench page. Count the submitted triangles of every
-  // pass, including the instances and all shadow cascades.
-  await page.evaluate(() => {
-    const gl = document.querySelector('canvas')?.getContext('webgl2')
-    if (!gl) throw new Error('Expected WebGL 2')
-    window.submitted = 0
-    const elements = gl.drawElements.bind(gl)
-    const instances = gl.drawElementsInstanced.bind(gl)
-    gl.drawElements = (mode, count, type, offset) => {
-      if (mode === gl.TRIANGLES) window.submitted += count / 3
-      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
-        window.submitted += Math.max(0, count - 2)
-      elements(mode, count, type, offset)
-    }
-    gl.drawElementsInstanced = (mode, count, type, offset, n) => {
-      if (mode === gl.TRIANGLES) window.submitted += (n * count) / 3
-      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
-        window.submitted += n * Math.max(0, count - 2)
-      instances(mode, count, type, offset, n)
-    }
-    const arrays = gl.drawArrays.bind(gl)
-    const repeated = gl.drawArraysInstanced.bind(gl)
-    gl.drawArrays = (mode, first, count) => {
-      if (mode === gl.TRIANGLES) window.submitted += count / 3
-      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
-        window.submitted += Math.max(0, count - 2)
-      arrays(mode, first, count)
-    }
-    gl.drawArraysInstanced = (mode, first, count, n) => {
-      if (mode === gl.TRIANGLES) window.submitted += (n * count) / 3
-      else if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
-        window.submitted += n * Math.max(0, count - 2)
-      repeated(mode, first, count, n)
-    }
-  })
-
   if (process.env.PROFILE) await page.evaluate(profile)
   const result = await page.evaluate(
     async ({ rate, cabOnly, transfer, city, bike }) => {
@@ -133,6 +137,7 @@ await inspect(async (page) => {
       let textures = 0,
         memory = 0
       window.submitted = 0
+      window.profileRun?.start()
       return new Promise<{
         width: number
         height: number
@@ -179,6 +184,7 @@ await inspect(async (page) => {
           if (results?.hidden) return
           clearTimeout(timer)
           app.off('frameend', sample)
+          if (window.profileRun) app.autoRender = false
           const { width, height } = app.graphicsDevice
           resolve({
             width,
@@ -209,6 +215,12 @@ await inspect(async (page) => {
     },
   )
   if (process.env.PROFILE) {
+    // Let the final timestamp mappings finish without submitting extra frames.
+    await page.waitForFunction(
+      () => window.landscape.graphicsDevice.gpuProfiler.pastFrameAllocations.size === 0,
+      undefined,
+      { timeout: 5000 },
+    )
     const diagnostics = await page.evaluate(() => {
       if (!window.profileRun) throw new Error('Missing GPU profile')
       const { intervals, ...rest } = window.profileRun.finish()
@@ -220,9 +232,11 @@ await inspect(async (page) => {
       }
     })
     console.log('GPU median / p95 / p99 / max', JSON.stringify(diagnostics))
+    assert.equal(diagnostics.samples, diagnostics.timer ? result.frames : 0)
   }
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
+  assert.ok((result.triangles[0] ?? 0) > 0)
   if ((result.frameMs[1] ?? Infinity) > 16.7 || result.over50ms) {
     console.warn('Check p95 and hitches against a run on the same hardware.')
   }

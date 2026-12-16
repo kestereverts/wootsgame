@@ -1,8 +1,7 @@
 import {
   ADDRESS_REPEAT,
-  type Application,
+  type AppBase,
   Asset,
-  AssetListLoader,
   type CameraFrame,
   type Entity,
   Layer,
@@ -12,7 +11,7 @@ import type { BusCamera, Direction } from '../city/cameras.ts'
 import { warm } from '../city/warm.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
-import { compressed, load, model } from '../world/assets.ts'
+import { compressed, load, model, sceneStep } from '../world/assets.ts'
 import { readHead } from '../world/faces.ts'
 import type { Quality } from '../world/light.ts'
 import { carriageway } from './asphalt.ts'
@@ -47,7 +46,7 @@ function texture(asset: Asset) {
 }
 
 export async function buildBangkok(
-  app: Application,
+  app: AppBase,
   camera: Entity,
   root: Entity,
   detail: number,
@@ -59,13 +58,7 @@ export async function buildBangkok(
   const controller = new AbortController()
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
-  const next = async () => {
-    await new Promise<void>((resolve) => {
-      if (preheat) requestAnimationFrame(() => resolve())
-      else setTimeout(resolve, 0)
-    })
-    controller.signal.throwIfAborted()
-  }
+  const next = () => sceneStep(app, controller.signal, preheat)
   try {
     function image(name: string) {
       return new Asset(`Bangkok · ${name}`, 'texture', { url: `./textures/${name}.webp` }, { srgb: false })
@@ -90,30 +83,28 @@ export async function buildBangkok(
       Promise.all(vehicleTypes.map((type) => model(`bangkok-${type}`, controller.signal))),
       compressed('./models/passenger.bin', controller.signal),
       load(
-        new AssetListLoader(
-          [
-            sky,
-            shops,
-            flats,
-            posters,
-            normal,
-            asphalt,
-            fracture,
-            aggregate,
-            aggregateNormal,
-            height,
-            cement,
-            cementNormal,
-            plaster,
-            leatherNormal,
-            leatherRoughness,
-          ],
-          app.assets,
-        ),
+        app,
+        [
+          sky,
+          shops,
+          flats,
+          posters,
+          normal,
+          asphalt,
+          fracture,
+          aggregate,
+          aggregateNormal,
+          height,
+          cement,
+          cementNormal,
+          plaster,
+          leatherNormal,
+          leatherRoughness,
+        ],
+        controller.signal,
       ),
     ])
-    controller.signal.throwIfAborted()
-    await load(new AssetListLoader([vehicle, ...fleet], app.assets))
+    await load(app, [vehicle, ...fleet], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
     const street = reflections(app, root)
@@ -180,7 +171,7 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    if (preheat) warm(app, root, quality !== 'low', light.beam)
+    if (preheat) warm(app, root, !!frame && quality !== 'low', light.beam)
     let idle = 0
     function update(
       run: RideView,

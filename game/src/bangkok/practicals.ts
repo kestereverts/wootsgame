@@ -2,58 +2,63 @@ import { bridgeEnd, bridgeStart, crossingSetback, kerb } from '../simulation/ave
 import { ribbons } from './canopies.ts'
 import { elevated } from './guideway.ts'
 
-const washes = ['vec3(.11,.754,.968)', 'vec3(1.,.049,.239)', 'vec3(.261,.467,1.)', 'vec3(1.,.501,.156)']
+const washes = [
+  'vec3f(0.11,0.754,0.968)',
+  'vec3f(1.0,0.049,0.239)',
+  'vec3f(0.261,0.467,1.0)',
+  'vec3f(1.0,0.501,0.156)',
+]
 
 export const practicals = `
-uniform vec4 railway;
-float zone(float s,float a,float b,float w){
-  return smoothstep(a-w,a+w,s)*(1.-smoothstep(b-w,b+w,s));
+uniform railway: vec4f;
+fn zone(s: f32, a: f32, b: f32, w: f32) -> f32 {
+  return smoothstep(a - w, a + w, s) * (1.0 - smoothstep(b - w, b + w, s));
 }
-vec3 skywayStrip(float s){
-  return ${elevated.map((line, i) => `zone(s,${line.start + 104}.,${line.end - 104}.,9.)*${washes[i]}`).join('+')};
+fn skywayStrip(s: f32) -> vec3f {
+  return ${elevated.map((line, i) => `zone(s,${line.start + 104}.0,${line.end - 104}.0,9.)*${washes[i]}`).join('+')};
 }
-float silk(float s){
-  return ${ribbons.map(([a, b]) => `zone(s,${a}.,${b}.,4.)`).join('+')};
+fn silk(s: f32) -> f32 {
+  return ${ribbons.map(([a, b]) => `zone(s,${a}.0,${b}.0,4.)`).join('+')};
 }
-vec3 bridgeTint(float s){
-  return zone(s,${bridgeStart}.,${bridgeEnd}.,36.)*mix(vec3(1.,.56,.171),vec3(.171,.73,1.),smoothstep(6350.,6503.,s));
+fn bridgeTint(s: f32) -> vec3f {
+  return zone(s,${bridgeStart}.0,${bridgeEnd}.0, 36.0) * mix(vec3f(1.0, 0.56, 0.171), vec3f(0.171, 0.73, 1.0), smoothstep(6350.0, 6503.0, s));
 }
-vec3 practicalLight(vec3 p,vec3 n,float shelter){
-  vec3 closest=vec3(sign(p.x)*2.26-p.x,11.02-p.y,0.);
-  float r2=max(.05,dot(closest,closest));
-  float facing=max(.0,dot(n,closest*inversesqrt(r2)));
-  vec3 key=skywayStrip(-p.z)*(.19+.81*facing)*(.543/(1.+.017*r2));
-  float wrap=.64+.36*n.y;
-  float fashion=silk(-p.z);
-  key+=mix(vec3(.304,.089,.924),vec3(1.,.051,.352),.42+.37*cos(p.z*.784))*fashion*.61*wrap;
-  key+=bridgeTint(-p.z)*.413*wrap;
-  key*=1.-shelter;
-  if(abs(p.z-railway.x)<21.){
-    vec3 beacon=vec3(sign(p.x)*${kerb + 0.36}-p.x,2.77-p.y,railway.x+${crossingSetback + 0.33}-p.z);
-    float red=(.11+.89*max(0.,dot(n,normalize(beacon))))*railway.w;
-    key+=vec3(1.,.012,.003)*red*(6.4/(2.4+dot(beacon,beacon)));
-    float train=(railway.y-p.x)*railway.z;
-    float spill=zone(train,0.,80.,1.4);
-    float distance=abs(p.z-railway.x);
-    key+=vec3(1.,.679,.405)*spill*(.051+.047*cos(p.x*4.302-railway.y*4.302))/(1.+distance*distance*.029);
+fn practicalLight(p: vec3f, n: vec3f, shelter: f32) -> vec3f {
+  let closest = vec3f(sign(p.x) * 2.26 - p.x, 11.02 - p.y, 0.0);
+  let r2 = max(0.05, dot(closest, closest));
+  let facing = max(0.0, dot(n, closest * inverseSqrt(r2)));
+  var key = skywayStrip(-p.z) * (0.19 + 0.81 * facing) * (0.543 / (1.0 + 0.017 * r2));
+  let wrap = 0.64 + 0.36 * n.y;
+  let fashion = silk(-p.z);
+  key += mix(vec3f(0.304, 0.089, 0.924), vec3f(1.0, 0.051, 0.352), 0.42 + 0.37 * cos(p.z * 0.784)) * fashion * 0.61 * wrap;
+  key += bridgeTint(-p.z) * 0.413 * wrap;
+  key *= 1.0 - shelter;
+  if (abs(p.z - uniform.railway.x) < 21.0) {
+    let beacon = vec3f(sign(p.x)*${kerb + 0.36}-p.x, 2.77 - p.y, uniform.railway.x+${crossingSetback + 0.33}-p.z);
+    let red = (0.11 + 0.89 * max(0.0, dot(n, normalize(beacon)))) * uniform.railway.w;
+    key += vec3f(1.0, 0.012, 0.003) * red * (6.4 / (2.4 + dot(beacon, beacon)));
+    let train = (uniform.railway.y - p.x) * uniform.railway.z;
+    let spill = zone(train, 0.0, 80.0, 1.4);
+    let distance = abs(p.z - uniform.railway.x);
+    key += vec3f(1.0, 0.679, 0.405) * spill * (0.051 + 0.047 * cos(p.x * 4.302 - uniform.railway.y * 4.302)) / (1.0 + distance * distance * 0.029);
   }
   return key;
 }
-vec3 fixtures(vec3 p,vec3 r,float rough){
-  vec3 high=p+r*(11.01-p.y)/max(.02,r.y);
-  float mask=smoothstep(.04,.31,r.y);
-  float width=.11+9.*rough*rough;
-  float light=1.-smoothstep(.043,width,abs(abs(high.x)-2.26));
-  vec3 gloss=skywayStrip(-high.z)*light*4.17/(.12+width);
-  float local=silk(-p.z);
-  if(local>.0){
-    vec3 arch=p+r*(8.56-p.y)/max(.02,r.y);
-    float width2=.091+5.*rough*rough;
-    float band=1.-smoothstep(.036,width2,abs(mod(arch.z+2.,4.)-2.));
-    gloss+=local*mix(vec3(.381,.182,.98),vec3(.992,.146,.489),.5+.48*cos(arch.z*1.57))*band*2.7/width2;
+fn fixtures(p: vec3f, r: vec3f, rough: f32) -> vec3f {
+  let high = p + r * (11.01 - p.y) / max(0.02, r.y);
+  let mask = smoothstep(0.04, 0.31, r.y);
+  let width = 0.11 + 9.0 * rough * rough;
+  var light = 1.0 - smoothstep(0.043, width, abs(abs(high.x) - 2.26));
+  var gloss = skywayStrip(-high.z) * light * 4.17 / (0.12 + width);
+  let local = silk(-p.z);
+  if (local > 0.0) {
+    let arch = p + r * (8.56 - p.y) / max(0.02, r.y);
+    let width2 = 0.091 + 5.0 * rough * rough;
+    let band = 1.0 - smoothstep(0.036, width2, abs(centre(arch.z, 4.0)));
+    gloss += local * mix(vec3f(0.381, 0.182, 0.98), vec3f(0.992, 0.146, 0.489), 0.5 + 0.48 * cos(arch.z * 1.57)) * band * 2.7 / width2;
   }
-  float cable=1.-smoothstep(.25,.36+rough*3.,abs(mod(high.z+1.9,3.8)-1.9));
-  gloss+=bridgeTint(-p.z)*cable*3.1/(1.+14.*rough);
-  return gloss*mask;
+  let cable = 1.0 - smoothstep(0.25, 0.36 + rough * 3.0, abs(centre(high.z, 3.8)));
+  gloss += bridgeTint(-p.z) * cable * 3.1 / (1.0 + 14.0 * rough);
+  return gloss * mask;
 }
 `

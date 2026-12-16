@@ -1,5 +1,5 @@
 import {
-  type Application,
+  type AppBase,
   Color,
   type ContainerResource,
   CULLFACE_NONE,
@@ -33,7 +33,7 @@ function part(root: Entity, name: string) {
   return entity
 }
 
-function mirror(app: Application, index: number, rear: number) {
+function mirror(app: AppBase, index: number, rear: number) {
   const name = ['Kerb left', 'Saloon mirror', 'Kerb right'][index] ?? 'Mirror'
   const texture = new Texture(app.graphicsDevice, {
     name,
@@ -136,7 +136,7 @@ class Panels {
       this.indices.push(base + a, base + (indices[i + 1] ?? 0), base + (indices[i + 2] ?? 0))
     }
   }
-  build(app: Application) {
+  build(app: AppBase) {
     const mesh = new Mesh(app.graphicsDevice)
     mesh.setPositions(this.positions)
     mesh.setNormals(this.normals)
@@ -155,7 +155,7 @@ class Panels {
   }
 }
 
-function assemble(app: Application, model: Entity, m: CityLight, detail: number, rear: number) {
+function assemble(app: AppBase, model: Entity, m: CityLight, detail: number, rear: number) {
   const mirrors = [mirror(app, 0, rear), mirror(app, 1, rear), mirror(app, 2, rear)]
   const front = part(model, 'Front suspension'),
     back = part(model, 'Rear suspension')
@@ -239,7 +239,7 @@ function assemble(app: Application, model: Entity, m: CityLight, detail: number,
   }
 }
 
-function driver(app: Application, front: Entity, material: StandardMaterial, detail: number) {
+function driver(app: AppBase, front: Entity, material: StandardMaterial, detail: number) {
   const original = part(app.root, 'Driver')
   const body = original.render?.meshInstances[0]?.mesh
   const head = part(original, 'Driver head').render?.meshInstances[0]?.mesh
@@ -299,13 +299,7 @@ function driver(app: Application, front: Entity, material: StandardMaterial, det
   }
 }
 
-export function fleet(
-  app: Application,
-  asset: ContainerResource,
-  m: CityLight,
-  detail: number,
-  rear: number,
-) {
+export function fleet(app: AppBase, asset: ContainerResource, m: CityLight, detail: number, rear: number) {
   const model = asset.instantiateRenderEntity()
   model.name = 'Fleet 317'
   app.root.addChild(model)

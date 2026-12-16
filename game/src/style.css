@@ -828,6 +828,11 @@
     }
   }
 }
+#loadingText {
+  max-width: min(86vw, 42ch);
+  text-align: center;
+  text-wrap: balance;
+}
 #loading svg {
   height: 56px;
   width: 56px;

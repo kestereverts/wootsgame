@@ -1,4 +1,4 @@
-import type { Application, Entity, StandardMaterial } from 'playcanvas'
+import type { AppBase, Entity, StandardMaterial } from 'playcanvas'
 import type { Quality } from '../world/light.ts'
 import { Batch, draw, only, type Site } from '../world/mesh.ts'
 import type { CityLight } from './sun.ts'
@@ -6,7 +6,7 @@ import type { CityLight } from './sun.ts'
 const detailRange = { high: 77, medium: 60, low: 44 }
 
 export class District {
-  readonly app: Application
+  readonly app: AppBase
   readonly light: CityLight
   readonly detail: number
   readonly rear: number
@@ -20,7 +20,7 @@ export class District {
     range: number
     shadow: boolean
   }[] = []
-  constructor(app: Application, light: CityLight, detail: number, rear: number) {
+  constructor(app: AppBase, light: CityLight, detail: number, rear: number) {
     this.app = app
     this.light = light
     this.detail = detail

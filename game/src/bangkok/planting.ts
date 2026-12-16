@@ -1,9 +1,9 @@
-import { type Application, Texture } from 'playcanvas'
+import { type AppBase, Texture } from 'playcanvas'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { type Point, shade } from '../world/mesh.ts'
 import { type Fabric, finish as f } from './geometry.ts'
 
-export function hedge(app: Application) {
+export function hedge(app: AppBase) {
   const sheet = document.createElement('canvas')
   sheet.width = 768
   sheet.height = 192

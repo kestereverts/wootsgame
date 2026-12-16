@@ -1,9 +1,10 @@
-import { Application } from 'playcanvas'
+import type { AppBase } from 'playcanvas'
 import { audio } from './audio.ts'
 import nightTrace from './bangkok/night-v5.json'
 import type { BusCamera, Direction } from './city/cameras.ts'
 import service from './city/line-10-v2.json'
 import { display, type EarlierRuns, element, type Screen } from './display.ts'
+import { createApplication } from './graphics.ts'
 import { controls, type Shortcut } from './input.ts'
 import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
@@ -19,11 +20,14 @@ import { landscape } from './world/index.ts'
 const settings = preferences()
 const canvas = element('game')
 const loading = element('loading')
+document.documentElement.lang = settings.language
+element('loadingText').textContent = text(settings.language).loading
 
 function game(
-  app: Application,
+  app: AppBase,
   scene: Awaited<ReturnType<typeof landscape>>,
   sound: ReturnType<typeof audio>,
+  checkFrame: Awaited<ReturnType<typeof createApplication>>['checkFrame'],
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -93,7 +97,7 @@ function game(
     lastCommand = 0
   const input = controls(
     signal,
-    () => screen === 'playing',
+    () => loading.hidden && screen === 'playing',
     shortcut,
     () => sound.unlock(scene.camera),
   )
@@ -365,6 +369,7 @@ function game(
     }
   }
   function shortcut(key: Shortcut) {
+    if (!loading.hidden) return
     if (key === 'back' && mouse.active()) mouse.release()
     else if (key === 'back') back()
     else if (key === 'pause') {
@@ -412,6 +417,23 @@ function game(
       { signal },
     )
   }
+  function validate() {
+    void checkFrame(() => {
+      if (screen === 'home') show('home')
+      loading.hidden = true
+      element('main').hidden = false
+    })
+  }
+  const lost = app.graphicsDevice.on('devicelost', () => {
+    app.off('frameend', validate)
+    blur()
+    element('main').hidden = true
+    element('loadingText').textContent = text(settings.language).restoring
+    loading.hidden = false
+  })
+  const restored = app.graphicsDevice.on('devicerestored', () => {
+    if (!warming) app.once('frameend', validate)
+  })
   window.addEventListener('blur', blur, { signal })
   window.addEventListener(
     'storage',
@@ -435,7 +457,7 @@ function game(
     }
     if (document.hidden || !document.hasFocus()) {
       if (screen === 'playing') blur()
-    } else input.poll()
+    } else if (loading.hidden) input.poll()
     if (screen === 'playing') {
       accumulator += dt * hz
       while (accumulator >= 1) {
@@ -558,31 +580,54 @@ function game(
   }
   app.on('update', update)
   app.on('destroy', () => {
+    lost.off()
+    restored.off()
     events.abort()
     app.off('update', update)
   })
   app.once('frameend', () => {
     warming = false
-    app.once('frameend', () => {
-      loading.hidden = true
-      element('main').hidden = false
-      show('home')
-    })
+    app.once('frameend', validate)
   })
   app.start()
 }
 
-let app: Application | undefined
-try {
+let app: AppBase | undefined
+let closed = false
+function close() {
+  closed = true
+  const current = app
+  app = undefined
+  current?.destroy()
+}
+import.meta.hot?.dispose(close)
+function failure(message: string, reason: unknown) {
+  if (closed) return
+  element('main').hidden = true
+  loading.hidden = false
+  element('loadingText').textContent = message
+  const retry = element('reload')
+  retry.textContent = text(settings.language).reload
+  retry.hidden = false
+  retry.onclick = () => location.reload()
+  console.error(reason && typeof reason === 'object' && 'message' in reason ? reason.message : reason)
+  try {
+    close()
+  } catch (error) {
+    console.error(error)
+  }
+}
+const failedGraphics = (error: unknown) => failure(text(settings.language).graphicsError, error)
+async function startGame() {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas not found')
-  app = new Application(canvas, { graphicsDeviceOptions: { antialias: true } })
-  import.meta.hot?.dispose(() => app?.destroy())
+  const graphics = await createApplication(canvas, failedGraphics)
+  app = graphics.app
+  if (closed) return close()
   const sound = audio(settings.sound)
   app.once('destroy', sound.destroy)
   const scene = await landscape(app)
-  game(app, scene, sound)
-} catch (error) {
-  app?.destroy()
-  loading.textContent = text(settings.language).error
-  console.error(error)
+  if (!closed) game(app, scene, sound, graphics.checkFrame)
 }
+await startGame().catch((error: unknown) => {
+  failure(app ? text(settings.language).error : text(settings.language).webgpu, error)
+})

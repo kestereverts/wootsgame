@@ -1,8 +1,8 @@
 import {
   ADDRESS_REPEAT,
-  type Application,
+  type AppBase,
   PIXELFORMAT_RGBA8,
-  SHADERLANGUAGE_GLSL,
+  SHADERLANGUAGE_WGSL,
   type StandardMaterial,
   Texture,
 } from 'playcanvas'
@@ -10,7 +10,7 @@ import { speedrunSeed, stream } from '../simulation/random.ts'
 import { declarations, vehicleAmbient } from './daylight.ts'
 import { enabled } from './exposure.ts'
 
-function weathering(app: Application) {
+function weathering(app: AppBase) {
   const size = 512
   const texture = new Texture(app.graphicsDevice, {
     name: 'Dust, streaks and mottling',
@@ -56,7 +56,7 @@ function weathering(app: Application) {
   return texture
 }
 
-function mould(app: Application) {
+function mould(app: AppBase) {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = 64
@@ -80,169 +80,182 @@ function mould(app: Application) {
 }
 
 const workshop = `
-varying vec3 vWorkshop;
-uniform sampler2D deposits;
-uniform sampler2D horizonMap;
-uniform sampler2D mouldMap;
-uniform float wheelRadius;
-vec2 panel;
-vec3 variation, fleck, streak;
-float dust, wear, surfaceGloss, steel, noise;
-vec2 surfaceCoords(vec3 p) {
-  vec3 projection=abs(cross(dFdx(p),dFdy(p)));
-  if(projection.y>max(projection.x,projection.z))return p.xz;
-  return vec2(projection.z>projection.x?p.x:p.z,p.y);
+varying vWorkshop: vec3f;
+var deposits: texture_2d<f32>;
+var depositsSampler: sampler;
+var horizonMap: texture_2d<f32>;
+var horizonMapSampler: sampler;
+var<private> panel: vec2f;
+var<private> variation: vec3f;
+var<private> fleck: vec3f;
+var<private> streak: vec3f;
+var<private> dust: f32;
+var<private> wear: f32;
+var<private> surfaceGloss: f32;
+var<private> steel: f32;
+var<private> noise: f32;
+fn surfaceCoords(p: vec3f) -> vec2f {
+  let projection = abs(cross(dpdx(p), dpdy(p)));
+  if (projection.y>max(projection.x, projection.z)) { return p.xz; }
+  return vec2f(select(p.z, p.x, projection.z>projection.x), p.y);
 }
 `
 
 function patina(wheel: boolean, glazing: boolean, cloth: boolean) {
   return `
-void getNormal(){
-  panel=surfaceCoords(vWorkshop);
-  variation=texture2D(deposits,panel*.71).rgb;
-  fleck=texture2D(deposits,panel*1.6).rgb;
-  streak=texture2D(deposits,panel*vec2(2.4,.225)).rgb;
-  noise=variation.b-.5;
-  float up=max(0.,dVertexNormalW.y);
-  float exposed=smoothstep(.018,.28,fwidth(dVertexNormalW.x)+fwidth(dVertexNormalW.z));
-  float dark=1.-smoothstep(.043,.13,litArgs_albedo.r);
-  float runoff=smoothstep(.61,.91,streak.g*.63+variation.g*.37);
-  float spray=1.-smoothstep(.39,1.96,vPositionW.y);
-  float pocket=1.-smoothstep(.04,.31,variation.r);
-  dust=clamp(.17+.49*variation.r+.36*streak.g+noise*.22-fleck.r*.19,0.,1.);
-  wear=smoothstep(.63,.91,variation.r*.62+fleck.g*.31+noise*.25);
-  float chips=wear*(.016+.63*exposed);
-  float residue=dust*(.023+.18*spray+.19*up+.15*pocket+.083*runoff);
-  float polish=.41+.28*smoothstep(.06,.3,litArgs_albedo.r)+.09*exposed;
-  steel=clamp(.095+.48*dark+chips,0.,.77);
-  ${
-    wheel
-      ? `
-    float radius=length(vWorkshop.yz);
-    float lug=smoothstep(.57,.84,radius);
-    if(wheelRadius>0.){
-      float t=radius/wheelRadius;
-      float arc=atan(vWorkshop.z*sign(vWorkshop.x),vWorkshop.y)*.15915494;
-      vec2 uv=vec2(.25-arc,1.-(t-.63)*7.6);
-      float sidewall=step(.63,t)*step(t,.76)*step(.39,abs(vWorkshop.x));
-      float relief=texture2D(mouldMap,uv).a;
-      float edge=texture2D(mouldMap,uv+vec2(.001,.043)).a;
-      litArgs_albedo+=vec3(.039,.035,.027)*sidewall*max(0.,1.61*relief-edge);
+${
+  wheel
+    ? `var mouldMap: texture_2d<f32>;
+var mouldMapSampler: sampler;
+uniform wheelRadius: f32;`
+    : ''
+}
+fn getNormal() {
+  panel = surfaceCoords(vWorkshop);
+  variation = textureSample(deposits, depositsSampler, panel * 0.71).rgb;
+  fleck = textureSample(deposits, depositsSampler, panel * 1.6).rgb;
+  streak = textureSample(deposits, depositsSampler, panel * vec2f(2.4, 0.225)).rgb;
+  noise = variation.b - 0.5;
+  let up = max(0.0, dVertexNormalW.y);
+  let exposed = smoothstep(0.018, 0.28, fwidth(dVertexNormalW.x) + fwidth(dVertexNormalW.z));
+  let dark = 1.0 - smoothstep(0.043, 0.13, litArgs_albedo.r);
+  let runoff = smoothstep(0.61, 0.91, streak.g * 0.63 + variation.g * 0.37);
+  let spray = 1.0 - smoothstep(0.39, 1.96, vPositionW.y);
+  let pocket = 1.0 - smoothstep(0.04, 0.31, variation.r);
+  dust = clamp(0.17 + 0.49 * variation.r + 0.36 * streak.g + noise * 0.22 - fleck.r * 0.19, 0.0, 1.0);
+  wear = smoothstep(0.63, 0.91, variation.r * 0.62 + fleck.g * 0.31 + noise * 0.25);
+  var chips = wear * (0.016 + 0.63 * exposed);
+  var residue = dust * (0.023 + 0.18 * spray + 0.19 * up + 0.15 * pocket + 0.083 * runoff);
+  var polish = 0.41 + 0.28 * smoothstep(0.06, 0.3, litArgs_albedo.r) + 0.09 * exposed;
+  steel = clamp(0.095 + 0.48 * dark + chips, 0.0, 0.77);
+${
+  wheel
+    ? `
+    let radius = length(vWorkshop.yz);
+    let lug = smoothstep(0.57, 0.84, radius);
+    if (uniform.wheelRadius > 0.0) {
+      let t = radius / uniform.wheelRadius;
+      let arc = atan2(vWorkshop.z * sign(vWorkshop.x), vWorkshop.y) * 0.15915494;
+      var uv = vec2f(0.25 - arc, 1.0 - (t - 0.63) * 7.6);
+      let sidewall = step(0.63, t) * step(t, 0.76) * step(0.39, abs(vWorkshop.x));
+      let relief = textureSample(mouldMap, mouldMapSampler, uv).a;
+      let edge = textureSample(mouldMap, mouldMapSampler, uv + vec2f(0.001, 0.043)).a;
+      litArgs_albedo += vec3f(0.039, 0.035, 0.027) * sidewall * max(0.0, 1.61 * relief - edge);
     }
-    float tooth=step(vWorkshop.z,-3.84)*step(.15,litArgs_albedo.r);
-    residue=dark*(.053+.26*lug)*dust*dust;
-    polish=mix(.69,.21+.16*lug,dark);
-    steel=.49*(1.-dark)+.38*tooth;
-    polish+=.2*tooth;
-    chips=0.;`
-      : glazing
+    let tooth = step(vWorkshop.z, -3.84) * step(0.15, litArgs_albedo.r);
+    residue = dark * (0.053 + 0.26 * lug) * dust * dust;
+    polish = mix(0.69, 0.21 + 0.16 * lug, dark);
+    steel = 0.49 * (1.0 - dark) + 0.38 * tooth;
+    polish += 0.2 * tooth;
+    chips = 0.0;`
+    : glazing
+      ? `
+    residue = 0.032 * runoff;
+    polish = 0.93;
+    steel = 0.06;
+    chips = 0.0;`
+      : cloth
         ? `
-    residue=.032*runoff;
-    polish=.93;
-    steel=.06;
-    chips=0.;`
-        : cloth
-          ? `
-    residue=0.;
-    steel=0.;
-    polish=.18;
-    chips=0.;`
-          : `
-    vec3 part=vWorkshop;
-    float back=step(5.2,part.z)*step(1.63,part.y)*step(part.y,3.54)*step(abs(part.x),1.71);
-    float seam=1.-smoothstep(.002,.021,abs(abs(part.x)-1.256));
-    float louvre=1.-smoothstep(.98,1.065,abs(part.x));
-    float inset=step(2.07,part.y)*step(part.y,3.218)*louvre;
-    float grille=back*inset*(1.-smoothstep(.073,.135,part.z-5.599+(part.y-1.689)*.178));
-    litArgs_albedo*=1.-back*.4*seam;
-    litArgs_albedo*=1.-.71*grille;
-    residue+=back*(runoff*.094+.075*seam);
-    polish=mix(polish,.21,grille);
-    steel*=1.-grille;
-    float pane=step(litArgs_albedo.r*1.72,litArgs_albedo.b)*step(.039,litArgs_albedo.b);
-    polish=mix(polish,.912,pane);
-    residue*=1.-pane;`
-  }
-  surfaceGloss=clamp(polish-.57*residue+.069*(fleck.g-.5)+.086*chips,.11,.95);
-  litArgs_albedo*=.937+.11*variation.r+.16*noise+.074*(streak.g-.5);
-  litArgs_albedo=mix(litArgs_albedo,vec3(.39,.335,.261),chips);
-  litArgs_albedo=mix(litArgs_albedo,vec3(.366,.217,.087),residue);
-  vec3 rough=vec3(fleck.g-.5,variation.g-.5,streak.g-.5);
-  dNormalW=normalize(dVertexNormalW+rough*(.018+.12*residue+.13*chips));
+    residue = 0.0;
+    steel = 0.0;
+    polish = 0.18;
+    chips = 0.0;`
+        : `
+    let part = vWorkshop;
+    let back = step(5.2, part.z) * step(1.63, part.y) * step(part.y, 3.54) * step(abs(part.x), 1.71);
+    let seam = 1.0 - smoothstep(0.002, 0.021, abs(abs(part.x) - 1.256));
+    let louvre = 1.0 - smoothstep(0.98, 1.065, abs(part.x));
+    let inset = step(2.07, part.y) * step(part.y, 3.218) * louvre;
+    let grille = back * inset * (1.0 - smoothstep(0.073, 0.135, part.z - 5.599 + (part.y - 1.689) * 0.178));
+    litArgs_albedo *= 1.0 - back * 0.4 * seam;
+    litArgs_albedo *= 1.0 - 0.71 * grille;
+    residue += back * (runoff * 0.094 + 0.075 * seam);
+    polish = mix(polish, 0.21, grille);
+    steel *= 1.0 - grille;
+    let pane = step(litArgs_albedo.r * 1.72, litArgs_albedo.b) * step(0.039, litArgs_albedo.b);
+    polish = mix(polish, 0.912, pane);
+    residue *= 1.0 - pane;`
+}
+  surfaceGloss = clamp(polish - 0.57 * residue + 0.069 * (fleck.g - 0.5) + 0.086 * chips, 0.11, 0.95);
+  litArgs_albedo *= 0.937 + 0.11 * variation.r + 0.16 * noise + 0.074 * (streak.g - 0.5);
+  litArgs_albedo = mix(litArgs_albedo, vec3f(0.39, 0.335, 0.261), chips);
+  litArgs_albedo = mix(litArgs_albedo, vec3f(0.366, 0.217, 0.087), residue);
+  let rough = vec3f(fleck.g - 0.5, variation.g - 0.5, streak.g - 0.5);
+  dNormalW = normalize(dVertexNormalW + rough * (0.018 + 0.12 * residue + 0.13 * chips));
 }
 `
 }
 
 const preparation = `
-  vec3 local=vWorkshop;
-  float rim=pow(1.-clamp(abs(dot(normal,rayToPoint)),0.,1.),4.);
+  let local = vWorkshop;
+  let rim = pow(1.0 - clamp(abs(dot(normal, rayToPoint)), 0.0, 1.0), 4.0);
 `
 const paint = `
-  float lacquer=smoothstep(.12,.47,litArgs_albedo.r-litArgs_albedo.b);
-  float facing=max(0.,dot(normal,sunVector))*sunlight;
-  color*=1.-.39*lacquer*facing;
-  color.b*=1.-.39*lacquer*facing;
-  color+=lacquer*vec3(.093,.037,.006)*(.52+.48*normal.y);
+  let lacquer = smoothstep(0.12, 0.47, litArgs_albedo.r - litArgs_albedo.b);
+  let facing = max(0.0, dot(normal, uniform.sunVector)) * sunlight;
+  color *= 1.0 - 0.39 * lacquer * facing;
+  color.b *= 1.0 - 0.39 * lacquer * facing;
+  color += lacquer * vec3f(0.093, 0.037, 0.006) * (0.52 + 0.48 * normal.y);
 `
 const environment = `
-  vec3 reflected=reflect(rayToPoint,normal);
-  float blur=1.-surfaceGloss;
-  vec3 dir=normalize(vec3(reflected.x,max(.095,reflected.y),reflected.z));
-  vec3 sky=pow(heavens(dir),vec3(2.2));
-  sky=mix(sky,vec3(.36,.469,.645),smoothstep(.18,.8,blur));
-  float roll=.028+.46*blur*blur;
-  vec2 uv=vec2(atan(reflected.x,reflected.z)*.15915494+.5,(reflected.y+.1)*2.);
-  vec4 horizon=texture2DLod(horizonMap,uv,blur*5.7);
-  vec3 ridge=horizon.rgb;
-  vec3 field=surroundings(world.xz+reflected.xz*(1.+max(0.,world.y)*1.25),1.+blur*3.);
-  vec3 lower=mix(field*.84,ridge,smoothstep(-.2-roll,.04+roll,reflected.y));
-  vec3 reflectedLight=mix(lower,sky*1.69,(1.-horizon.a)*smoothstep(-.16,.11,reflected.y));
-  reflectedLight*=.45+.55*smoothstep(-.21,1.74,world.y);
-  float gloss=surfaceGloss*surfaceGloss;
-  vec3 glaze=reflectedLight*(.029+.19*steel+.69*rim)*(.26+1.19*gloss);
-  float horizonEdge=1.-smoothstep(.0,.083+blur*.135,abs(reflected.y-.16));
-  glaze+=lacquer*horizonEdge*vec3(.39,.28,.145)*gloss;
-  color+=glaze;
+  let reflected = reflect(rayToPoint, normal);
+  let blur = 1.0 - surfaceGloss;
+  let dir = normalize(vec3f(reflected.x, max(0.095, reflected.y), reflected.z));
+  var sky = pow(heavens(dir), vec3f(2.2));
+  sky = mix(sky, vec3f(0.36, 0.469, 0.645), smoothstep(0.18, 0.8, blur));
+  let roll = 0.028 + 0.46 * blur * blur;
+  var uv = vec2f(atan2(reflected.x, reflected.z) * 0.15915494 + 0.5, (reflected.y + 0.1) * 2.0);
+  let horizon = textureSampleLevel(horizonMap, horizonMapSampler, uv, blur * 5.7);
+  let ridge = horizon.rgb;
+  let field = surroundings(world.xz + reflected.xz * (1.0 + max(0.0, world.y) * 1.25), 1.0 + blur * 3.0);
+  let lower = mix(field * 0.84, ridge, smoothstep(-0.2 - roll, 0.04 + roll, reflected.y));
+  var reflectedLight = mix(lower, sky * 1.69, (1.0 - horizon.a) * smoothstep(-0.16, 0.11, reflected.y));
+  reflectedLight *= 0.45 + 0.55 * smoothstep(-0.21, 1.74, world.y);
+  var gloss = surfaceGloss * surfaceGloss;
+  var glaze = reflectedLight * (0.029 + 0.19 * steel + 0.69 * rim) * (0.26 + 1.19 * gloss);
+  let horizonEdge = 1.0 - smoothstep(0.0, 0.083 + blur * 0.135, abs(reflected.y - 0.16));
+  glaze += lacquer * horizonEdge * vec3f(0.39, 0.28, 0.145) * gloss;
+  color += glaze;
 `
 const metal = `
-  if(litArgs_albedo.b>litArgs_albedo.r*1.72&&litArgs_albedo.b>.039){
-    color=mix(color,reflectedLight*(.46+.33*rim),.72);
-    color+=vec3(.005,.031,.038);
+  if (litArgs_albedo.b>litArgs_albedo.r * 1.72 && litArgs_albedo.b > 0.039) {
+    color = mix(color, reflectedLight * (0.46 + 0.33 * rim), 0.72);
+    color += vec3f(0.005, 0.031, 0.038);
   }
 `
 const glass = `
-  color=mix(color,reflectedLight,.42+.45*rim);
+  color = mix(color, reflectedLight, 0.42 + 0.45 * rim);
 `
 const cereal = `
-   vec2 axis=local.xz+local.y*.33;
-   float scatter=texture2D(deposits,axis*.53).g;
-   float kernel=texture2D(deposits,axis*.22).b;
-   color=color*(.63+.42*scatter+.28*kernel+.31*noise);
-   color+=vec3(.46,.228,.05)*smoothstep(.59,.86,scatter+.36*noise);
+   let axis = local.xz + local.y * 0.33;
+   let scatter = textureSample(deposits, depositsSampler, axis * 0.53).g;
+   let kernel = textureSample(deposits, depositsSampler, axis * 0.22).b;
+   color = color * (0.63 + 0.42 * scatter + 0.28 * kernel + 0.31 * noise);
+   color += vec3f(0.46, 0.228, 0.05) * smoothstep(0.59, 0.86, scatter + 0.36 * noise);
 `
 const fabric = `
-  float skin=smoothstep(.04,.16,litArgs_albedo.r-litArgs_albedo.b);
-  float hair=skin*(1.-smoothstep(.044,.144,litArgs_albedo.g));
-  vec2 weave=sin(panel*188.);
-  float check=weave.x*weave.y;
-  float seam=1.-smoothstep(.03,.14,min(abs(weave.x),abs(weave.y)));
-  float clothing=(1.-skin)*smoothstep(2.49,2.66,local.y)*(1.-smoothstep(3.022,3.09,local.y));
-  color*=.86+noise*.23+.14*variation.g;
-  color*=1.-.22*skin-.13*hair;
-  color*=1.+hair*(.62*(streak.g-.5)+.46*(fleck.b-.5));
-  color+=clothing*vec3(.034,.043,.039)*(.35+.36*check+.65*seam);
-  color+=vec3(.086,.045,.02)*rim;
-  ${
-    enabled('reflections')
-      ? `if(litArgs_albedo.b>litArgs_albedo.r*1.6 && litArgs_albedo.b<.041){
-    vec3 lens=reflect(rayToPoint,normal);
-    color+=pow(heavens(lens),vec3(2.2))*(.08+.28*rim)*smoothstep(-.1,.19,lens.y);
+  let skin = smoothstep(0.04, 0.16, litArgs_albedo.r - litArgs_albedo.b);
+  let hair = skin * (1.0 - smoothstep(0.044, 0.144, litArgs_albedo.g));
+  let weave = sin(panel * 188.0);
+  let check = weave.x * weave.y;
+  let seam = 1.0 - smoothstep(0.03, 0.14, min(abs(weave.x), abs(weave.y)));
+  let clothing = (1.0 - skin) * smoothstep(2.49, 2.66, local.y) * (1.0 - smoothstep(3.022, 3.09, local.y));
+  color *= 0.86 + noise * 0.23 + 0.14 * variation.g;
+  color *= 1.0 - 0.22 * skin - 0.13 * hair;
+  color *= 1.0 + hair * (0.62 * (streak.g - 0.5) + 0.46 * (fleck.b - 0.5));
+  color += clothing * vec3f(0.034, 0.043, 0.039) * (0.35 + 0.36 * check + 0.65 * seam);
+  color += vec3f(0.086, 0.045, 0.02) * rim;
+${
+  enabled('reflections')
+    ? `if (litArgs_albedo.b>litArgs_albedo.r * 1.6 && litArgs_albedo.b < 0.041) {
+    let lens = reflect(rayToPoint, normal);
+    color += pow(heavens(lens), vec3f(2.2)) * (0.08 + 0.28 * rim) * smoothstep(-0.1, 0.19, lens.y);
   }`
-      : ''
-  }
+    : ''
+}
 `
 
-export function finishes(app: Application, sky: Texture, crop: Texture, horizon: Texture) {
+export function finishes(app: AppBase, sky: Texture, crop: Texture, horizon: Texture) {
   const dirt = weathering(app)
   const letters = mould(app)
   return (material: StandardMaterial) => {
@@ -259,9 +272,9 @@ export function finishes(app: Application, sky: Texture, crop: Texture, horizon:
                 ? metal
                 : null
     if (finish === null) return ''
-    const chunks = material.getShaderChunks(SHADERLANGUAGE_GLSL)
-    chunks.set('litUserDeclarationVS', 'varying vec3 vWorkshop;')
-    chunks.set('litUserMainStartVS', 'vWorkshop=vertex_position.xyz;')
+    const chunks = material.getShaderChunks(SHADERLANGUAGE_WGSL)
+    chunks.set('litUserDeclarationVS', 'varying vWorkshop: vec3f;')
+    chunks.set('litUserMainEndVS', 'output.vWorkshop=vertex_position.xyz;')
     chunks.set('litUserDeclarationPS', declarations + workshop)
     chunks.set('ambientPS', vehicleAmbient)
 
@@ -274,8 +287,8 @@ export function finishes(app: Application, sky: Texture, crop: Texture, horizon:
       'normalMapPS',
       patina(material.name === 'Rubber and steel', finish === glass, finish === fabric || finish === cereal),
     )
-    chunks.set('glossPS', 'void getGlossiness(){dGlossiness=surfaceGloss;}')
-    chunks.set('metalnessPS', 'void getMetalness(){dMetalness=steel;}')
+    chunks.set('glossPS', 'fn getGlossiness() {dGlossiness=surfaceGloss;}')
+    chunks.set('metalnessPS', 'fn getMetalness() {dMetalness=steel;}')
     material.setParameter('cropMap', crop)
     material.setParameter('deposits', dirt)
     material.setParameter('dawnMap', sky)

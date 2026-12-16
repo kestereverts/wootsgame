@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { inspect, trackMemory } from './preview.ts'
+import { browserTimeout, inspect, software, trackMemory } from './preview.ts'
 
 for (const delayed of ['bus', 'bangkok'] as const) {
   const other = delayed === 'bus' ? 'bangkok' : 'bus'
@@ -7,13 +7,32 @@ for (const delayed of ['bus', 'bangkok'] as const) {
   await inspect(
     async (page) => {
       const finishMemory = await trackMemory(page)
-      const click = (action: string) => page.locator(`[data-do="${action}"]:visible`).click({ timeout: 4000 })
-      const ready = (job: 'bus' | 'bangkok') =>
-        page.waitForFunction(
+      // On the CPU, draw each new scene without rerendering a frozen menu while assets load.
+      if (software)
+        await page.evaluate(() => {
+          window.landscape.autoRender = false
+        })
+      const renderScene = async () => {
+        if (!software) return
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              const app = window.landscape
+              app.renderNextFrame = true
+              app.once('frameend', () => resolve())
+            }),
+        )
+      }
+      const click = (action: string) =>
+        page.locator(`[data-do="${action}"]:visible`).click({ timeout: browserTimeout(4000) })
+      const ready = async (job: 'bus' | 'bangkok') => {
+        await page.waitForFunction(
           (name) => window.landscape.root.findByName(name)?.enabled,
           job === 'bus' ? 'Luxembourg City' : 'Bangkok',
-          { timeout: 15000 },
+          { timeout: browserTimeout(15000) },
         )
+        await renderScene()
+      }
       async function checkAtlas(name: string) {
         const restored = await page.evaluate((name) => {
           for (const texture of window.landscape.graphicsDevice.textures) {
@@ -61,13 +80,14 @@ for (const delayed of ['bus', 'bangkok'] as const) {
       await click('pause')
       await click('home')
       await page.waitForFunction(() => window.landscape.root.findByName('Gutland')?.enabled)
+      await renderScene()
       await checkAtlas('Wheat')
       await checkAtlas('Sheaves')
       const peak = await finishMemory()
       await page.evaluate(() => window.landscape.destroy())
       console.log(`Overlapping practice loads passed · ${delayed} → ${other} → ${delayed}`, { peak })
     },
-    (page) => page.setViewportSize({ width: 2560, height: 1440 }),
+    software ? undefined : (page) => page.setViewportSize({ width: 2560, height: 1440 }),
     true,
   )
 }

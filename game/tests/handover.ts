@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { recordKey } from '../src/records.ts'
+import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
+import { text } from '../src/text.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
 import { inspect, trackMemory } from './preview.ts'
 
 const trace = fullSpeedrun()
+const full = process.env.FULL === '1'
 const at = trace.fieldTicks
 if (!at) throw new Error('Missing field split')
 
@@ -13,112 +15,178 @@ await inspect(
     const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
     const stats = await page.evaluate(
-      async ({ at, hz, busEnd }) => {
+      async ({ at, hz, busEnd, full }) => {
         const app = window.landscape
         const loader = document.getElementById('cityLoad')
         const clock = document.getElementById('clock')
-        const gl = document.querySelector('canvas')?.getContext('webgl2')
-        if (!clock || !loader || !gl) throw new Error('Missing HUD or graphics')
-        let links = 0
-        const link = gl.linkProgram.bind(gl)
-        gl.linkProgram = (program) => {
-          links++
-          link(program)
+        if (!clock || !loader || !app.graphicsDevice.isWebGPU) throw new Error('Missing HUD or WebGPU')
+        const device = GPUDevice.prototype
+        const create = device.createRenderPipeline
+        const compile = device.createRenderPipelineAsync
+        let pipelines = 0,
+          background = 0,
+          blocking = 0,
+          pending = 0,
+          peakPending = 0,
+          failed = 0
+        function warming() {
+          const target = app.graphicsDevice.renderTarget
+          return (target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up'
         }
-        const frame = () => new Promise<void>((resolve) => app.once('frameend', () => resolve()))
-        async function measure(count: number, readyName = 'Shop and stop signs') {
+        device.createRenderPipeline = function (descriptor) {
+          pipelines++
+          if (warming()) blocking++
+          return create.call(this, descriptor)
+        }
+        device.createRenderPipelineAsync = async function (descriptor) {
+          if (!warming()) return compile.call(this, descriptor)
+          background++
+          pending++
+          peakPending = Math.max(peakPending, pending)
+          try {
+            return await compile.call(this, descriptor)
+          } catch (error) {
+            failed++
+            throw error
+          } finally {
+            pending--
+          }
+        }
+        const frame = () =>
+          new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Handover frame timed out')), 15000)
+            app.once('frameend', () => {
+              clearTimeout(timeout)
+              resolve()
+            })
+          })
+        const ticks = () =>
+          Math.round((Number(clock.textContent?.slice(0, 2)) * 60 + Number(clock.textContent?.slice(3))) * hz)
+        async function measure(until: number | (() => boolean), readyName = 'Shop and stop signs') {
           const begin = performance.now()
           const data: number[] = []
           const hitches: string[] = []
           let waits = 0
           let ready = 0
-          let lastLink = 0
-          links = 0
-          for (let i = 0; i < count; i++) {
+          let previous = 0
+          pipelines = 0
+          const initial = background
+          do {
             await frame()
+            if (performance.now() - begin > 350000) throw new Error('Replay stalled during handover check')
             if (!loader?.hidden) waits++
             const dt = app.stats.frameTime
             data.push(dt)
             if (!ready && app.root.findByName(readyName)) ready = performance.now() - begin
-            if (links > lastLink || dt > 50)
-              hitches.push(`${clock?.textContent} ${dt.toFixed(1)}ms ${links - lastLink} links`)
-            lastLink = links
-          }
+            if (pipelines > previous || dt > 50)
+              hitches.push(`${clock?.textContent} ${dt.toFixed(1)}ms ${pipelines - previous} pipelines`)
+            previous = pipelines
+          } while (typeof until === 'number' ? data.length < until : !until())
           data.sort((a, b) => a - b)
           return {
             ready,
             waits,
-            links,
-            frameMs: [0.5, 0.95, 0.99, 1].map((q) => Number(data[Math.ceil(count * q) - 1]?.toFixed(2))),
+            pipelines,
+            background: background - initial,
+            over25ms: data.filter((v) => v > 25).length,
+            frames: data.length,
+            frameMs: [0.5, 0.95, 0.99, 1].map((q) =>
+              Number(data[Math.ceil(data.length * q) - 1]?.toFixed(2)),
+            ),
             over50ms: data.filter((v) => v > 50).length,
             hitches,
           }
+        }
+        async function approach(split: number, settle: number, readyName: string) {
+          const target = split - hz
+          if (full) return measure(() => ticks() >= target, readyName)
+          app.timeScale = 0
+          await frame()
+          const skip = target - ticks()
+          if (skip <= 0) throw new Error('Unexpected elapsed time')
+          app.fire('update', (skip + 1e-6) / hz)
+          for (let i = 0; i < settle; i++) await frame()
+          app.timeScale = 1
         }
         for (let i = 0; i < 36; i++) await frame()
         const watch = document.querySelector<HTMLButtonElement>('[data-do=watchSpeedrun]')
         if (!watch || watch.hidden) throw new Error('Missing speedrun trace')
         watch.click()
         app.timeScale = 1
-        const generation = await measure(210)
-        app.timeScale = 0
-        await frame()
-        const seconds = Number(clock.textContent?.slice(0, 2)) * 60 + Number(clock.textContent?.slice(3))
-        const skip = at - Math.round(seconds * hz) - hz
-        if (skip <= 0) throw new Error('Unexpected elapsed time')
-        app.fire('update', (skip + 1e-6) / hz)
-        for (let i = 0; i < 18; i++) await frame()
-        app.timeScale = 1
+        const generation = await measure(480)
+        const field = await approach(at, 18, 'Shop and stop signs')
         const transfer = await measure(188)
         const cityActive = app.root.findByName('Luxembourg City')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         const cab = await measure(90)
-        const nightBuild = await measure(165, 'Mirror road')
+        const nightBuild = await measure(480, 'Mirror road')
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         const high = await measure(60)
-        app.timeScale = 0
-        await frame()
-        const busClock = Number(clock.textContent?.slice(0, 2)) * 60 + Number(clock.textContent?.slice(3))
-        const lead = busEnd - Math.round(busClock * hz) - hz
-        if (lead <= 0) throw new Error('Unexpected bus duration')
-        app.fire('update', (lead + 0.000001) / hz)
-        await frame()
-        app.timeScale = 1
+        const bus = await approach(busEnd, 1, 'Mirror road')
         const bikeTransfer = await measure(188, 'Mirror road')
         const nightActive = app.root.findByName('Bangkok')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         const helmet = await measure(90, 'Mirror road')
+        const results = document.getElementById('results')
+        const ride = full ? await measure(() => results?.hidden === false, 'Mirror road') : undefined
+        device.createRenderPipeline = create
+        device.createRenderPipelineAsync = compile
         const resident = { textures: app.stats.vramTextureBytes, tracked: app.stats.vramTotalBytes }
         return {
+          warmup: { background, blocking, peakPending, failed },
           generation,
+          field,
           transfer,
           cab,
           high,
           cityActive,
           nightBuild,
+          bus,
           bikeTransfer,
           helmet,
+          ride,
           nightActive,
           resident,
         }
       },
-      { at, hz, busEnd: trace.ticks - night.ticks },
+      { at, hz, busEnd: trace.ticks - night.ticks, full },
     )
     console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
+    assert.ok(stats.generation.background > 0)
+    assert.ok(stats.nightBuild.background + stats.cab.background + stats.transfer.background > 0)
+    assert.equal(stats.warmup.blocking, 0)
+    assert.equal(stats.warmup.failed, 0)
+    assert.equal(stats.warmup.peakPending, 1)
     assert.equal(stats.cityActive, true)
-    assert.equal(stats.transfer.waits, 0)
     assert.equal(stats.nightActive, true)
-    assert.equal(stats.bikeTransfer.waits, 0)
+    for (const phase of Object.values(stats))
+      if (phase && typeof phase === 'object' && 'waits' in phase) assert.equal(phase.waits, 0)
+    if (full) {
+      assert.equal(await page.locator('#resultTime').textContent(), time(trace.ticks))
+      assert.equal(await page.locator('#cutTime').textContent(), time(at))
+      assert.equal(await page.locator('#finishTime').textContent(), time(trace.ticks - night.ticks - at))
+      assert.equal(await page.locator('#rideTime').textContent(), time(night.ticks))
+      const t = text('en')
+      assert.equal(
+        await page.locator('#rideStats').textContent(),
+        `${t.closePass} ${trace.passes} · ${t.strikes} ${trace.strikes}`,
+      )
+      assert.deepEqual(
+        await page.locator('#stopTimes time').allTextContents(),
+        [...(trace.stops ?? []), ...(trace.districts ?? [])].map(time),
+      )
+    }
   },
   async (page) => {
     await page.addInitScript(
-      ({ key, run }) => {
+      ({ key, run, full }) => {
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem(
           'woot.settings.1',
-          JSON.stringify({ quality: 'high', sound: false, music: false }),
+          JSON.stringify({ quality: 'high', sound: full, music: full, language: 'en' }),
         )
       },
-      { key: recordKey('speedrun', trace.seed), run: trace },
+      { key: recordKey('speedrun', trace.seed), run: trace, full },
     )
   },
   true,

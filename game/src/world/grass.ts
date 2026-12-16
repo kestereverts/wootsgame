@@ -1,8 +1,8 @@
 import {
-  type Application,
+  type AppBase,
   CULLFACE_NONE,
   type Entity,
-  SHADERLANGUAGE_GLSL,
+  SHADERLANGUAGE_WGSL,
   type StandardMaterial,
   Texture,
 } from 'playcanvas'
@@ -12,7 +12,7 @@ import { elevation, lane } from './layout.ts'
 import { Batch, draw, type Site, shade } from './mesh.ts'
 import { trackSampler } from './tracks.ts'
 
-function grasses(app: Application, mat: StandardMaterial) {
+function grasses(app: AppBase, mat: StandardMaterial) {
   const source = document.createElement('canvas')
   source.width = 1536
   source.height = 256
@@ -63,38 +63,38 @@ function grasses(app: Application, mat: StandardMaterial) {
 }
 
 export function grassWind(mat: StandardMaterial, transform: string, pose: Float32Array, near = false) {
-  const chunks = mat.getShaderChunks(SHADERLANGUAGE_GLSL)
+  const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
   chunks.set(
     'transformVS',
-    `uniform float dawnTime;
-    uniform vec3 view_position;
-    uniform vec4 combinePose;
-    uniform float grassReach;
-    ${trackSampler}
+    `uniform dawnTime: f32;
+    uniform view_position: vec3f;
+    uniform combinePose: vec4f;
+    uniform grassReach: f32;
+${trackSampler}
     ${transform.replace(
       'return posW;',
       `
-      vec2 p=modelMatrix[3].xz;
-      float t=localPos.y;
-      float dist=length(view_position.xz-p);
-      float radius=${near ? 'grassReach*.57' : 'grassReach'};
-      float fade=1.-smoothstep(radius*.64,radius,dist);
-      vec2 delta=p-combinePose.xy;
-      float track=abs(dot(delta,combinePose.zw));
-      float along=dot(delta,vec2(combinePose.w,-combinePose.z));
-      float press=(1.-smoothstep(.33,.79,abs(track-1.48)))*(1.-smoothstep(2.12,3.8,abs(along+1.86)));
-      press=max(press,.84*trackAt(posW.xz));
-      float wind=sin(dot(p,vec2(.73,.429))-dawnTime*2.39)+.45*sin(dot(posW.xz,vec2(4.12,-2.62))-dawnTime*3.71);
-      float clumpHeight=.82+.17*sin(p.x*1.38+p.y*.32)+.19*sin(p.y*.93+p.x*.15);
-      posW.y=modelMatrix[3].y+(posW.y-modelMatrix[3].y)*clumpHeight*fade*(1.-press*.91);
-      posW.xz+=vec2(.039,.032)*t*t*(.26+wind)*fade;
+      let p = modelMatrix[3].xz;
+      let t = localPos.y;
+      let dist = length(uniform.view_position.xz - p);
+      let radius = uniform.grassReach *${near ? '0.57' : '1.0'};
+      let fade = 1.0 - smoothstep(radius * 0.64, radius, dist);
+      let delta = p - uniform.combinePose.xy;
+      let track = abs(dot(delta, uniform.combinePose.zw));
+      let along = dot(delta, vec2f(uniform.combinePose.w, -uniform.combinePose.z));
+      var press = (1.0 - smoothstep(0.33, 0.79, abs(track - 1.48))) * (1.0 - smoothstep(2.12, 3.8, abs(along + 1.86)));
+      press = max(press, 0.84 * trackAt(posW.xz));
+      let wind = sin(dot(p, vec2f(0.73, 0.429)) - uniform.dawnTime * 2.39) + 0.45 * sin(dot(posW.xz, vec2f(4.12, -2.62)) - uniform.dawnTime * 3.71);
+      let clumpHeight = 0.82 + 0.17 * sin(p.x * 1.38 + p.y * 0.32) + 0.19 * sin(p.y * 0.93 + p.x * 0.15);
+      posW.y = modelMatrix[3].y + (posW.y - modelMatrix[3].y) * clumpHeight * fade * (1.0 - press * 0.91);
+      posW += vec4f(0.039, 0.0, 0.032, 0.0) * t * t * (0.26 + wind) * fade;
       return posW;`,
     )}`,
   )
   mat.setParameter('combinePose', pose)
 }
 
-function blades(app: Application) {
+function blades(app: AppBase) {
   const b = new Batch(),
     rng = stream(speedrunSeed, 'individual blades')
   for (let i = 0; i < 34; i++) {
@@ -117,7 +117,7 @@ function blades(app: Application) {
   return b.mesh(app, true)
 }
 
-export function meadow(app: Application, mat: StandardMaterial, sprigs: StandardMaterial, layer: number) {
+export function meadow(app: AppBase, mat: StandardMaterial, sprigs: StandardMaterial, layer: number) {
   grasses(app, mat)
   const b = new Batch(),
     uv: number[] = []

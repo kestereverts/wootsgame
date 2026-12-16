@@ -1,4 +1,4 @@
-import { type Application, BoundingBox, Mesh, Vec3 } from 'playcanvas'
+import { type AppBase, BoundingBox, Mesh, Vec3 } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
 import { doorZ, homeDoor } from '../simulation/passengers.ts'
@@ -225,7 +225,7 @@ type Pose = {
 function stance(): Pose {
   return { x: 0, y: 0, z: 0, h: 0, walk: 0, sit: 0, lean: 0, stride: 0, turn: 0, sway: 0 }
 }
-function meshCrowd(app: Application, m: CityLight, figures: Figure[], b: Batch) {
+function meshCrowd(app: AppBase, m: CityLight, figures: Figure[], b: Batch) {
   const source = b.mesh(app)
   const normals: number[] = []
   source.getNormals(normals)
@@ -542,7 +542,7 @@ function streetLife(people: Pose[], bus: BusView, shadows: Contacts) {
 }
 
 export function crowd(
-  app: Application,
+  app: AppBase,
   m: CityLight,
   rig: Rig,
   run: BusView,

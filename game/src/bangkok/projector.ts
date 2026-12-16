@@ -1,6 +1,6 @@
 import {
   ADDRESS_CLAMP_TO_EDGE,
-  type Application,
+  type AppBase,
   ASPECT_MANUAL,
   Color,
   Entity,
@@ -17,7 +17,7 @@ import { rearRadius } from '../simulation/motorcycle.ts'
 
 // The shadow camera lives in the nose of the bike. Store depth in metres
 // split over two bytes, including on devices without float render targets.
-export function projector(app: Application) {
+export function projector(app: AppBase) {
   const layer = new Layer({ name: 'Dipped beam casters' })
   app.scene.layers.insert(layer, 1)
   const map = new Texture(app.graphicsDevice, {
@@ -76,27 +76,28 @@ export function projector(app: Application) {
   }
 }
 
-export const beamGLSL = `
-uniform sampler2D beamDepth;
-uniform mat4 beamMatrix;
-float beamVisible(vec2 uv,float d){
-  vec2 encoded=texture2D(beamDepth,uv).rg;
-  return step(d,dot(encoded,vec2(63.75,.25)));
+export const beamWGSL = `
+var beamDepth: texture_2d<f32>;
+var beamDepthSampler: sampler;
+uniform beamMatrix: mat4x4f;
+fn beamVisible(uv: vec2f, d: f32) -> f32 {
+  let encoded = textureSampleLevel(beamDepth, beamDepthSampler, uv, 0.0).rg;
+  return step(d, dot(encoded, vec2f(63.75, 0.25)));
 }
-float headlight(vec3 p){
-  vec4 point=beamMatrix*vec4(p,1.);
-  float d=point.w;
-  if(d<.09||d>34.)return 0.;
-  vec2 q=point.xy/d;
-  if(max(abs(q.x),abs(q.y))>=1.)return 0.;
-  float x=abs(q.x);
-  float core=(1.-smoothstep(.16,.76,x))*(1.-smoothstep(.15,.83,abs(q.y)));
-  float dipped=(1.-smoothstep(.161,.389,q.y))*(1.-smoothstep(.49,1.,x))*(1.-smoothstep(.63,1.,-q.y));
-  float falloff=smoothstep(.096,.754,d)*(1.-smoothstep(24.,34.,d))/(1.+.0048*d*d);
-  vec2 uv=getGrabScreenPos(point);
-  float bias=d-.048-.0041*d;
-  vec2 s=vec2(.00154,.00309)*(1.+.36*smoothstep(3.,21.,d));
-  float visible=.25*(beamVisible(uv-s,bias)+beamVisible(uv+s,bias)+beamVisible(uv+vec2(s.x,-s.y),bias)+beamVisible(uv+vec2(-s.x,s.y),bias));
-  return dipped*falloff*(.23+core)*(.046+.954*visible);
+fn headlight(p: vec3f) -> f32 {
+  let point = uniform.beamMatrix * vec4f(p, 1.0);
+  let d = point.w;
+  if (d < 0.09 || d > 34.0) { return 0.0; }
+  let q = point.xy / d;
+  if (max(abs(q.x), abs(q.y)) >= 1.0) { return 0.0; }
+  let x = abs(q.x);
+  let core = (1.0 - smoothstep(0.16, 0.76, x)) * (1.0 - smoothstep(0.15, 0.83, abs(q.y)));
+  let dipped = (1.0 - smoothstep(0.161, 0.389, q.y)) * (1.0 - smoothstep(0.49, 1.0, x)) * (1.0 - smoothstep(0.63, 1.0, -q.y));
+  let falloff = smoothstep(0.096, 0.754, d) * (1.0 - smoothstep(24.0, 34.0, d)) / (1.0 + 0.0048 * d * d);
+  var uv = getGrabScreenPos(point);
+  let bias = d - 0.048 - 0.0041 * d;
+  let s = vec2f(0.00154, 0.00309) * (1.0 + 0.36 * smoothstep(3.0, 21.0, d));
+  let visible = 0.25 * (beamVisible(uv - s, bias) + beamVisible(uv + s, bias) + beamVisible(uv + vec2f(s.x, -s.y), bias) + beamVisible(uv + vec2f(-s.x, s.y), bias));
+  return dipped * falloff * (0.23 + core) * (0.046 + 0.954 * visible);
 }
 `

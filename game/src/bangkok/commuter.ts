@@ -234,37 +234,44 @@ export function commuters(city: Streetscape, lights: Lights, head: Head) {
     new ShaderMaterial({
       uniqueName: 'Commuter glass',
       attributes: { p: SEMANTIC_POSITION },
-      vertexGLSL: `
-      attribute vec3 p;
-      uniform mat4 matrix_model;
-      ${projection}
-      varying vec3 fromEye;
-      varying vec2 uv;
-      void main(){
-        fromEye=relativePoint(matrix_model,p);
-        uv=p.xy;
-        gl_Position=projectRelative(fromEye);
+      vertexWGSL: `
+      attribute p: vec3f;
+      uniform matrix_model: mat4x4f;
+${projection}
+      varying fromEye: vec3f;
+      varying uv: vec2f;
+      @vertex
+      fn vertexMain(input: VertexInput) -> VertexOutput {
+        var output: VertexOutput;
+        output.fromEye = relativePoint(uniform.matrix_model, p);
+        output.uv = p.xy;
+        output.position = projectRelative(output.fromEye);
+        return output;
       }
-    `,
-      fragmentGLSL:
+`,
+      fragmentWGSL:
         common +
         parallax +
         `
-      varying vec3 fromEye;
-      varying vec2 uv;
-      uniform sampler2D streaks;
-      void main(){
-        vec3 world=view_position+fromEye;
-        vec3 ray=fromEye;
-        float d=length(ray);
-        ray/=max(d,.001);
-        float vn=abs(ray.z);
-        vec2 rain=texture2D(streaks,uv*vec2(1.33,.18)).rg-.34;
-        vec3 n=normalize(vec3(rain*.21,1.));
-        vec3 street=surroundings(world,reflect(ray,n),.153);
-        vec3 colour=.041*vec3(.29,.69,.74)+.34*street+.038*overhead(world);
-        float opacity=.29+.5*pow(1.-vn,3.)+rain.y*.36;
-        gl_FragColor=vec4(displayLight(haze(colour,world,d)),opacity);
+      varying fromEye: vec3f;
+      varying uv: vec2f;
+      var streaks: texture_2d<f32>;
+      var streaksSampler: sampler;
+      @fragment
+      fn fragmentMain(input: FragmentInput) -> FragmentOutput {
+        var output: FragmentOutput;
+        let world = uniform.view_position + fromEye;
+        var ray = fromEye;
+        let d = length(ray);
+        ray /= max(d, 0.001);
+        let vn = abs(ray.z);
+        let rain = textureSample(streaks, streaksSampler, uv * vec2f(1.33, 0.18)).rg - 0.34;
+        let n = normalize(vec3f(rain * 0.21, 1.0));
+        let street = surroundings(world, reflect(ray, n), 0.153);
+        let colour = 0.041 * vec3f(0.29, 0.69, 0.74) + 0.34 * street + 0.038 * overhead(world);
+        let opacity = 0.29 + 0.5 * pow(1.0 - vn, 3.0) + rain.y * 0.36;
+        output.color = vec4f(displayLight(haze(colour, world, d)), opacity);
+        return output;
       }`,
     }),
   )

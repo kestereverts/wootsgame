@@ -1,4 +1,4 @@
-import { type Application, type ContainerResource, Entity, Quat, Vec3 } from 'playcanvas'
+import { type AppBase, type ContainerResource, Entity, Quat, Vec3 } from 'playcanvas'
 import { cells, trailerX, trailerZ } from '../simulation/field.ts'
 import { dischargeTime, headerTime, pipeTime, type View } from '../simulation/harvest.ts'
 import { centre, pivotHeight, runningGear } from '../simulation/suspension.ts'
@@ -7,7 +7,7 @@ import { discharge } from './grain.ts'
 
 const degrees = 180 / Math.PI
 
-function instance(app: Application, name: string, asset: ContainerResource, ground: number) {
+function instance(app: AppBase, name: string, asset: ContainerResource, ground: number) {
   const root = new Entity(name)
   const model = asset.instantiateRenderEntity({ castShadows: true, receiveShadows: true })
   model.setLocalPosition(0, ground, 0)
@@ -22,12 +22,7 @@ function part(root: Entity, name: string) {
   return item
 }
 
-export function vehicles(
-  app: Application,
-  combine: ContainerResource,
-  truck: ContainerResource,
-  layer: number,
-) {
+export function vehicles(app: AppBase, combine: ContainerResource, truck: ContainerResource, layer: number) {
   const vehicle = instance(app, 'Combine', combine, 0)
   const tractor = instance(app, 'Grain truck', truck, -0.005)
   tractor.setPosition(trailerX, 0, trailerZ)
