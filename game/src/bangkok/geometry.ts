@@ -288,7 +288,7 @@ export class Streetscape {
   }
   add(
     name: string,
-    geometry: Fabric | Mesh | ReturnType<Fabric['distanceMeshes']>,
+    geometry: Fabric | Mesh | (ReturnType<Fabric['distanceMeshes']> & { surface?: Material }),
     s: number,
     extent: number,
     x = 0,
@@ -297,14 +297,15 @@ export class Streetscape {
     let root: Entity
     let levels: { near: Entity; far: Entity; reach: number } | undefined
     if ('far' in geometry) {
+      const surface = geometry.surface ?? this.surface
       root = new Entity(`Group · ${name}`)
       this.root.addChild(root)
       levels = {
-        near: instance(root, name, geometry.near, this.surface, this.detail),
-        far: instance(root, `${name} · distant`, geometry.far, this.surface, this.detail),
+        near: instance(root, name, geometry.near, surface, this.detail),
+        far: instance(root, `${name} · distant`, geometry.far, surface, this.detail),
         reach: geometry.reach,
       }
-      instance(root, `${name} · reflection`, geometry.far, this.surface, this.reflected)
+      instance(root, `${name} · reflection`, geometry.far, surface, this.reflected)
     } else {
       const geometryMesh = geometry instanceof Fabric ? geometry.bake(this.app) : geometry
       root = instance(this.root, name, geometryMesh, this.surface)

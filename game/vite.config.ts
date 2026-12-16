@@ -1,6 +1,7 @@
 import { defineConfig, parseSync, Visitor } from 'vite'
+import { compactLocals } from './compact-wgsl.ts'
 
-export default defineConfig({
+const shared = defineConfig({
   plugins: [
     {
       name: 'compact-night-wgsl',
@@ -14,8 +15,11 @@ export default defineConfig({
         new Visitor({
           TemplateLiteral(node) {
             if (!node.quasis.some((q) => /\bfn \w+\(/.test(q.value.raw))) return
-            for (const q of node.quasis) {
-              const text = q.value.raw.replace(/^[ \t]+/gm, '').replace(/ *([,;=()*{}+<>|&]) */g, '$1')
+            const compact = compactLocals(node.quasis.map((q) => q.value.raw).join('\0')).split('\0')
+            for (const [i, q] of node.quasis.entries()) {
+              const text = (compact[i] ?? q.value.raw)
+                .replace(/^[ \t]+/gm, '')
+                .replace(/ *([,;=()*{}+<>|&]) */g, '$1')
               if (text !== q.value.raw)
                 parts.push({ start: q.start + 1, end: q.end - (q.tail ? 1 : 2), text })
             }
@@ -27,6 +31,14 @@ export default defineConfig({
       },
     },
   ],
-  resolve: { dedupe: ['playcanvas'] },
   server: { port: 5174, strictPort: true, fs: { allow: ['.', '../prototypes/atmosphere'] } },
 })
+
+export default defineConfig(({ command, mode }) => ({
+  ...shared,
+  resolve: {
+    dedupe: ['playcanvas'],
+    // Play with release engine code while retaining hot reload and the in-game frame report.
+    ...(command === 'serve' && mode === 'play' ? { conditions: ['module', 'browser', 'production'] } : {}),
+  },
+}))

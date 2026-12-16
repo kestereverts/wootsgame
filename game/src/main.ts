@@ -604,7 +604,7 @@ function game(
     )
   }
   if (import.meta.env.DEV && new URLSearchParams(location.search).get('timings') === '1')
-    frameTimes(app, journey, () => screen, loader)
+    frameTimes(app, journey, () => screen, loader, scene.sceneScale)
   const pacing = app.on('frameupdate', (ms: number) => {
     if (!night?.root.enabled || waitingForRide()) return
     if (screen === 'photo') scene.pace(0, 'photo')

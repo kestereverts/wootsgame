@@ -125,8 +125,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let world = uniform.view_position + fromEye;
   var ray = fromEye;
   let d = length(ray);
-  if (d < 0.09) { discard; }
-  ray /= d;
+  ray /= max(d, 0.001);
   var n = normalize(normal);
   if (dot(n, ray) > 0.0) { n = -n; }
   var k = i32(paint.w + 0.5);

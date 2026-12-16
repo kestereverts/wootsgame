@@ -98,6 +98,18 @@ The [road shader](../game/src/bangkok/asphalt.ts) starts with [scanned asphalt](
 
 [Spray](../game/src/bangkok/spray.ts) separates the low side jet, droplets thrown off the tread and fine mist carried by the air. Birth positions come from a [128-tick history](../game/src/bangkok/wake.ts) of the bike and up to 24 nearby vehicles. Droplets leave along the tyre tangent, follow drag and gravity, and stay in the street when the rider turns. A lifted front stops emitting. The disturbed film refills behind traffic in about 1.4 seconds. The spray and refill are visual. The grip calculation always uses the same underlying road for a replay. The visual model draws on the tyre spray mechanisms in the [SEVVOS final report, section 2.2](https://www.vinnova.se/globalassets/mikrosajter/ffi/dokument/slutrapporter-ffi/slutrapporter-2025/2021-02580eng.pdf).
 
+### Rain in the streetlights
+
+![Amber and blue glints in the rain between a pickup and a taxi as a commuter train passes.](art-direction/bangkok-monsoon.webp)
+
+Watch the amber and blue lamps in Nana, then stop beside the taxi at the first railway gate. Drops catch the light in brief, uneven glints. Close to the lens the highlights spread into soft streaks. Farther away, the drops give way to illuminated mist. The road markings and the gap beside the taxi should stay clear. On the bridge, the warm cables give way to cyan.
+
+The [rain shader](../game/src/bangkok/rain.ts) places drops in overlapping volumes anchored to the street. Drops share a wind direction. Their fall speed follows a [measured size–speed relation](https://amt.copernicus.org/articles/15/503/2022/) using an artist-selected distribution of diameters. The [camera motion](../game/src/bangkok/rain-motion.ts) sets the streak direction as you lean, accelerate or turn your head. A cut, seek or recovery resets the motion estimate.
+
+The streaks use a soft core and two offset highlights inspired by [Garg and Nayar’s rain photography research](https://cave.cs.columbia.edu/old/publications/pdfs/Garg_TOG06.pdf). The shader evaluates the profiles directly. Warm light, cool edges and a rose tint in the shadows are deliberately stronger than a neutral exposure. The moving windows, lamps and signs share their light with the rain. A layer of nearby drops uses the same landing points and phases as the expanding rings in the [road shader](../game/src/bangkok/asphalt.ts). Rain and tyre spray remain separate, and neither changes grip.
+
+The dipped headlight uses the same shadow map for rain and the road. The elevated railway, station platforms and expressway shelter the drops and the road beneath them. The masks approximate the structure footprints. Individual awnings, people and vehicle roofs do not have their own rainfall simulations.
+
 ### Light through the railway gate
 
 Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. The red beacons follow the crossing clock.

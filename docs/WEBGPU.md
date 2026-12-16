@@ -22,6 +22,8 @@
 
 The [compute passes](../game/src/bangkok/clusters.ts) use world-space cells so the road, mirrors and main camera can share light selection even when the source leaves the screen. The GPU groups nearby vehicle lamps and illuminated shop signs, evaluates window visibility against the gate and traffic, and stores the result at four heights. The [water pass](../game/src/bangkok/ripples.ts) reconstructs spreading waves from the same contacts that seed the spray. The [drainage field](../game/src/simulation/water.ts) still owns the grip input.
 
+**Rain in motion.** The [monsoon pass](LEVEL-4.md#rain-in-the-streetlights) follows the camera’s translation and rotation. It uses the existing light volume, the headlamp shadow and the overhead structures to shade the drops. The closest layer shares impacts with the road. The game keeps the same falling drop count and render passes. [The headroom test](PERFORMANCE.md#bangkok-rendering-headroom) measures the cost at a fixed resolution.
+
 **Next experiments.** Test short hierarchical depth traces for close details on curved paint and use local captures for off-screen content. Investigate temporal reconstruction only if it improves fine details in motion. Keep the existing MSAA path as a reference.
 
 **Proof.** Replay 28–40 seconds in helmet, tracking and chase views. Disable one window in a diagnostic run. Its contribution must disappear from the emitter, nearby paint, road and spray. Move a blocker between source and receiver, then look away from the train. Occlusion should change the light. Crossing the screen edge alone should leave the light in place. Repeat at the expressway exit and the bridge’s gold-to-cyan transition around 2:44. The signal, barrier and two consecutive traffic gaps must remain readable.

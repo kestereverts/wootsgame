@@ -55,7 +55,7 @@ export function reflections(
   app: AppBase,
   camera: Entity,
   root: Entity,
-  bus: ReturnType<typeof fleet>,
+  bus: Awaited<ReturnType<typeof fleet>>,
   light: CityLight,
   sky: Texture,
 ) {

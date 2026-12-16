@@ -59,8 +59,10 @@ var upstairs: texture_2d<f32>;
 var upstairsSampler: sampler;
 var billboards: texture_2d<f32>;
 var billboardsSampler: sampler;
-var foliage: texture_2d<f32>;
-var foliageSampler: sampler;
+#ifdef GARDEN
+  var foliage: texture_2d<f32>;
+  var foliageSampler: sampler;
+#endif
 var formwork: texture_2d<f32>;
 var formworkSampler: sampler;
 var cementSlope: texture_2d<f32>;
@@ -231,6 +233,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let rib = 0.89 + 0.11 * cos(p.y * 64.0);
     color = pigment * 2.35 * rib * (0.39 + 0.61 * abs(n.z));
     color += amber * 0.54 * pow(max(0.0, -dot(n, ray)), 2.0);
+  #ifdef GARDEN
   } else if (kind ==${finish.shrub}) {
     let leaf = textureSampleGrad(foliage, foliageSampler, uv, uvDx, uvDy);
     if (leaf.a < 0.42) { discard; }
@@ -238,6 +241,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let env = skylight * 1.58 + key + lamp * 0.88;
     let wax = overhead(p) * pow(max(0.0, leaf.g - 0.33), 1.31) * 0.196;
     color = (leaf.rgb * leaf.rgb * (env * 0.78 + glow * 0.109) + wax) * (0.26 + 0.79 * height);
+  #endif
   } else if (kind ==${finish.enamel}) {
     let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
     let weathered = textureSampleGrad(formwork, formworkSampler, tex * 0.43, texDx * 0.43, texDy * 0.43).r;
@@ -276,28 +280,28 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   return output;
 }`
 
-export function cityPaint(lights: Lights) {
+const leaves = `
+varying paint: vec4f;
+varying uv: vec2f;
+var foliage: texture_2d<f32>;
+var foliageSampler: sampler;
+fn cutout() {
+  let alpha = textureSample(foliage, foliageSampler, uv).a;
+  if (i32(paint.w + 0.5) ==${finish.shrub} && alpha < 0.42) { discard; }
+}`
+
+// Only the planted median needs cutouts. A discard anywhere in the shared
+// shader can force the GPU to shade hidden buildings and traffic as well.
+export function cityPaint(lights: Lights, garden = false) {
   const mat = lights.bind(
     new ShaderMaterial({
-      uniqueName: 'Neon on the avenue',
+      uniqueName: garden ? 'Median garden' : 'Neon on the avenue',
       attributes: { ...attributes, aUv: SEMANTIC_TEXCOORD0 },
       vertexWGSL: vertex,
-      fragmentWGSL: withDepth(
-        fragment,
-        `
-        varying paint: vec4f;
-        varying uv: vec2f;
-        var foliage: texture_2d<f32>;
-        var foliageSampler: sampler;
-        fn cutout() {
-          let alpha = textureSample(foliage, foliageSampler, uv).a;
-          if (i32(paint.w + 0.5) ==${finish.shrub} && alpha < 0.42) { discard; }
-        }
-`,
-      ),
+      fragmentWGSL: garden ? withDepth(`#define GARDEN\n${fragment}`, leaves) : withDepth(fragment),
     }),
   )
-  mat.setParameter('foliage', hedge(lights.app))
+  if (garden) mat.setParameter('foliage', hedge(lights.app))
   mat.setParameter('printed', lights.maps.signs)
   mat.setParameter('billboards', lights.maps.posters)
   mat.setParameter('formwork', lights.maps.cement)

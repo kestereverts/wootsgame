@@ -77,9 +77,9 @@ fn mark(d: f32, w: f32, aa: f32) -> f32 {
 }
 fn rings(p: vec2f, t: f32) -> vec2f {
   let cell = floor(p);
-  let phase = hash(cell);
-  let age = fract(t * 1.93 + phase);
-  let local = fract(p) - 0.5 - 0.39 * (vec2f(phase, hash(cell + 73.0)) - 0.5);
+  let hit = strike(cell, t, false);
+  let age = hit.z;
+  let local = fract(p) - 0.5 - hit.xy;
   let r = length(local);
   let front = r - 0.277 * age;
   let rip = sin(front * 90.0) * smoothstep(0.0, 0.105, age) * (1.0 - age) * (1.0 - smoothstep(0.008, 0.113, abs(front)));
@@ -189,7 +189,10 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var base = mix(bitumen, paint * mix(0.562, 1.16, flecks), pigment);
   base = mix(base, vec3f(0.213, 0.182, 0.145) * casting.z * casting.z, drain);
   var impact = vec2f(0);
-  if (close > 0.0 && cover < 1.0) { impact = (rings(road * 2.35, uniform.weather.x) + 0.72 * rings(road * 3.93 + 3.1, uniform.weather.x * 1.41)) * close * (1.0 - cover) * (1.0 - cleared * 0.73); }
+  if (close > 0.0 && cover < 1.0) {
+    impact = rings(road * 2.35, uniform.weather.x) + 0.72 * rings(road * 3.93 + 3.1, uniform.weather.x * 1.41);
+    impact *= close * (1.0 - cover) * (1.0 - skytrainRoof(road)) * (1.0 - cleared * 0.73);
+  }
   let tilt = vec2f(dark - 0.24, broad - 0.5) * vec2f(0.042, 0.025);
   var slope = (grains * 0.83 + wornN * 0.47) * mix(0.83, 0.065, slick) + tilt;
   var waves = vec4f(0);
@@ -312,7 +315,7 @@ export function carriageway(
   const road = instance(root, 'Wet avenue', b.mesh(lights.app, true), mat, detail)
   return (s: number, q: Quality, scale: number) => {
     road.setLocalPosition(0, 0, -s)
-    planar.scale = q === 'low' ? 0.24 : (q === 'medium' ? 0.38 : 0.56) * scale
+    planar.scale = q === 'low' ? 0.24 : (q === 'medium' ? 0.31 : 0.4375) * scale
     mat.setParameter('wetView', planar.frameUpdate() ?? lights.maps.sky)
   }
 }

@@ -114,7 +114,7 @@ await inspect(
         (m) => new Promise<number>((resolve) => window.landscape.once('frameend', () => resolve(m.width()))),
       )
     const reduced = await width()
-    assert.ok(reduced > 0 && reduced < canvasWidth)
+    assert.equal(reduced, Math.floor(canvasWidth * 0.8), 'Sustained pressure must preserve scene detail')
     await page.keyboard.press('v')
     assert.equal(await width(), canvasWidth)
     await page.keyboard.press('Escape')
@@ -145,7 +145,7 @@ await inspect(
     assert.ok(resize.allocations <= 10, 'A scene resize must leave the bloom targets intact')
     if (resize.supported)
       assert.ok(resize.transient >= 4, 'Expected transient MSAA, prepass and reflection attachments')
-    assert.ok(atGate < canvasWidth)
+    assert.equal(atGate, Math.floor(canvasWidth * 0.9), 'One burst of slow frames must only cost one step')
     await advance(5, 400, 20)
     assert.equal(await width(), atGate, 'Keep the render targets while pulling away from the train')
     await advance(4, 325, 20)

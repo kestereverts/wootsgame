@@ -66,7 +66,7 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     frame.ssao.intensity = 0.33
     frame.ssao.samples = 12
     frame.ssao.power = 3.63
-    frame.ssao.scale = 0.72
+    frame.ssao.scale = 0.5
     const rain = frame.volumetricFog
     rain.localSpotLights = true
     rain.density = 0.0058
@@ -75,7 +75,7 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     rain.heightFalloff = 0.116
     rain.ambientColor.set(0.47, 0.67, 0.91)
     rain.ambientIntensity = 0.086
-    rain.localIntensity = 23.8
+    rain.localIntensity = 31
     rain.anisotropy = 0.53
     rain.extinction = 0.79
     rain.steps = 11
@@ -100,7 +100,7 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     frame.rendering.sceneDepthMap = night && quality !== 'low'
     frame.ssao.type = night && quality === 'high' && enabled('occlusion') ? SSAOTYPE_COMBINE : SSAOTYPE_NONE
     frame.volumetricFog.enabled = night && quality !== 'low' && enabled('scattering')
-    frame.volumetricFog.scale = quality === 'high' ? 0.5 : 0.31
+    frame.volumetricFog.scale = quality === 'high' ? 0.375 : 0.25
     frame.volumetricFog.localSteps = quality === 'high' ? 10 : 6
     frame.bloom.threshold = night ? 0.94 : city ? 1.09 : 1.16
     frame.grading.saturation = night ? 0.943 : city ? 0.976 : 1.035

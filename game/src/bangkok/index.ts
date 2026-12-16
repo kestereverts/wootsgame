@@ -20,7 +20,6 @@ import { cockpit } from './cockpit.ts'
 import { director, ducatij, replayAngle } from './ducatij.ts'
 import { interchanges, viaducts } from './expressway.ts'
 import { Streetscape } from './geometry.ts'
-import { elevated } from './guideway.ts'
 import { lightsInRain } from './lamps.ts'
 import { backdrop, lights } from './light.ts'
 import { nightMarket } from './market.ts'
@@ -41,7 +40,7 @@ function texture(asset: Asset) {
   const map = asset.resource
   if (!(map instanceof Texture)) throw new Error(`Missing ${asset.name}`)
   map.addressU = map.addressV = ADDRESS_REPEAT
-  map.anisotropy = 8
+  map.anisotropy = 4
   return map
 }
 
@@ -148,7 +147,7 @@ export async function buildBangkok(
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
-    streets(city, light.beam.layer)
+    streets(city, light.beam.layer, cityPaint(light, true))
     await next()
     wires(city)
     await next()
@@ -207,12 +206,11 @@ export async function buildBangkok(
       trains(run)
       metro(run.s, seconds)
       ferris(seconds)
-      let roof = 0
-      for (const line of elevated) if (run.s > line.start + 104 && run.s < line.end - 104) roof = 1
-      water.update(run, q, roof)
+      const scale = frame?.enabled ? frame.rendering.renderTargetScale : 1
+      water.update(run, q, mode, seconds + idle, scale)
       halos(run)
       air(run, q)
-      road(run.s, q, frame?.rendering.renderTargetScale ?? 1)
+      road(run.s, q, scale)
       return mode
     }
     return {

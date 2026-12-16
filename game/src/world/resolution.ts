@@ -1,5 +1,7 @@
 export type FrameQueue = { submittedFrameReady(): Promise<boolean> }
 
+const scales = [1, 0.9, 0.8] as const
+
 // Ignore isolated misses on a busy display. Back off if restoring detail
 // immediately causes another run of late frames.
 export class SceneResolution {
@@ -28,7 +30,8 @@ export class SceneResolution {
   // Chrome can keep delivering evenly spaced frames while the GPU falls several
   // frames behind. Sample completion without holding up input or presentation.
   probe(device: FrameQueue) {
-    if (this.pending || this.level >= 2) return
+    // Queue latency can justify the first step. Only missed frames can take the second.
+    if (this.pending || this.level > 0) return
     const now = this.now()
     if (now < this.nextProbe) return
     this.pending = true
@@ -52,10 +55,10 @@ export class SceneResolution {
     }
     if (!nearCrossing || this.now() > this.nextProbe + 100) this.delayed = 0
     const queued = this.delayed >= 2
-    if (queued || this.elapsed >= 500 || (this.level < 3 && this.elapsed >= 200 && this.misses >= 3)) {
+    if (queued || this.elapsed >= 500 || (this.elapsed >= 200 && this.misses >= 3)) {
       const previous = this.level
       if (queued || this.misses >= 3) {
-        if (this.level < 3 || (this.level === 3 && this.misses >= 6)) this.level++
+        this.level = Math.min(this.level + 1, scales.length - 1)
         if (this.trial > 0) this.recovery = Math.min(24000, this.recovery * 2)
         this.trial = 0
         this.stable = 0
@@ -77,7 +80,7 @@ export class SceneResolution {
         this.delayed = 0
       }
     }
-    const scale = 1 - this.level / 8
+    const scale = scales[this.level] ?? 1
     return scale * scale * pixels >= 640000 ? scale : Math.min(1, Math.sqrt(640000 / pixels))
   }
 }

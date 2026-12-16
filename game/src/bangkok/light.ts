@@ -12,6 +12,7 @@ import { output } from '../world/exposure.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
 import { clusters, gridWGSL, volumeWGSL } from './clusters.ts'
+import { elevated } from './guideway.ts'
 import { practicals } from './practicals.ts'
 import { beamWGSL, projector } from './projector.ts'
 import type { reflections } from './reflections.ts'
@@ -62,7 +63,33 @@ ${fragment}
 `
 }
 
+export const rainPattern = `
+fn hash(p: vec2f) -> f32 {
+  var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.103, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+uniform railRoof: vec3f;
+fn skytrainRoof(road: vec2f) -> f32 {
+  let s = -road.y;
+  let bend = max(0.0, max(uniform.railRoof.x-s,s-uniform.railRoof.y));
+  let track = 1.0-smoothstep(4.36,5.46,abs(road.x-0.0061*bend*bend));
+  let station = 1.0-smoothstep(47.0,51.0,abs(s-uniform.railRoof.z));
+  return max(track,station*(1.0-smoothstep(11.0,12.4,abs(road.x))));
+}
+fn strike(cell: vec2f, t: f32, incoming: bool) -> vec4f {
+  let phase = hash(cell);
+  let rate = 1.53 + 0.8*phase;
+  let clock = t*rate + phase;
+  let next = incoming && fract(clock) > 0.068*rate;
+  let cycle = floor(clock) + select(0.0,1.0,next);
+  let offset = fract(vec2f(phase, hash(cell+73.0)) + cycle*vec2f(0.75488,0.56984));
+  return vec4f(0.39*(offset-0.5),fract(clock),rate);
+}
+`
+
 export const common =
+  rainPattern +
   output +
   coverWGSL +
   beamWGSL +
@@ -79,11 +106,6 @@ const ice: vec3f = vec3f(0.098, 0.638, 0.89);
 const orchid: vec3f = vec3f(0.952, 0.053, 0.27);
 const amber: vec3f = vec3f(1.0, 0.417, 0.12);
 const midnight: vec3f = vec3f(0.004, 0.01, 0.024);
-fn hash(p: vec2f) -> f32 {
-  var q = fract(vec3f(p.xyx) * vec3f(0.1031, 0.103, 0.0973));
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
 fn noise2d(p: vec2f) -> f32 {
   let a = floor(p);
   var f = fract(p);
@@ -113,7 +135,7 @@ fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
     for (var i = 0; i<3; i++) {
       scatter += glowAt(uniform.view_position + march*(0.5+f32(i)));
     }
-    scatter *= 0.00115*count;
+    scatter *= 0.0018*count;
   }
   return scatter + mix(c, fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
 }
@@ -174,12 +196,14 @@ export async function lights(
 ) {
   const pose = new Float32Array(4),
     weather = new Float32Array(4)
+  const roof = new Float32Array(3)
   const materials: ShaderMaterial[] = []
   const field = await clusters(app, root, signal)
   const beam = projector(app)
   function bind(mat: ShaderMaterial) {
     field.bind(mat)
     beam.bind(mat)
+    mat.setParameter('railRoof', roof)
     mat.setParameter('ridePose', pose)
     mat.setParameter('weather', weather)
     mat.setParameter('monsoon', maps.sky)
@@ -193,6 +217,13 @@ export async function lights(
   })
   function update(run: RideView, time: number) {
     field.update(run)
+    roof.fill(10000)
+    for (const line of elevated) {
+      if (run.s < line.start || run.s > line.end) continue
+      roof[0] = line.start + 115
+      roof[1] = line.end - 115
+      roof[2] = line.station
+    }
     pose[0] = run.x
     pose[1] = -run.s
     pose[2] = run.bike.heading

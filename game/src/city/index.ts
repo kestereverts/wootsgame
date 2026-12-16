@@ -67,21 +67,27 @@ export async function buildCity(
     function stage() {
       for (const child of [...app.root.children]) if (!keep.has(child)) child.reparent(root)
     }
-    const light = sunlight(app, camera, sky, maps, shared, detail, rear, volumes(app, street, seats))
-    const city = new District(app, light, detail, rear)
-    const signs = new Lettering()
-    const bus = fleet(app, vehicle.resource, light, detail, rear)
-    stage()
     const next = () => {
       stage()
       return sceneStep(app, abort.signal, preheat)
     }
+    // Keep the first field frames free of long construction tasks. In
+    // practice the clock is stopped, so finish the same batches immediately.
+    const background = preheat ? next : undefined
+    const light = sunlight(app, camera, sky, maps, shared, detail, rear, volumes(app, street, seats))
+    const city = new District(app, light, detail, rear)
+    if (background) await background()
+    const signs = new Lettering()
+    if (background) await background()
+    const bus = await fleet(app, vehicle.resource, light, detail, rear, background)
     await next()
-    const signals = streetscape(city, signs)
+    const signals = await streetscape(city, signs, background)
     await next()
     const rail = railway(city, signs, service)
     const occlusion = contacts(app, detail)
+    if (background) await background()
     const passengers = crowd(app, light, bus, service, occlusion, face)
+    if (background) await background()
     const traffic = services(city, service, occlusion)
     await next()
     viaduct(city)

@@ -57,6 +57,35 @@ await inspect(
         app.autoRender = false
         draw(10)
         if (coach.enabled) throw new Error('Train camera active away from crossing')
+        // Check the processed shaders, including the actual preprocessor branches.
+        for (const material of ['Neon on the avenue', 'Bangkok traffic', 'Median garden']) {
+          for (const pass of ['forward', 'prepass']) {
+            const name = `${material}-${pass}`
+            const variants = device.shaders.filter((shader) => shader.name.includes(name))
+            if (!variants.length) throw new Error(`Missing ${name} shader`)
+            for (const shader of variants) {
+              const code = shader.definition.fshader
+              if (!code || /\bdiscard\b/.test(code) !== (material === 'Median garden'))
+                throw new Error(`Unexpected cutout in ${shader.name}`)
+            }
+          }
+        }
+        const shower = (app.root.findByName('Monsoon streaks') as Entity).render?.meshInstances[0]
+        if (!shower) throw new Error('Missing rain particles')
+        const rain = picture()
+        shower.visible = false
+        const dry = picture()
+        shower.visible = true
+        const repeat = picture()
+        if (repeat.some((v, i) => v !== rain[i])) throw new Error('Rain changed while time was frozen')
+        let warm = 0,
+          cool = 0
+        for (let i = 0; i < dry.length; i += 4) {
+          const red = (rain[i] ?? 0) - (dry[i] ?? 0)
+          const blue = (rain[i + 2] ?? 0) - (dry[i + 2] ?? 0)
+          if (red > 10 && red - blue > 5) warm++
+          if (blue > 10 && blue - red > 5) cool++
+        }
         const moving = await readWaves()
         let disturbed = 0
         for (let i = 2; i < moving.length; i += 4) if (moving[i]) disturbed++
@@ -154,7 +183,23 @@ await inspect(
         draw(8)
         if (coach.enabled) throw new Error('Train camera stayed active after train left')
         const again = await readWaves()
+        function fallingRain() {
+          if (!shower) throw new Error('Missing rain particles')
+          const visible = picture()
+          shower.visible = false
+          const background = picture()
+          shower.visible = true
+          return changes(0, 0, 1440, 864, visible, background)
+        }
+        draw(27)
+        const sheltered = fallingRain()
+        draw(3)
+        const outside = fallingRain()
         const res = {
+          sheltered,
+          outside,
+          warm,
+          cool,
           traffic,
           signs,
           pairs,
@@ -185,6 +230,8 @@ await inspect(
       },
     )
     console.log('Bangkok light and water readbacks', result)
+    assert.ok(result.warm > 0 && result.cool > 0, 'Expected both warm and cool highlights in the rain')
+    assert.ok(result.sheltered < result.outside, 'Rain must ease off under the expressway')
     assert.ok(result.traffic > 12 && result.signs > 0 && result.pairs > 0 && result.signPairs > 0)
     assert.ok(result.rightEdge < 0 && result.offscreen > 0, 'An off-screen window must still light the taxi')
     assert.equal(result.missed, 0)

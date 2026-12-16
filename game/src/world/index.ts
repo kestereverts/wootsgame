@@ -155,6 +155,7 @@ export async function landscape(app: AppBase) {
     farm,
     prepare,
     prepareNight,
+    sceneScale: () => (frame?.enabled ? frame.rendering.renderTargetScale : 1),
     pace,
     probe,
     setLighting,

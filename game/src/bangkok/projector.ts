@@ -94,7 +94,7 @@ fn headlight(p: vec3f) -> f32 {
   let core = (1.0 - smoothstep(0.16, 0.76, x)) * (1.0 - smoothstep(0.15, 0.83, abs(q.y)));
   let dipped = (1.0 - smoothstep(0.161, 0.389, q.y)) * (1.0 - smoothstep(0.49, 1.0, x)) * (1.0 - smoothstep(0.63, 1.0, -q.y));
   let falloff = smoothstep(0.096, 0.754, d) * (1.0 - smoothstep(24.0, 34.0, d)) / (1.0 + 0.0048 * d * d);
-  var uv = getGrabScreenPos(point);
+  let uv = q*vec2f(0.5,-0.5)+0.5;
   let bias = d - 0.048 - 0.0041 * d;
   let s = vec2f(0.00154, 0.00309) * (1.0 + 0.36 * smoothstep(3.0, 21.0, d));
   let visible = 0.25 * (beamVisible(uv - s, bias) + beamVisible(uv + s, bias) + beamVisible(uv + vec2f(s.x, -s.y), bias) + beamVisible(uv + vec2f(-s.x, s.y), bias));

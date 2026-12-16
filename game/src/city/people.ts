@@ -9,7 +9,7 @@ import type { Contacts } from './contact.ts'
 import type { fleet } from './fleet.ts'
 import type { CityLight } from './sun.ts'
 
-type Rig = ReturnType<typeof fleet>
+type Rig = Awaited<ReturnType<typeof fleet>>
 type Rider = BusView['passengers']['riders'][number]
 const colours = [0x3f695f, 0x762e35, 0xf0d4ae, 0xae6d35, 0x203545, 0x69667b, 0x415871, 0x6a4839]
 const skins = [0xe8a97a, 0x9c5e40, 0xc28357, 0xffccb0, 0x83533c, 0xe89c70]

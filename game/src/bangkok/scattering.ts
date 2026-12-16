@@ -3,8 +3,8 @@ import type { RideView } from '../simulation/bangkok.ts'
 import { shelter } from '../simulation/water.ts'
 import type { Quality } from '../world/light.ts'
 
-const sodium = new Color(1, 0.772, 0.52)
-const white = new Color(0.711, 0.887, 1)
+const sodium = new Color(1, 0.665, 0.399)
+const white = new Color(0.59, 0.84, 1)
 const cold = new Color(0.787, 0.912, 1)
 
 function beam(root: Entity, name: string, colour: Color, range: number, angle: number) {

@@ -155,7 +155,14 @@ class Panels {
   }
 }
 
-function assemble(app: AppBase, model: Entity, m: CityLight, detail: number, rear: number) {
+async function assemble(
+  app: AppBase,
+  model: Entity,
+  m: CityLight,
+  detail: number,
+  rear: number,
+  next?: () => Promise<void>,
+) {
   const mirrors = [mirror(app, 0, rear), mirror(app, 1, rear), mirror(app, 2, rear)]
   const front = part(model, 'Front suspension'),
     back = part(model, 'Rear suspension')
@@ -172,6 +179,7 @@ function assemble(app: AppBase, model: Entity, m: CityLight, detail: number, rea
     groups.push(group)
     return group
   }
+  let vertices = 0
   for (const render of model.findComponents('render') as RenderComponent[]) {
     const owner = render.entity
     const name = owner.name
@@ -214,9 +222,17 @@ function assemble(app: AppBase, model: Entity, m: CityLight, detail: number, rea
           exterior || /carrier/.test(owner.parent?.name ?? ''),
         ).add(mi, tag)
       }
+      if (next) {
+        vertices += mi.mesh?.vertexBuffer.numVertices ?? 0
+        if (vertices >= 4096) {
+          vertices = 0
+          await next()
+        }
+      }
     }
     render.enabled = false
   }
+  if (next) await next()
   for (const g of groups) {
     const entity = g.build(app)
     if (g.uv.length) panels.push(entity)
@@ -299,7 +315,14 @@ function driver(app: AppBase, front: Entity, material: StandardMaterial, detail:
   }
 }
 
-export function fleet(app: AppBase, asset: ContainerResource, m: CityLight, detail: number, rear: number) {
+export async function fleet(
+  app: AppBase,
+  asset: ContainerResource,
+  m: CityLight,
+  detail: number,
+  rear: number,
+  next?: () => Promise<void>,
+) {
   const model = asset.instantiateRenderEntity()
   model.name = 'Fleet 317'
   app.root.addChild(model)
@@ -310,7 +333,8 @@ export function fleet(app: AppBase, asset: ContainerResource, m: CityLight, deta
   const joint = node('Bellows')
   const folds = joint.render?.meshInstances.map((mi) => mi.morphInstance) ?? []
   if (!folds?.length || folds.some((f) => !f)) throw new Error('Missing 317 joint morphs')
-  const mirrors = assemble(app, model, m, detail, rear)
+  if (next) await next()
+  const mirrors = await assemble(app, model, m, detail, rear, next)
   const frontSpace = new Mat4(),
     rearSpace = new Mat4()
   for (const material of [m.bus, m.passengers, m.operator]) {

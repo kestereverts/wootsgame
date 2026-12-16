@@ -174,8 +174,8 @@ function intersection(b: Fabric, random: () => number) {
   }
 }
 
-export function streets(city: Streetscape, beam: number) {
-  const centre = median().distanceMeshes(city.app, 172, 0.021),
+export function streets(city: Streetscape, beam: number, garden: Streetscape['surface']) {
+  const centre = { ...median().distanceMeshes(city.app, 172, 0.021), surface: garden },
     centreShadow = medianCaster().bake(city.app),
     walk = pavements(false).bake(city.app),
     river = pavements(true).bake(city.app)
