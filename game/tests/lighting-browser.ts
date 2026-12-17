@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { Entity, StorageBuffer } from 'playcanvas'
-import { gateX, lampOffset, lampY, lampZ } from '../src/bangkok/crossing.ts'
+import { armLength, gateX, lampOffset, lampY, lampZ } from '../src/bangkok/crossing.ts'
 import {
   coachLength,
   glassZ,
@@ -30,6 +30,7 @@ await inspect(
         glassZ,
         windows,
         gateX,
+        armLength,
         lampOffset,
         lampY,
         lampZ,
@@ -235,8 +236,55 @@ await inspect(
             warnings.push(red)
           }
         }
+        const station = app.root.findByName('Level crossing 3450')
+        const arms = station?.children.filter((node) => node.name === 'Folding barrier')
+        const left = arms?.[0]?.getLocalEulerAngles().z
+        const right = arms?.[1]?.getLocalEulerAngles().z
+        if (
+          left === undefined ||
+          right === undefined ||
+          Math.abs(left + right) > 0.001 ||
+          left < 41 ||
+          left > 44 ||
+          Math.abs(left - ((grid[3] ?? -1) * 180) / Math.PI) > 0.001
+        )
+          throw new Error(`The rising gate and shadow disagree at 01:33.100 (${left}, ${right}, ${grid[3]})`)
+        // Eight ticks after the upper stop, hold the drive still and compare
+        // the actual arm against its rigid shape at the same camera pose.
+        app.fire('update', 1.35 + 8 / 120 + 0.000001)
+        eye.setPosition(-10.6, 8.85, -3431.64)
+        eye.lookAt(-10.68, 10.48, -3443.8)
+        lens.fov = 32
+        const fixed = () => {
+          app.render()
+          pixels.drawImage(canvas, 0, 0, 1440, 864)
+          return pixels.getImageData(0, 0, 1440, 864).data
+        }
+        const flexed = fixed()
+        const curve = device.scope.resolve('armCurve').getValue() as Float32Array
+        const saved = curve.slice()
+        const tip = armLength ** 2 * ((curve[0] ?? 0) + armLength * (curve[1] ?? 0))
+        const shaft = arms?.[0]?.getLocalEulerAngles().z
+        if (
+          shaft === undefined ||
+          shaft < 81.4 ||
+          shaft > 81.7 ||
+          tip < 0.15 ||
+          tip > 0.18 ||
+          Math.abs(shaft - ((grid[3] ?? -1) * 180) / Math.PI) > 0.001
+        )
+          throw new Error('Missing stop impulse')
+        curve.fill(0)
+        const straight = fixed()
+        curve.set(saved)
+        const refitted = fixed()
+        if (refitted.some((v, i) => v !== flexed[i])) throw new Error('Gate changed while paused')
+        const bentPixels = changes(0, 0, 1440, 864, flexed, straight)
+        if (!bentPixels) throw new Error('The rendered arm did not flex')
         const res = {
           warnings,
+          risingGate: left,
+          bentPixels,
           sheltered,
           outside,
           warm,
@@ -267,6 +315,7 @@ await inspect(
         windowY,
         glassZ,
         gateX,
+        armLength,
         lampY,
         lampZ,
         lampOffset,

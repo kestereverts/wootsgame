@@ -12,7 +12,7 @@ import {
 import { crossingSetback } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { kernel } from './compute.ts'
-import { armLength, gateX, lampOffset, lampY, lampZ, mastInset, openAngle, pivotY } from './crossing.ts'
+import { armLength, bending, gateX, lampOffset, lampY, lampZ, mastInset, pivotY } from './crossing.ts'
 import {
   coachLength,
   Emitters,
@@ -90,7 +90,9 @@ fn paneAt(i: i32) -> vec4f {
 `
 
 // The pole and boom are evaluated along the light path, even when outside the view.
-export const visibility = `
+export const visibility =
+  bending +
+  `
 fn crossingVisibility(p: vec3f, lightX: f32) -> f32 {
   let z = p.z - uniform.railway.x;
   if (z <= ${crossingSetback - mastInset}) { return 1.0; }
@@ -103,11 +105,11 @@ fn crossingVisibility(p: vec3f, lightX: f32) -> f32 {
   let point = mix(p.xy, vec2f(lightX,paneY), fraction);
   let offset = ${gateX} - abs(point.x);
   let edge = 0.022 + 0.39 * fraction;
-  let angle = (1.0 - uniform.lightGrid.w) * ${(openAngle * Math.PI) / 180};
+  let angle = uniform.lightGrid.w;
   let axis = vec2f(cos(angle),sin(angle));
   let arm = vec2f(offset,point.y - ${pivotY});
   let end = clamp(dot(arm,axis),0.0,${armLength});
-  let gap = length(arm - end * axis);
+  let gap = length(arm - end * axis - deflection(end) * vec2f(-axis.y, axis.x));
   return pole * smoothstep(0.066-edge,0.095+edge,gap);
 }
 `
@@ -269,11 +271,13 @@ export async function clusters(app: AppBase, root: Entity, signal: AbortSignal) 
   }
   gather.setupDispatch(2, 8, 3)
   shade.setParameter('railway', scene.railway)
+  shade.setParameter('armCurve', scene.curve)
   shade.setParameter('lightVolume', flux)
   shade.setupDispatch(20, 40, 4)
   function bind(mat: ShaderMaterial) {
     mat.setParameter('lightGrid', scene.grid)
     mat.setParameter('railway', scene.railway)
+    mat.setParameter('armCurve', scene.curve)
     mat.setParameter('emitters', records)
     mat.setParameter('lightCells', cells)
     mat.setParameter('streetFlux', flux)

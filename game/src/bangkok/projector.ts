@@ -54,7 +54,7 @@ export function projector(app: AppBase) {
     node.setLocalEulerAngles(-3.1, 0, 0)
     for (const c of root.findComponents('render') as RenderComponent[]) {
       if (
-        /^(Soi junction|Kerb and footpath|Folding barrier|Rail warning|Crossbucks and tracks)$/.test(
+        /^(Soi junction|Kerb and footpath · reflection|Folding barrier|Rail warning|Crossbucks and tracks)$/.test(
           c.entity.name,
         )
       )

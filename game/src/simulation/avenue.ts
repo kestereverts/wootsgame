@@ -18,7 +18,7 @@ export const trainSpeed = 18,
 const cycle = 34 * hz
 const warning = 7 * hz
 const closeTime = 2 * hz
-const crossingTime = 6 * hz
+export const crossingTime = 6 * hz
 const openTime = hz
 const runOut = 450
 const roadLoop = finishLine + 2 * runOut
@@ -44,6 +44,7 @@ export class Crossing {
   readonly direction: number
   private readonly offset: number
   nose = 0
+  phaseTicks = 0
   boom = 0
   lights = false
   blocked = false
@@ -56,6 +57,7 @@ export class Crossing {
   }
   setTime(ticks: number) {
     const t = ((((ticks - this.offset + warning + cycle) % cycle) + cycle) % cycle) - warning
+    this.phaseTicks = t
     this.lights = t < crossingTime + openTime
     this.boom = Math.min(1, Math.max(0, 1 + t / closeTime), Math.max(0, 1 - (t - crossingTime) / openTime))
     this.blocked = this.boom > 0.8

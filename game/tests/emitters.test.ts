@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { warningPhase } from '../src/bangkok/crossing.ts'
+import { gateAngle, warningPhase } from '../src/bangkok/crossing.ts'
 import {
   capacity,
   coachLength,
@@ -93,7 +93,7 @@ test('Street light selection follows live train schedules and covers the recorde
       expect(rig.railway[1]).toBe(Math.fround(crossing.nose))
       expect(rig.railway[2]).toBe(crossing.direction)
       expect(rig.railway[3]).toBe(crossing.lights ? warningPhase(ride.ticks) : 0)
-      expect(rig.grid[3]).toBe(Math.fround(crossing.boom))
+      expect(rig.grid[3]).toBe(Math.fround((gateAngle(crossing.phaseTicks) * Math.PI) / 180))
     }
   }
   expect(peak).toBeGreaterThan(32)

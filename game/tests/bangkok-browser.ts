@@ -71,7 +71,7 @@ await inspect(
         () =>
           performance
             .getEntriesByType('resource')
-            .filter((r) => /bangkok-.*\.(?:glb|webp)|ducatij\.glb/.test(r.name)).length,
+            .filter((r) => /bangkok-.*\.(?:glb|webp|bin)\b|ducatij\.glb/.test(r.name)).length,
       )
     assert.equal(await lazy(), 0)
     await click('practice')
@@ -79,7 +79,7 @@ await inspect(
     await wait()
     await capture('ready')
     await checkFreeLook(page)
-    assert.equal(await lazy(), 21)
+    assert.equal(await lazy(), 22)
     const fleet = await page.evaluate(() => {
       const root = window.landscape.root
       const entries = []

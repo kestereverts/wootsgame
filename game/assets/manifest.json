@@ -27,7 +27,7 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "99beac0a8a76c3b732a8f959f8996e7b163d71aa0d03acc320540792ffc180e2",
+    "build.py": "c4edf51635cc3564cde00f4fafe2c01853349df6bba2cbd4a0355c5a577186bd",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
@@ -677,13 +677,13 @@
     },
     {
       "source": "assets/scripts/crossing.ts",
-      "sourceSha256": "db6ff5003310cef623c2ef6f8e5e0b2f807401dbce244bbf01ab5204b6afec3d",
+      "sourceSha256": "62e931e39d0282a0b9c35f2f8d477bde5e26f74861f3648f789601da73b31624",
       "inputs": {
         "assets/scripts/crossing-layout.ts": "1b17b3e42f99f40fdbc4e11123f7037999a0f591ff07e95144296835be3944e9",
-        "src/bangkok/crossing.ts": "4ad9da3244de28d365ee2034eff534cc0ced2c8fa4a5f0217cf5e2cbce7bf7d4",
-        "src/bangkok/geometry.ts": "04df9bf38c3a4e79f1cf730cb2b71f2f82e13b8284a65fd2301ee6fde022bfb7",
+        "src/bangkok/crossing.ts": "1b83c0135b308d5ef8ec2320addb143d7323ab92d9a18aaa05eb6e50344ad819",
+        "src/bangkok/geometry.ts": "cc2890d5b0b7ffa9c447369214c3ee034fe01f6ee06b43423cad42f353ab0b98",
         "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
-        "src/simulation/avenue.ts": "6331ba2f9fab78a4b8ab834984122f9dbe458d441f8db503549d8722bcc80c94"
+        "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea"
       },
       "origin": "Procedural Bangkok crossing hardware",
       "usage": "Project-owned artwork",
@@ -696,9 +696,9 @@
       ],
       "triangles": 9378,
       "glbBytes": 669172,
-      "glbSha256": "e3c9996338c56240194135732fffa59aa8b154cf2b5d2061b68a1da3377ce8bf",
-      "sha256": "bbde68f062727f8301773ccc190d5e25a750405f39693983121597fcc0eb4a53",
-      "bytes": 90986
+      "glbSha256": "af7c34d7ebc25b50c9828f1acf7c6fba53e2ea6e344ac8e5b6ee81a6e5105f29",
+      "sha256": "7cb87fab6d59f07eb2733162f2860324eda5a0c2c7276cb6be00475b4332dec8",
+      "bytes": 91006
     },
     {
       "source": "assets/textures/bangkok-crossing.png",
@@ -713,6 +713,42 @@
       "export": "public/textures/bangkok-crossing.webp",
       "sha256": "0d3d9d4df06f95a93784fc34af0f759259e4e212866acaea706ed078a019880f",
       "bytes": 151658
+    },
+    {
+      "source": "assets/scripts/street/bake.ts",
+      "sourceSha256": "dbb301a4b298aa87eb8f91217d8300bc476ef402c2b102de519de56559c52278",
+      "inputs": {
+        "assets/scripts/street/palms.ts": "58acc5fbd0eb76decf0b8a58c99d9d7583bb4d5ca8521cead943872a7f468a0e",
+        "assets/scripts/street/tuk-tuk.ts": "cf1e8756e1278a6e91cd810b04a443a0995faa4bd06d5073ca5b5bec0115533d",
+        "assets/scripts/street/utility.ts": "4d2cc6c33116168a802858ff2a36b979de32b0c2f11532e929fd9dba77333615",
+        "src/bangkok/geometry.ts": "cc2890d5b0b7ffa9c447369214c3ee034fe01f6ee06b43423cad42f353ab0b98",
+        "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
+        "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea",
+        "src/simulation/random.ts": "b3f6badd9df9190f56211797cfefc4be5b84e27df0914482d924dd34c00d4ec0"
+      },
+      "origin": "Procedural Bangkok street furniture, tuk-tuk and planting",
+      "usage": "Project-owned artwork",
+      "export": "public/models/bangkok-street.bin.gz",
+      "parts": [
+        "tuk",
+        "pole",
+        "transformer",
+        "loops",
+        "trunk",
+        "crown",
+        "fan",
+        "skirt",
+        "east",
+        "west",
+        "rosette",
+        "railSpan",
+        "edging"
+      ],
+      "triangles": 8405,
+      "rawBytes": 160476,
+      "rawSha256": "e49747d1a6ac1173be238a05602ea13cecf3409207fa2dc9dbc3f9711870c58b",
+      "sha256": "41a25ff2d95d1d49c4c91860413691505353d50bd79b551c8cca7d9bf7b1bc3f",
+      "bytes": 37928
     },
     {
       "source": "assets/sources/head.mesh",

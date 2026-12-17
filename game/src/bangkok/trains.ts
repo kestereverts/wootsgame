@@ -3,7 +3,7 @@ import { crossingSetback, railways, trainLength } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import type { readHead } from '../world/faces.ts'
 import { commuters } from './commuter.ts'
-import { gateX, openAngle, pivotY } from './crossing.ts'
+import { gateAngle, gateX, pivotY } from './crossing.ts'
 import { coachLength } from './emitters.ts'
 import { Fabric, finish as f, instance, type Streetscape } from './geometry.ts'
 import { alignment, approach, elevated, metroOffset, transverse } from './guideway.ts'
@@ -138,8 +138,9 @@ export function railCrossings(
         coach.far.enabled = !close
       }
       span.cars.setLocalPosition(t.nose, 0, 0)
+      const angle = gateAngle(t.phaseTicks)
       for (const part of span.parts) {
-        part.gate.setLocalEulerAngles(0, 0, -part.side * openAngle * (1 - t.boom))
+        part.gate.setLocalEulerAngles(0, 0, -part.side * angle)
       }
     }
   }

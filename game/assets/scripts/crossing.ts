@@ -1,6 +1,14 @@
 import { gzipSync } from 'node:zlib'
 import { calculateNormals } from 'playcanvas'
-import { armLength, lampOffset, lampY, lampZ, mastInset, pivotY } from '../../src/bangkok/crossing.ts'
+import {
+  armLength,
+  flexBit,
+  lampOffset,
+  lampY,
+  lampZ,
+  mastInset,
+  pivotY,
+} from '../../src/bangkok/crossing.ts'
 import { finish as f } from '../../src/bangkok/geometry.ts'
 import { crossingSetback } from '../../src/simulation/avenue.ts'
 import { Batch, type Point, shade } from '../../src/world/mesh.ts'
@@ -255,6 +263,7 @@ function boom() {
   b.rim(0, 0, 0.133, 0.088, 0.014, iron)
   b.bolt(0, 0, 0.145, 0.053)
   for (let i = 0; i < 6; i++) b.bolt(cos((i * PI) / 3) * 0.108, sin((i * PI) / 3) * 0.108, 0.132, 0.012)
+  const flexible = b.colors.length
   const span = armLength / 6
   for (let i = 0; i < 6; i++) {
     const x = (i + 0.5) * span
@@ -297,6 +306,8 @@ function boom() {
     b.box(zinc, x, 0, 0.077, 0.075, 0.174, 0.013)
     for (const y of [-0.059, 0.059]) b.bolt(x, y, 0.083)
   }
+  // Reserve the high bit for vertices that move with the flexible arm, including its lights and cable.
+  for (let i = flexible + 3; i < b.colors.length; i += 4) b.colors[i] = (b.colors[i] ?? 0) | flexBit
   return b
 }
 

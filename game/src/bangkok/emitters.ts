@@ -1,6 +1,6 @@
 import { trainLength, type Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
-import { warningPhase } from './crossing.ts'
+import { armLength, gateAngle, tipOffset, warningPhase } from './crossing.ts'
 
 export const coachLength = 20
 export const windowsPerCoach = 13
@@ -43,6 +43,7 @@ export class Emitters {
   readonly shops: ShopLight[] = []
   readonly data = new Float32Array(vectors * 4)
   readonly grid = new Float32Array(4)
+  readonly curve = new Float32Array(2)
   readonly railway = new Float32Array([3000, 0, 1, 0])
   private readonly ranges = new Float32Array(capacity)
 
@@ -63,17 +64,20 @@ export class Emitters {
   }
 
   update(run: RideView) {
-    const { data, railway, grid } = this
+    const { data, railway, grid, curve } = this
     grid[0] = -4 * Math.floor(run.s / 4)
     railway[0] = 3000
-    railway[3] = grid[3] = 0
+    railway[3] = grid[3] = curve[0] = curve[1] = 0
     for (const crossing of run.crossings) {
       if (Math.abs(crossing.s - run.s) > 396) continue
       railway[0] = -crossing.s
       railway[1] = crossing.nose
       railway[2] = crossing.direction
       railway[3] = crossing.lights ? warningPhase(run.ticks) : 0
-      grid[3] = crossing.boom
+      grid[3] = (gateAngle(crossing.phaseTicks) * Math.PI) / 180
+      const k = tipOffset(crossing.phaseTicks) / (2 * armLength ** 3)
+      curve[0] = 3 * armLength * k
+      curve[1] = -k
     }
     let count = 0
     for (const v of run.traffic) {

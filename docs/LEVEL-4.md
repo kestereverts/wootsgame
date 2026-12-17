@@ -86,6 +86,18 @@ The [Chrome visibility check](../game/tests/visibility.ts) uses the [rules 5 inp
 
 The [vertex shaders](../game/src/world/projection.ts) subtract the camera position before adding local detail and projecting it. This keeps millimetre gaps distinct even in the last kilometre. The [sign cases](../game/src/world/signs.ts) have an open rim around the print, and adjacent awning strips share an edge. At each checkpoint the test holds the scene still and changes the near clipping distance from 9 to 55 cm. Both settings leave the subjects entirely in view, so changing depth precision should leave the same surfaces visible. The test samples the game canvas before the HUD and restores the camera afterwards.
 
+## At street level
+
+| Palms above the shops | Flowers under the railway |
+| --- | --- |
+| ![Palm leaflets against a lit balcony, behind the roadside cables.](art-direction/bangkok-palm.webp) | ![Low orange flowers and broad leaves along the wet median.](art-direction/bangkok-median.webp) |
+
+Look left just after leaving Nana. The palms have three layers of fronds. Younger leaves reach up, mature ones arch over the street and older ones curl down with ochre tips. The [planting](../game/src/bangkok/planting.ts) uses separate shapes for the midribs and individual leaflets. A gust moves the tips more than the stems. The viaduct median mixes small flowering shrubs with groups of folded leaves and shorter growth at the edge of the soil.
+
+The [surface shader](../game/src/bangkok/materials.ts) lets light through leaves when a lamp is behind them. Facing the light, each leaf picks up its own highlights. Most of the small leaves in the median share a texture. Its red and green channels store the slope across each blade. Blue controls leaf colour and distinguishes the flowers. Only the planted divider needs a cutout shader.
+
+Look for chipped paint at the upper corners of the red and ivory kerbs and dark tyre scuffs near the road. The drains use the same positions as the grates in the asphalt. Above the pavement, the thin leads part from heavier cables and loop around the poles. At each railway crossing the [utility lines](../game/assets/scripts/street/utility.ts) span 60 m between supports. The lamp hangs from stays over the train.
+
 ## Water, metal and light
 
 ![Soi riders wear individually numbered vests, and the taxi beside them carries a second paint colour.](art-direction/bangkok-traffic.webp)
@@ -116,7 +128,11 @@ The dipped headlight uses the same shadow map for rain and the road. The elevate
 
 Look for ระวัง รถไฟ on the enamel blades above each pair of signal heads. One [warning phase](../game/src/bangkok/crossing.ts) drives the LED lenses, halo, light in the rain and spill on nearby surfaces. The outer two arm lamps alternate with the middle lamp. The crossing schedule, bell and collisions still belong to the simulation. The [model guide](../game/assets/README.md#bangkok-crossing-hardware) covers the pivot, counterweight and painted surfaces.
 
-Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. Each pair of red lights alternates every 0.55 seconds while the crossing warning is active. The lamps go dark when the gate reopens.
+Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. Each pair of red lights alternates every 0.55 seconds while the crossing warning is active.
+
+Watch the tip as the motor engages. The hub gives a short kick. On the way down, the tip lags briefly and then follows the drive in one continuous swing. At each stop the hub recoils slightly. The striped span flexes past it and settles in a few diminishing swings. The lamps and cable move with the span. The [crossing sequence](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/14696/096_DOT-TSC-FRA-76-14.II_ntl.bts.gov-lib-47000-47300-47321.pdf#page=19) informed the timing. The kick and visible bounce are artistic choices for this crossing.
+
+The [animation](../game/src/bangkok/crossing.ts) takes 3.8 seconds down and 2.45 seconds up. At the first crossing the arms start down at 0:28.2, reach horizontal at 0:32, lift at 0:38 and reach the 82° stop at 0:40.45. The warning lights go dark at 0:39 on the existing timetable. The renderer samples the shaft angle and flex from the same 120 Hz tick for the mesh and the train-window shadows. Collision and traffic timing are unchanged.
 
 The [source records](../game/src/bangkok/emitters.ts) follow up to 64 nearby vehicles and 64 shop signs. [WebGPU compute](../game/src/bangkok/clusters.ts) groups those lights into four-metre cells in world space. A rear view, the reflection camera and the main camera can use the same cells. A light leaving the screen can still reach a surface in view.
 

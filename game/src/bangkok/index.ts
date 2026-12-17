@@ -31,6 +31,7 @@ import { scattering } from './scattering.ts'
 import { shophouses, wires } from './shophouses.ts'
 import { printAtlas } from './signs.ts'
 import { streets } from './street.ts'
+import { streetKit } from './street-kit.ts'
 import { billboards, towers } from './towers.ts'
 import { traffic, vehicleTypes } from './traffic.ts'
 import { railCrossings, skytrains } from './trains.ts'
@@ -78,11 +79,12 @@ export async function buildBangkok(
       leatherNormal = image('bangkok-leather-normal'),
       leatherRoughness = image('bangkok-leather-roughness')
     const paint = new Asset('Crossing paint', 'texture', { url: './textures/bangkok-crossing.webp' })
-    const [vehicle, fleet, heads, signals] = await Promise.all([
+    const [vehicle, fleet, heads, signals, parts] = await Promise.all([
       model('ducatij', controller.signal),
       Promise.all(vehicleTypes.map((type) => model(`bangkok-${type}`, controller.signal))),
       compressed('./models/passenger.bin', controller.signal),
       model('bangkok-crossing', controller.signal),
+      compressed('./models/bangkok-street.bin', controller.signal),
       load(
         app,
         [
@@ -150,9 +152,10 @@ export async function buildBangkok(
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
-    streets(city, light.beam.layer, cityPaint(light, true))
+    const kit = streetKit(parts)
+    streets(city, light.beam.layer, cityPaint(light, true), kit)
     await next()
-    wires(city)
+    wires(city, kit)
     await next()
     const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
     await next()
@@ -172,7 +175,7 @@ export async function buildBangkok(
     await next()
     const ferris = river(city)
     await next()
-    await shophouses(city, light.shops, next)
+    await shophouses(city, light.shops, next, kit)
     await towers(city, next)
     billboards(city)
     await next()
