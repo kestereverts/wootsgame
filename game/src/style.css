@@ -833,6 +833,24 @@
   text-align: center;
   text-wrap: balance;
 }
+.load-error {
+  display: block;
+  max-width: min(76vw, 64ch);
+  max-height: 24vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+  font: 13px / 1.45 monospace;
+  color: var(--wheat);
+}
+.load-error:empty {
+  display: none;
+}
+#cityError {
+  margin-top: 8px;
+}
 #loading svg {
   height: 56px;
   width: 56px;

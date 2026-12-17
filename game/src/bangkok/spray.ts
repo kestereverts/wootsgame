@@ -98,8 +98,12 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let heading = f * cos(lock) + side * sin(lock);
   let travel = patchPose.zw + side * lateral;
   let car = wheel.y > 0.01;
-  let radius = select(select(0.236, 0.323, car), (select(0.318, 0.302, front)), player);
-  let width = select(select(0.053, 0.102, car), (select(0.093, 0.058, front)), player);
+  // Nested scalar literals can require FP64 after Firefox translates them to HLSL (wgpu #10925).
+  let trafficTyre = select(vec2f(0.236, 0.053), vec2f(0.323, 0.102), car);
+  let bikeTyre = select(vec2f(0.318, 0.093), vec2f(0.302, 0.058), front);
+  let tyre = select(trafficTyre, bikeTyre, player);
+  let radius = tyre.x;
+  let width = tyre.y;
   var centre = patchPose.xy + travel * ((ceil(ageTicks) - ageTicks)/${hz}.0);
   centre += side * (signX * wheel.y) + (select(0.0, wheel.x, front)) * f;
   let jet = fract(seed.y * 259.0) < 0.47;

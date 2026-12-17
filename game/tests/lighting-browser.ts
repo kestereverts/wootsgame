@@ -83,6 +83,17 @@ await inspect(
             }
           }
         }
+        // Firefox's HLSL path can turn two nested scalar selections into FP64 instructions.
+        const nestedScalars = /select\(select\([-\d.]+,[-\d.]+,\w+\),\(?select\([-\d.]+,[-\d.]+,/
+        for (const name of ['Suspended spray', 'Tyre spray']) {
+          const sprays = device.shaders.filter((shader) => shader.name.includes(`${name}-forward`))
+          if (!sprays.length) throw new Error(`Missing ${name} shader`)
+          for (const shader of sprays) {
+            const code = shader.definition.vshader?.replace(/\s/g, '')
+            if (!code || nestedScalars.test(code))
+              throw new Error(`Unsafe scalar selection in ${shader.name}`)
+          }
+        }
         const shower = (app.root.findByName('Monsoon streaks') as Entity).render?.meshInstances[0]
         if (!shower) throw new Error('Missing rain particles')
         const rain = picture()

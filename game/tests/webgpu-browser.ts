@@ -244,6 +244,10 @@ await withBrowser(async (page, url) => {
   const stopped = async (message: string) => {
     await page.locator('#reload').waitFor({ timeout: browserTimeout(10000) })
     assert.equal(await page.locator('#loadingText').textContent(), message)
+    const detail = page.locator('#loadingError')
+    assert.ok(await detail.isVisible())
+    assert.ok((await detail.textContent())?.trim())
+    assert.equal(await detail.evaluate((node) => getComputedStyle(node).userSelect), 'text')
     assert.ok(await page.locator('main').isHidden())
   }
   await page.goto(`${url}?test=canvas#canvas`)
@@ -271,6 +275,10 @@ await withBrowser(async (page, url) => {
     window.loseDevice()
   })
   await stopped(text('lb').graphicsError)
+  assert.match(
+    (await page.locator('#loadingError').textContent()) ?? '',
+    /Simulated resource restoration failure/,
+  )
   await page.goto(`${url}?test=legacy#legacy`)
   await page.locator('#home').waitFor()
   await page.evaluate(() => {
@@ -287,6 +295,13 @@ await withBrowser(async (page, url) => {
   await page.locator('#reload').click()
   await page.locator('#home').waitFor()
   assert.ok(await page.locator('#loading').isHidden())
+  await page.route('**/models/bangkok-street.bin.gz', (route) => route.fulfill({ status: 404 }), { times: 1 })
+  await page.locator('[data-do=practice]').click()
+  await page.locator('[data-do=bangkok]').click()
+  const assetError = page.locator('#cityError')
+  await assetError.waitFor()
+  assert.match((await assetError.textContent()) ?? '', /bangkok-street\.bin/)
+  assert.equal(await assetError.evaluate((node) => getComputedStyle(node).userSelect), 'text')
   assert.deepEqual(exceptions, [])
   console.log(
     'Canvas, startup validation, restore validation and adapter loss stopped safely. Retry reached the menu.',

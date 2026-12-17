@@ -24,6 +24,21 @@ const loading = element('loading')
 document.documentElement.lang = settings.language
 element('loadingText').textContent = text(settings.language).loading
 
+function errorDetail(reason: unknown) {
+  if (typeof reason === 'string' && reason.trim()) return reason
+  if (
+    reason &&
+    typeof reason === 'object' &&
+    'message' in reason &&
+    typeof reason.message === 'string' &&
+    reason.message.trim()
+  ) {
+    const name = reason instanceof Error ? reason.name : reason.constructor?.name
+    return name && name !== 'Object' ? `${name}: ${reason.message}` : reason.message
+  }
+  return 'Unknown error'
+}
+
 function game(
   { app, graphicsDevice }: Awaited<ReturnType<typeof createApplication>>,
   scene: Awaited<ReturnType<typeof landscape>>,
@@ -37,13 +52,15 @@ function game(
   const journey = new Journey()
   const run = journey.field
   const loader = element('cityLoad')
+  const cityStatus = element('cityStatus')
+  const cityError = element('cityError')
   let city: Awaited<ReturnType<typeof scene.prepare>> | undefined
   let preparing = false,
-    failed = false
+    failed = ''
   function prepare() {
     if (city || preparing) return
     preparing = true
-    failed = false
+    failed = ''
     scene
       .prepare(journey.bus, mode === 'speedrun')
       .then((result) => {
@@ -51,7 +68,7 @@ function game(
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        failed = true
+        failed = errorDetail(e)
         console.error(e)
       })
       .finally(() => {
@@ -64,11 +81,11 @@ function game(
     return !night || !!rideStart
   }
   let nightLoading = false,
-    nightFailed = false
+    nightFailed = ''
   function prepareNight() {
     if (night || nightLoading) return
     nightLoading = true
-    nightFailed = false
+    nightFailed = ''
     scene
       .prepareNight(mode === 'speedrun')
       .then((result) => {
@@ -76,7 +93,7 @@ function game(
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        nightFailed = true
+        nightFailed = errorDetail(e)
         console.error(e)
       })
       .finally(() => {
@@ -532,11 +549,9 @@ function game(
     loader.hidden = screen !== 'playing' || !((drivingBus && !city) || (riding && waitingForRide()))
     if (!loader.hidden) {
       const t = text(settings.language)
-      loader.textContent = (riding ? nightFailed : failed)
-        ? t.cityFailed
-        : riding
-          ? t.nightLoading
-          : t.cityLoading
+      const error = riding ? nightFailed : failed
+      if (cityError.textContent !== error) cityError.textContent = error
+      cityStatus.textContent = error ? t.cityFailed : riding ? t.nightLoading : t.cityLoading
     }
     scene.farm.enabled = !((drivingBus && city) || (riding && night))
     if (city) city.root.enabled = drivingBus
@@ -652,6 +667,7 @@ function failure(message: string, reason: unknown) {
   element('main').hidden = true
   loading.hidden = false
   element('loadingText').textContent = message
+  element('loadingError').textContent = errorDetail(reason)
   const retry = element('reload')
   retry.textContent = text(settings.language).reload
   retry.hidden = false

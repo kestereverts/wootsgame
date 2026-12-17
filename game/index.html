@@ -31,7 +31,7 @@
       <symbol id="shareicon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
     </defs>
   </svg>
-  <div id="loading" role="status"><svg aria-hidden="true"><use href="#wheat"/></svg><span id="loadingText" data-i="loading">Preparing the field…</span><button id="reload" type="button" class="primary" hidden>Try again</button></div>
+  <div id="loading" role="status"><svg aria-hidden="true"><use href="#wheat"/></svg><span id="loadingText" data-i="loading">Preparing the field…</span><code id="loadingError" class="load-error"></code><button id="reload" type="button" class="primary" hidden>Try again</button></div>
   <main id="main" hidden>
     <div id="home" class="screen">
       <div class="title-menu">
@@ -50,7 +50,7 @@
       </div>
       <button type="button" class="how" data-do="controls"><svg aria-hidden="true"><use href="#pad"/></svg><span data-i="controls"></span></button>
     </div>
-    <div id="cityLoad" class="panel" role="status" hidden></div>
+    <div id="cityLoad" class="panel" role="status" hidden><span id="cityStatus"></span><code id="cityError" class="load-error"></code></div>
     <section id="playing" class="screen" hidden>
       <div class="night-job panel">
         <svg aria-hidden="true"><use href="#bike"/></svg>
