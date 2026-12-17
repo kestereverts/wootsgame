@@ -1,15 +1,10 @@
-import {
-  type AppBase,
-  CULLFACE_NONE,
-  type Entity,
-  SHADERLANGUAGE_WGSL,
-  type StandardMaterial,
-  Texture,
-} from 'playcanvas'
+import { type AppBase, CULLFACE_NONE, type Entity, type StandardMaterial, Texture } from 'playcanvas'
 import { fenceX, fenceZ, length, width } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
+import { displaceWorldPosition } from './extensions.ts'
 import { elevation, lane } from './layout.ts'
 import { Batch, draw, type Site, shade } from './mesh.ts'
+import { grassSwayWGSL } from './sway.generated.ts'
 import { trackSampler } from './tracks.ts'
 
 function grasses(app: AppBase, mat: StandardMaterial) {
@@ -62,18 +57,16 @@ function grasses(app: AppBase, mat: StandardMaterial) {
   app.on('destroy', () => map.destroy())
 }
 
-export function grassWind(mat: StandardMaterial, transform: string, pose: Float32Array, near = false) {
-  const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
-  chunks.set(
-    'transformVS',
+export function grassWind(mat: StandardMaterial, pose: Float32Array, near = false) {
+  displaceWorldPosition(
+    mat,
     `uniform dawnTime: f32;
     uniform view_position: vec3f;
     uniform combinePose: vec4f;
     uniform grassReach: f32;
 ${trackSampler}
-    ${transform.replace(
-      'return posW;',
-      `
+${grassSwayWGSL}`,
+    `
       let p = modelMatrix[3].xz;
       let t = localPos.y;
       let dist = length(uniform.view_position.xz - p);
@@ -84,12 +77,10 @@ ${trackSampler}
       let along = dot(delta, vec2f(uniform.combinePose.w, -uniform.combinePose.z));
       var press = (1.0 - smoothstep(0.33, 0.79, abs(track - 1.48))) * (1.0 - smoothstep(2.12, 3.8, abs(along + 1.86)));
       press = max(press, 0.84 * trackAt(posW.xz));
-      let wind = sin(dot(p, vec2f(0.73, 0.429)) - uniform.dawnTime * 2.39) + 0.45 * sin(dot(posW.xz, vec2f(4.12, -2.62)) - uniform.dawnTime * 3.71);
       let clumpHeight = 0.82 + 0.17 * sin(p.x * 1.38 + p.y * 0.32) + 0.19 * sin(p.y * 0.93 + p.x * 0.15);
       posW.y = modelMatrix[3].y + (posW.y - modelMatrix[3].y) * clumpHeight * fade * (1.0 - press * 0.91);
-      posW += vec4f(0.039, 0.0, 0.032, 0.0) * t * t * (0.26 + wind) * fade;
-      return posW;`,
-    )}`,
+      posW += vec4f(grassSway(p, posW.xz, t, fade, uniform.dawnTime), 0.0);
+`,
   )
   mat.setParameter('combinePose', pose)
 }

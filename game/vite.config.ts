@@ -1,5 +1,5 @@
 import { defineConfig, parseSync, Visitor } from 'vite'
-import { compactLocals } from './compact-wgsl.ts'
+import { compactTemplate } from './compact-wgsl.ts'
 
 const shared = defineConfig({
   plugins: [
@@ -15,12 +15,9 @@ const shared = defineConfig({
         new Visitor({
           TemplateLiteral(node) {
             if (!node.quasis.some((q) => /\bfn \w+\(/.test(q.value.raw))) return
-            const compact = compactLocals(node.quasis.map((q) => q.value.raw).join('\0')).split('\0')
+            const compact = compactTemplate(node.quasis.map((q) => q.value.raw))
             for (const [i, q] of node.quasis.entries()) {
-              const text = (compact[i] ?? q.value.raw)
-                .replace(/^[ \t]+/gm, '')
-                .replace(/ *([,;=()*{}+<>|&]) */g, '$1')
-                .replace(/(?<=[\s(,=+*/<>-])0\.(?=\d)/g, '.')
+              const text = compact[i] ?? q.value.raw
               if (text !== q.value.raw)
                 parts.push({ start: q.start + 1, end: q.end - (q.tail ? 1 : 2), text })
             }

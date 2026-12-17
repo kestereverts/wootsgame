@@ -1,9 +1,15 @@
+import { lines } from '../shaders/filtering.ts'
+import { painted } from '../shaders/numerics.ts'
 import { length, width } from '../simulation/field.ts'
+import { fieldAirWGSL } from './daylight.generated.ts'
 import { enabled } from './exposure.ts'
 import { declarations as shared } from './sky.ts'
 
 export const declarations =
   shared +
+  fieldAirWGSL +
+  painted +
+  lines +
   `
 var<private> sunlight: f32 = 1.0;
 uniform mist: f32;
@@ -58,11 +64,8 @@ fn addAmbient(n: vec3f) {
 // A single bounded directional PCF map is shared by the three views.
 export const air = enabled('air')
   ? `
-  let path = max(0.0, distanceToEye - 11.0);
-  let low = exp(-max(world.y, 0.0) * 0.078);
-  let facingSun = pow(sunward, 9.0);
-  let valley = smoothstep(82.0, 230.0, path);
-  let veil = 1.0 - exp(-path * (0.00151 + 0.00214 * low + 0.00127 * valley));
+  let haze = fieldHaze(distanceToEye, world.y);
+  let path = haze.x;
   var lightPath = 0.63;
   #if defined(LIGHT0CASTSHADOW) && defined(LIGHT0SHADOW_PCF)
   if (uniform.mist > 0.5 && path > 6.0 && sunward > 0.68) {
@@ -81,14 +84,6 @@ export const air = enabled('air')
     lightPath = sum * 0.1;
   }
   #endif
-  var distanceColor = mix(vec3f(0.146, 0.211, 0.321), vec3f(0.283, 0.273, 0.285), facingSun);
-  var pool = valley * (1.0 - smoothstep(11.0, 46.0, world.y));
-  pool *= 0.52 + 0.72 * noiseAt(world.xz * 0.021);
-  distanceColor += vec3f(0.37, 0.302, 0.211) * pool;
-  color = mix(color, distanceColor, veil);
-  let amber = vec3f(1.0, 0.549, 0.179);
-  let forwardScatter = (0.14 * facingSun + 0.88 * pow(sunward, 29.0)) * smoothstep(2.0, 123.0, path);
-  color += amber * forwardScatter * (0.055 + 0.945 * lightPath * lightPath);
-  color += vec3f(0.002, 0.003, 0.006);
+  color = fieldAir(color, sunward, haze, world.y, noiseAt(world.xz * 0.021), lightPath);
 `
   : ''

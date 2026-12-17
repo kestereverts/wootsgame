@@ -13,6 +13,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import type { BusCamera, Direction } from '../city/cameras.ts'
+import { painted } from '../shaders/numerics.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { axleSpan, frontRadius, rearRadius } from '../simulation/motorcycle.ts'
 import { projection } from '../world/projection.ts'
@@ -58,8 +59,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   output.position = projectRelative(output.fromEye);
   return output;
 }`
-// At MSAA edges, extrapolated vertex colours can leave [0,1]. Negative occlusion poisons sqrt and the sharpening pass.
 const fragmentWGSL =
+  painted +
   common +
   varying +
   paintResponse +
@@ -86,7 +87,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var n = normalize(normal);
   if (dot(n, ray) > 0.0) { n = -n; }
   let k = i32(finishCode + 0.5);
-  let pigment = saturate(paint);
+  let pigment = painted4(paint);
   var albedo = pigment.rgb;
   let dominant = abs(localN);
   let q = select(select(local.xy, local.zy, dominant.x>dominant.z), local.xz, dominant.y>max(dominant.x, dominant.z));

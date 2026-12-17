@@ -751,3 +751,135 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  			}
  		}
  		device.pipeline = null;
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+@@ -21,6 +21,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+ 	#ifdef SCREENSPACE
+ 		posW = vec4f(posW.xy, 0.0, 1.0);
+ 	#endif
++	#include "transformWorldPositionVS"
+ 	return posW;
+ }
+ fn getPosition() -> vec4f {
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -105,7 +105,9 @@ fn evaluateLight{i}(
+ 			shadow = mix(shadow, 1.0, shadowFade);
+ 		#endif
+ 		shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
+-		dAtten = dAtten * shadow;
++		var shadowAttenuation: f32 = shadow;
++		#include "lightShadowAttenuationPS"
++		dAtten = dAtten * shadowAttenuation;
+ 		#ifdef LIT_DIFFUSE_TRANSMISSION
+ 			attenTransmission = attenTransmission * shadow;
+ 		#endif
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+ 	lightDirPointPS,
+ 	lightEvaluationPS,
+ 	lightFunctionLightPS,
++	lightShadowAttenuationPS: "",
+ 	lightFunctionShadowPS,
+ 	lightingPS,
+ 	lightmapAddPS,
+@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+ 	tonemappingNeutralPS,
+ 	tonemappingNonePS,
+ 	transformVS,
++	transformWorldPositionVS: "",
+ 	transformCoreVS,
+ 	transformInstancingVS,
+ 	transmissionPS,
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+@@ -36,6 +36,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+         posW = vec4f(posW.xy, 0.0, 1.0);
+     #endif
+ 
++    #include "transformWorldPositionVS"
+     return posW;
+ }
+ 
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -150,7 +150,9 @@ fn evaluateLight{i}(
+         // Apply shadow intensity to the shadow value
+         shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
+ 
+-        dAtten = dAtten * shadow;
++        var shadowAttenuation: f32 = shadow;
++        #include "lightShadowAttenuationPS"
++        dAtten = dAtten * shadowAttenuation;
+ 
+         #ifdef LIT_DIFFUSE_TRANSMISSION
+             attenTransmission = attenTransmission * shadow;
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+   lightDirPointPS,
+   lightEvaluationPS,
+   lightFunctionLightPS,
++  lightShadowAttenuationPS: "",
+   lightFunctionShadowPS,
+   lightingPS,
+   lightmapAddPS,
+@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+   tonemappingNeutralPS,
+   tonemappingNonePS,
+   transformVS,
++  transformWorldPositionVS: "",
+   transformCoreVS,
+   transformInstancingVS,
+   transmissionPS,
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+--- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+@@ -21,6 +21,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+ 	#ifdef SCREENSPACE
+ 		posW = vec4f(posW.xy, 0.0, 1.0);
+ 	#endif
++	#include "transformWorldPositionVS"
+ 	return posW;
+ }
+ fn getPosition() -> vec4f {
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+--- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -105,7 +105,9 @@ fn evaluateLight{i}(
+ 			shadow = mix(shadow, 1.0, shadowFade);
+ 		#endif
+ 		shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
+-		dAtten = dAtten * shadow;
++		var shadowAttenuation: f32 = shadow;
++		#include "lightShadowAttenuationPS"
++		dAtten = dAtten * shadowAttenuation;
+ 		#ifdef LIT_DIFFUSE_TRANSMISSION
+ 			attenTransmission = attenTransmission * shadow;
+ 		#endif
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+--- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+ 	lightDirPointPS,
+ 	lightEvaluationPS,
+ 	lightFunctionLightPS,
++	lightShadowAttenuationPS: "",
+ 	lightFunctionShadowPS,
+ 	lightingPS,
+ 	lightmapAddPS,
+@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+ 	tonemappingNeutralPS,
+ 	tonemappingNonePS,
+ 	transformVS,
++	transformWorldPositionVS: "",
+ 	transformCoreVS,
+ 	transformInstancingVS,
+ 	transmissionPS,

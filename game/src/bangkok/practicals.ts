@@ -1,8 +1,8 @@
 import { bridgeEnd, bridgeStart } from '../simulation/avenue.ts'
 import { ribbons } from './canopies.ts'
 import { visibility } from './clusters.ts'
-import { signBase } from './emitters.ts'
 import { elevated } from './guideway.ts'
+import * as sign from './sign-light.generated.ts'
 
 const washes = [
   'vec3f(0.11,0.754,0.968)',
@@ -87,20 +87,20 @@ fn signReflection(p: vec3f,r: vec3f,rough: f32) -> vec3f {
   for (var k = 0u; k<2u; k++) {
     var bits = masks[k];
     while (bits != 0u) {
-      let i = ${signBase}u + 3u * (32u*k + firstTrailingBit(bits));
+      let i = ${sign.start}u + ${sign.stride}u * (32u*k + firstTrailingBit(bits));
       bits &= bits-1u;
-      let a = emitters[i];
-      let dz = abs(p.z-a.z);
+      let a = emitters[i+${sign.panel}u];
+      let dz = abs(p.z-a.${sign.panelPositionZ});
       if (dz >= 15.0) { continue; }
-      let t = (a.x-p.x)*invRx;
+      let t = (a.${sign.panelPositionX}-p.x)*invRx;
       if (t <= 0.0 || t >= 26.0) { continue; }
-      let b = emitters[i+1u];
-      let hit = abs(p.zy + t*r.zy - a.zy);
+      let b = emitters[i+${sign.glow}u];
+      let hit = abs(p.zy + t*r.zy - a.${sign.panelPositionZ}${sign.panelPositionY});
       let blur = vec2f(0.39,0.87)*(0.35+rough*rough*t*4.0);
-      let span = vec2f(a.w,b.w);
+      let span = vec2f(a.${sign.panelHalfWidth},b.${sign.glowHalfHeight});
       if (any(hit >= span + blur)) { continue; }
       let panel = 1.0 - smoothstep(span-blur,span+blur,hit);
-      radiance += b.rgb * panel.x * panel.y * (1.0-smoothstep(9.0,15.0,dz)) * (1.0-smoothstep(12.0,26.0,t))/(1.0+blur.y);
+      radiance += b.${sign.glowRadiance} * panel.x * panel.y * (1.0-smoothstep(9.0,15.0,dz)) * (1.0-smoothstep(12.0,26.0,t))/(1.0+blur.y);
     }
   }
   return radiance;

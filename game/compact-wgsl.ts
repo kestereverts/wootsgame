@@ -67,3 +67,48 @@ function shorten(body: string) {
     )
   )
 }
+
+// Build-time whitespace compaction for WGSL in one template literal, split at its
+// interpolations. Preprocessor lines keep their own lines and text, declarations keep the
+// colon spacing PlayCanvas compares across stages, and whitespace at an interpolation edge
+// stays as written, so an interpolated value can never join an operator into '--' or '//'.
+export function compactTemplate(quasis: string[]) {
+  const segments = compactLocals(quasis.join('\0')).split('\0')
+  return segments.map((segment, i) => compactSegment(segment, i > 0, i < segments.length - 1))
+}
+
+function compactSegment(segment: string, afterValue: boolean, beforeValue: boolean) {
+  const lines = segment.split('\n')
+  return lines
+    .map((raw, index) => {
+      const first = index === 0
+      const last = index === lines.length - 1
+      const lead = afterValue && first ? (/^[ \t]*/.exec(raw)?.[0] ?? '') : ''
+      const trail = beforeValue && last ? (/[ \t]*$/.exec(raw)?.[0] ?? '') : ''
+      const line = raw.slice(lead.length, raw.length - trail.length).replace(/^[ \t]+/, '')
+      if (line.startsWith('#')) return lead + line + trail
+      // Whole-line comments explain the source, not the shipped WGSL. Only a comment that ends
+      // within this segment is dropped; its newline stays.
+      if (line.startsWith('//') && !last) return ''
+      const at = line.indexOf('//')
+      const code = at < 0 ? line : line.slice(0, at)
+      const comment = at < 0 ? '' : line.slice(at)
+      return lead + compactCode(code) + comment + trail
+    })
+    .join('\n')
+}
+
+// '-' and '/' lose their spaces only where that cannot form '--', '//' or '/*'.
+function compactCode(code: string) {
+  return code
+    .replace(/ *([,;=(){}+<>|&]) */g, '$1')
+    .replace(/(?<=[\s(,=+*/<>-])0\.(?=\d)/g, '.')
+    .replace(/ *([-/*]) */g, (match: string, op: string, offset: number, text: string) => {
+      const before = text[offset - 1]
+      const after = text[offset + match.length]
+      if (op === '-' && (before === '-' || after === '-')) return match
+      if (op !== '-' && (before === '/' || after === '/' || (op === '/' && after === '*'))) return match
+      if (offset === 0 || offset + match.length === text.length) return match.trim() === match ? match : op
+      return op
+    })
+}

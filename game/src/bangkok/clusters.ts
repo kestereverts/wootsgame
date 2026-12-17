@@ -18,13 +18,14 @@ import {
   Emitters,
   glassZ,
   pitch,
-  signBase,
-  windowBase,
   windowStart,
   windows,
   windowsPerCoach,
   windowY,
 } from './emitters.ts'
+import * as sign from './sign-light.generated.ts'
+import * as pane from './train-pane.generated.ts'
+import * as vehicle from './vehicle-light.generated.ts'
 
 const inputs = `
 uniform lightGrid: vec4f;
@@ -41,14 +42,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec3f(id.xzy) * 4.0 + vec3f(-30, 2, uniform.lightGrid.x - 126.0);
   var mask = vec4u(0);
   for (var i = 0u; i < u32(uniform.lightGrid.y); i++) {
-    let a = emitters[3u*i];
-    let d = p.xz - a.xy;
-    if (abs(dot(d, vec2f(a.w,a.z))) < 9.0 && abs(dot(d,vec2f(a.z,-a.w))) < 27.0 && p.y < 9.0) {
+    let a = emitters[${vehicle.start + vehicle.place}u+${vehicle.stride}u*i];
+    let d = p.xz - a.${vehicle.placeX}${vehicle.placeZ};
+    if (abs(dot(d, vec2f(a.${vehicle.placeHeadingS},a.${vehicle.placeHeadingX}))) < 9.0 && abs(dot(d,vec2f(a.${vehicle.placeHeadingX},-a.${vehicle.placeHeadingS}))) < 27.0 && p.y < 9.0) {
       mask[i >> 5u] |= 1u << (i & 31u);
     }
   }
   for (var i = 0u; i < u32(uniform.lightGrid.z); i++) {
-    let d = p - emitters[${signBase}u + 3u*i].xyz;
+    let d = p - emitters[${sign.start + sign.panel}u + ${sign.stride}u*i].${sign.panelPosition};
     if (abs(d.z) < 18.0 && abs(d.x) < 25.0 && abs(d.y) < 13.0) {
       mask[2u + (i >> 5u)] |= 1u << (i & 31u);
     }
@@ -83,9 +84,11 @@ fn paneIndex(x: f32) -> i32 {
   let car = floor(d / ${coachLength}.0);
   return i32(car)*${windowsPerCoach} + i32(round((d - car*${coachLength}.0 - ${windowStart}) / ${pitch}));
 }
+// Radiance and half width of window i.
 fn paneAt(i: i32) -> vec4f {
-  if (i < 0 || i >= ${windows}) { return vec4f(0); }
-  return emitters[${windowBase} + i];
+  if (i < 0 || i >= ${pane.count}) { return vec4f(0); }
+  let w = emitters[${pane.start + pane.pane} + ${pane.stride}*i];
+  return vec4f(w.${pane.paneRadiance},w.${pane.paneHalfWidth});
 }
 `
 
@@ -127,21 +130,21 @@ fn trafficShade(p: vec3f, sourcePoint: vec3f, cars: vec2u) -> f32 {
   for (var k = 0u; k < 2u; k++) {
     var bits = cars[k];
     while (bits != 0u) {
-      let i = 3u * (32u*k + firstTrailingBit(bits));
+      let i = ${vehicle.start}u + ${vehicle.stride}u * (32u*k + firstTrailingBit(bits));
       bits &= bits - 1u;
-      let a = emitters[i];
-      let size = emitters[i+2u];
-      let delta = a.xy - p.xz;
-      let extent = emitters[i+1u].x;
+      let a = emitters[i+${vehicle.place}u];
+      let size = emitters[i+${vehicle.body}u];
+      let delta = a.${vehicle.placeX}${vehicle.placeZ} - p.xz;
+      let extent = emitters[i+${vehicle.lamps}u].${vehicle.lampsHalfLength};
       let t = clamp(dot(delta, path.xz) / max(0.01,dot(path.xz,path.xz)),0.0,1.0);
       if (t <= 0.0 || t >= 1.0) { continue; }
-      let basis = mat2x2f(a.wz,vec2f(a.z,-a.w));
+      let basis = mat2x2f(a.${vehicle.placeHeadingS}${vehicle.placeHeadingX},vec2f(a.${vehicle.placeHeadingX},-a.${vehicle.placeHeadingS}));
       let hit = (path.xz * t - delta) * basis;
       let edge = 0.12 + 0.48 * t;
       let behind = abs(hit.y) - extent * 0.81;
-      let gap = max(max(abs(hit.x) - size.x * 0.93, behind), p.y + path.y * t - size.y);
+      let gap = max(max(abs(hit.x) - size.${vehicle.bodyWidth} * 0.93, behind), p.y + path.y * t - size.${vehicle.bodyHeight});
       let bodySpace = delta * basis;
-      let bodyGap = max(abs(bodySpace.x) - size.x, abs(bodySpace.y) - extent);
+      let bodyGap = max(abs(bodySpace.x) - size.${vehicle.bodyWidth}, abs(bodySpace.y) - extent);
       let outside = select(smoothstep(-0.15,0.25,bodyGap),1.0,p.y < 0.35);
       shade *= 1.0 - 0.92 * outside * (1.0 - smoothstep(-edge,edge,gap));
     }
@@ -157,17 +160,17 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   for (var k = 0u; k < 2u; k++) {
     var bits = masks[k+2u];
     while(bits != 0u) {
-      let j = ${signBase}u + 3u * (32u*k + firstTrailingBit(bits));
+      let j = ${sign.start}u + ${sign.stride}u * (32u*k + firstTrailingBit(bits));
       bits &= bits - 1u;
-      let a = emitters[j];
-      let b = emitters[j+1u];
-      let delta = p - a.xyz;
-      let outside = max(0.0,abs(delta.z)-a.w);
+      let a = emitters[j+${sign.panel}u];
+      let b = emitters[j+${sign.glow}u];
+      let delta = p - a.${sign.panelPosition};
+      let outside = max(0.0,abs(delta.z)-a.${sign.panelHalfWidth});
       let radius = dot(delta.xy,delta.xy) + outside * outside;
-      let power = smoothstep(0.0,1.4,-sign(a.x)*delta.x) * (1.0-smoothstep(121.0,225.0,radius));
-      let energy = power * (4.8 * b.w * a.w) / (5.0 + radius);
-      spill += b.rgb * energy;
-      weight += energy * sign(a.x);
+      let power = smoothstep(0.0,1.4,-sign(a.${sign.panelPositionX})*delta.x) * (1.0-smoothstep(121.0,225.0,radius));
+      let energy = power * (4.8 * b.${sign.glowHalfHeight} * a.${sign.panelHalfWidth}) / (5.0 + radius);
+      spill += b.${sign.glowRadiance} * energy;
+      weight += energy * sign(a.${sign.panelPositionX});
     }
   }
   let texel = vec2i(i32(id.x), i32(id.y + 320u*id.z));
@@ -203,18 +206,18 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   for (var k = 0u; k<2u; k++) {
     var bits = masks[k];
     while (bits != 0u) {
-      let i = 3u * (32u*k + firstTrailingBit(bits));
+      let i = ${vehicle.start}u + ${vehicle.stride}u * (32u*k + firstTrailingBit(bits));
       bits &= bits-1u;
-      let a = emitters[i];
-      let b = emitters[i+1u];
-      let d = p.xz - a.xy;
-      let f = dot(d,vec2f(a.z,-a.w));
-      let q = vec3f(abs(dot(d,a.wz))-b.y,p.y-select(0.91,0.69,b.y>0.1),abs(f)-b.x);
+      let a = emitters[i+${vehicle.place}u];
+      let b = emitters[i+${vehicle.lamps}u];
+      let d = p.xz - a.${vehicle.placeX}${vehicle.placeZ};
+      let f = dot(d,vec2f(a.${vehicle.placeHeadingX},-a.${vehicle.placeHeadingS}));
+      let q = vec3f(abs(dot(d,a.${vehicle.placeHeadingS}${vehicle.placeHeadingX}))-b.${vehicle.lampsOffset},p.y-select(0.91,0.69,b.${vehicle.lampsOffset}>0.1),abs(f)-b.${vehicle.lampsHalfLength});
       let range = dot(q,q);
       if (range > 36.0 || q.z < -0.5) { continue; }
       let cone = dot(q.xy,q.xy) / (0.32 + 0.16 * q.z * q.z);
-      let hue = select(vec3f(1.0,0.013,0.002)*b.z,vec3f(0.37,0.62,0.87),f>0.0);
-      fog += hue*b.w*(1.0-smoothstep(4.0,36.0,range))*smoothstep(-0.5,0.0,q.z) /
+      let hue = select(vec3f(1.0,0.013,0.002)*b.${vehicle.lampsBrake},vec3f(0.37,0.62,0.87),f>0.0);
+      fog += hue*b.${vehicle.lampsPower}*(1.0-smoothstep(4.0,36.0,range))*smoothstep(-0.5,0.0,q.z) /
              ((1.0+cone)*(1.0+0.12*range));
     }
   }

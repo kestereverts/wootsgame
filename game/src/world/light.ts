@@ -13,24 +13,26 @@ import {
   type RenderComponent,
   SEMANTIC_POSITION,
   SHADERLANGUAGE_WGSL,
-  ShaderChunks,
   ShaderMaterial,
   StandardMaterial,
   Texture,
   Vec3,
 } from 'playcanvas'
+import { painted } from '../shaders/numerics.ts'
 import { columns, length, rows, width } from '../simulation/field.ts'
 import { headerTime, type View } from '../simulation/harvest.ts'
 import type { Maps } from './assets.ts'
 import { air, ambient, declarations } from './daylight.ts'
 import { enabled, output } from './exposure.ts'
+import { attenuateShadows, displaceWorldPosition } from './extensions.ts'
 import { finishes } from './finishes.ts'
 import { grassWind } from './grass.ts'
 import { altitude, azimuth } from './layout.ts'
 import { motes } from './motes.ts'
 import { skyFunctions, vertexWGSL } from './sky.ts'
+import { foliageSwayWGSL, vergeSwayWGSL } from './sway.generated.ts'
 import { trackSampler } from './tracks.ts'
-import { cerealVertex, grainLight, grainSurface } from './wheat.ts'
+import { cerealDeclarations, cerealVertex, grainLight, grainSurface } from './wheat.ts'
 
 export const profiles = {
   low: { pixels: 737_280, shadow: 1024, grass: 14, detail: 11 },
@@ -54,7 +56,7 @@ fn harvested(p: vec2f) -> f32 {
 }
 `
 
-const fieldSurface = `
+const fieldSurface = `${painted}
 ${trackSampler}
 uniform combinePose: vec4f;
 var pasture: texture_2d<f32>;
@@ -82,7 +84,7 @@ fn getAlbedo() {
   let patches2 = noiseAt(p * 0.63);
   let blades = dot(turf, vec3f(0.35, 0.52, 0.13));
   let moss = smoothstep(0.46, 0.79, blades * 0.83 + patches * 0.28);
-  var base = vVertexColor.rgb * (0.53 + 0.47 * patches + 0.28 * patches2);
+  var base = painted3(vVertexColor.rgb) * (0.53 + 0.47 * patches + 0.28 * patches2);
   base *= pow(max(vec3f(0.12), (turf * 0.68 + detail * 0.32) * 1.98), vec3f(2.27));
   base *= mix(vec3f(0.7, 1.025, 0.59), vec3f(0.93, 1.14, 0.77), moss);
   let edge = max(abs(p.x) - ${width / 2}.0, abs(p.y) - ${length / 2}.0);
@@ -197,12 +199,9 @@ ${skyFunctions}
     minFilter: FILTER_LINEAR_MIPMAP_LINEAR,
     magFilter: FILTER_NEAREST,
   })
-  const base = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_WGSL)
   const pose = new Float32Array(4)
   const time = app.graphicsDevice.scope.resolve('dawnTime')
   const detail = app.graphicsDevice.scope.resolve('stalkReach')
-  const transform = base.get('transformVS')
-  if (!transform?.includes('return posW;')) throw new Error('Unsupported PlayCanvas transform')
   function surface(name: string) {
     const material = new StandardMaterial()
     material.name = name
@@ -246,10 +245,11 @@ ${skyFunctions}
   reflection.getShaderChunks(SHADERLANGUAGE_WGSL).set(
     'diffusePS',
     cropMap +
+      painted +
       `
     fn getAlbedo() {
       if (harvested(vPositionW.xz) > 0.5) { discard; }
-      dAlbedo = vVertexColor.rgb * (0.73 + 0.54 * noiseAt(vPositionW.xz * 4.2));
+      dAlbedo = painted3(vVertexColor.rgb) * (0.73 + 0.54 * noiseAt(vPositionW.xz * 4.2));
     }`,
   )
   for (const mat of [grain, cards, verge]) {
@@ -257,19 +257,14 @@ ${skyFunctions}
     mat.twoSidedLighting = false
     const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
     if (mat === verge) {
-      chunks.set(
-        'transformVS',
-        `uniform dawnTime: f32;\n${transform.replace(
-          'return posW;',
-          `
-        let wave = sin(dot(posW.xz, vec2f(0.73, 0.429)) - uniform.dawnTime * 2.39);
-        posW += vec4f(0.094, 0.0, 0.043, 0.0) * localPos.y * localPos.y * wave;
-        return posW;`,
-        )}`,
+      displaceWorldPosition(
+        mat,
+        `uniform dawnTime: f32;\n${vergeSwayWGSL}`,
+        'posW += vec4f(vergeSway(posW.xyz, localPos.y, uniform.dawnTime), 0.0);',
       )
       continue
     }
-    chunks.set('transformVS', cerealVertex(mat === grain, transform, cropMap))
+    displaceWorldPosition(mat, cerealDeclarations(cropMap), cerealVertex(mat === grain))
     chunks.set('litUserMainEndVS', 'output.vStem=stem;')
     chunks.set('diffusePS', grainSurface)
     chunks.set(
@@ -284,18 +279,13 @@ ${skyFunctions}
     mat.setParameter('cropMap', simMap)
   }
   const cutting = app.graphicsDevice.scope.resolve('cutting')
-  grassWind(meadow, transform, pose)
+  grassWind(meadow, pose)
   sprigs.cull = CULLFACE_NONE
   sprigs.twoSidedLighting = false
-  grassWind(sprigs, transform, pose, true)
-  const directional = base.get('lightFunctionLightPS')
-  if (!directional?.includes('dAtten = dAtten * shadow;')) throw new Error('Unsupported PlayCanvas sun')
-  const cast = directional.replace(
-    'dAtten = dAtten * shadow;',
-    `let gap = opening(vPositionW);
+  grassWind(sprigs, pose, true)
+  const cloudShadow = `let gap = opening(vPositionW);
     sunlight = shadow * mix(0.68 + 0.32 * gap, 0.22 + 0.78 * gap, smoothstep(70.0, 175.0, length(vPositionW.xz)));
-    dAtten *= sunlight;`,
-  )
+    shadowAttenuation = sunlight;`
   const mist = app.graphicsDevice.scope.resolve('mist')
   mist.setValue(0)
   let shafts = false
@@ -303,16 +293,10 @@ ${skyFunctions}
     mist.setValue(shafts && view === camera.camera ? 1 : 0),
   )
   const finishPart = finishes(app, map, simMap, horizon)
-  foliage.getShaderChunks(SHADERLANGUAGE_WGSL).set(
-    'transformVS',
-    'uniform dawnTime: f32;\n' +
-      transform.replace(
-        'return posW;',
-        `
-    let swing = sin(posW.x * 0.39 + posW.z * 0.28 - uniform.dawnTime * 1.33) + 0.45 * sin(posW.y * 1.28 + posW.z * 0.82 - uniform.dawnTime * 2.21);
-    posW += vec4f(0.011, 0.0, 0.005, 0.0) * max(0.0, localPos.y - 1.6) * swing;
-    return posW;`,
-      ),
+  displaceWorldPosition(
+    foliage,
+    `uniform dawnTime: f32;\n${foliageSwayWGSL}`,
+    'posW += vec4f(foliageSway(posW.xyz, localPos.y, uniform.dawnTime), 0.0);',
   )
   const touched = new Set<StandardMaterial>()
   function finish() {
@@ -331,10 +315,10 @@ ${skyFunctions}
         mat.shaderChunksVersion = '2.24'
         chunks.set('litUserDeclarationPS', declarations)
         if (ambient) chunks.set('ambientPS', ambient)
-        chunks.set('lightFunctionLightPS', cast)
+        attenuateShadows(mat, cloudShadow)
         let response = finishPart(mat)
         if (mat === verge)
-          response = `color += vec3f(0.39, 0.21, 0.045) * sunlight * pow(sunward, 6.0) * vVertexColor.r;`
+          response = `color += vec3f(0.39, 0.21, 0.045) * sunlight * pow(sunward, 6.0) * painted(vVertexColor.r);`
         if (mat === grain || mat === cards) {
           chunks.set(
             'litUserDeclarationPS',
@@ -360,11 +344,11 @@ var barnWoodSampler: sampler;`,
             let nearWall = 1.0 - smoothstep(42.0, 163.0, distanceToEye);
             var wall = facade * vec2f(0.92, 2.38);
             wall.x += fract(floor(wall.y) * 0.5);
-            let joints = abs(fract(wall) - 0.5);
+            let wallSpan = (abs(barnDx) + abs(barnDy)) * vec2f(0.92 / 0.47, 2.38 / 0.47);
             color *= 0.84 + 0.24 * noiseAt(facade * 2.1);
-            color *= 1.0 - 0.19 * smoothstep(0.455, 0.5, max(joints.x, joints.y)) * nearWall;
+            color *= 1.0 - 0.19 * gridCoverage(wall, vec2f(0.045), wallSpan) * nearWall;
             color *= 0.68 + 0.32 * smoothstep(0.0, 1.4, world.y);
-            let paint = vVertexColor.rgb;
+            let paint = painted3(vVertexColor.rgb);
             if (abs(normal.y) > 0.36 && abs(normal.y) < 0.96) {
               var roof = vec2f(world.z * 2.85, world.y * 5.4);
               roof.x += floor(roof.y) * 0.5;

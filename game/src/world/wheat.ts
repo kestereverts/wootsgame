@@ -5,6 +5,7 @@ import { fieldHeight } from '../simulation/relief.ts'
 import { sceneAtlas } from './assets.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Site } from './mesh.ts'
+import { wheatWindWGSL } from './sway.generated.ts'
 
 function blade(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, h: number) {
   const pale = ctx.createLinearGradient(x, y, x + side * 94, y - h * 0.42)
@@ -178,7 +179,7 @@ export function crops(app: AppBase, m: Surfaces, layer: number, rear: number) {
   return { atlases, update }
 }
 
-export function cerealVertex(near: boolean, transform: string, mask: string) {
+export function cerealDeclarations(mask: string) {
   return `${mask}
     uniform view_position: vec3f;
     uniform combinePose: vec4f;
@@ -187,9 +188,12 @@ export function cerealVertex(near: boolean, transform: string, mask: string) {
     uniform dawnTime: f32;
     varying vStem: vec4f;
     var<private> stem: vec4f;
-${transform.replace(
-  'return posW;',
-  `
+${wheatWindWGSL}`
+}
+
+/** Bends, presses and cuts one stalk vertex. Runs in transformWorldPositionVS. */
+export function cerealVertex(near: boolean) {
+  return `
       let origin = modelMatrix[3].xz;
       let offset = vertex_color.rg - vec2f(128.0 / 255.0);
       let root = (modelMatrix * vec4f(offset.x, 0.0, offset.y, 1.0)).xz;
@@ -198,16 +202,15 @@ ${transform.replace(
       let clipped = harvested(root);
       let seed = fract(dot(root, vec2f(23.61, 88.43)));
       let border = smoothstep(uniform.stalkReach - 5.0, uniform.stalkReach, far);
-      let wave = sin(dot(root, vec2f(0.73, 0.429)) - uniform.dawnTime * 2.39);
-      let gust = wave + 0.55 * sin(dot(root, vec2f(1.37, -0.63)) - uniform.dawnTime * 3.71);
-      let twitch = sin(6.28 * seed + uniform.dawnTime * 4.31);
-      let wind = vec2f(0.096, 0.049) * (0.58 + gust + 0.38 * twitch) + vec2f(0.028, -0.04) * sin(uniform.dawnTime * 1.52 + root.y * 0.65);
+      let breeze = wheatWind(root, seed, uniform.dawnTime);
+      let gust = breeze.gust;
+      let twitch = breeze.twitch;
       let delta = root - uniform.combinePose.xy;
       let lateral = dot(delta, uniform.combinePose.zw);
       let forward = vec2f(uniform.combinePose.w, -uniform.combinePose.z);
       let ahead = dot(delta, forward);
       let feeding = uniform.cutting * (1.0 - smoothstep(4.79, 5.08, abs(lateral))) * (1.0 - smoothstep(0.0, 0.69, abs(ahead - 3.98)));
-      let bend = (wind + vec2f(0.145, -0.113) * (seed - 0.5) - forward * feeding * 0.28) * t * t;
+      let bend = wheatBend(breeze.wind, seed, forward, feeding, t);
       let tip = smoothstep(0.72, 1.0, t) * vec2f(0.077, 0.025) * (0.46 + seed * 0.71 + 0.31 * twitch);
       let sway = vec4f(bend.x + tip.x, 0.0, bend.y + tip.y, 0.0);
       posW += sway;
@@ -236,9 +239,7 @@ ${
 `
 }
       stem = vec4f(uv, tint, t);
-      return posW;`,
-)}
-  `
+`
 }
 
 export const grainSurface = `

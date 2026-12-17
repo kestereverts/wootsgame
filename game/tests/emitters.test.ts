@@ -8,14 +8,19 @@ import {
   isDoor,
   paneWidth,
   pitch,
+  vehiclePaint,
   windowBase,
   windowStart,
   windows,
   windowsPerCoach,
 } from '../src/bangkok/emitters.ts'
+import * as sign from '../src/bangkok/sign-light.generated.ts'
+import * as pane from '../src/bangkok/train-pane.generated.ts'
+import * as vehicle from '../src/bangkok/vehicle-light.generated.ts'
 import { trainLength } from '../src/simulation/avenue.ts'
 import { Journey, Playback } from '../src/simulation/replay.ts'
 import { night } from './bangkok-route.ts'
+import { bufferBytes, fullRig, records, sentinel } from './emitter-layout.ts'
 
 test('Light apertures fit the four coach bodies and leave a gap between cars', () => {
   const rig = new Emitters()
@@ -103,4 +108,107 @@ test('Street light selection follows live train schedules and covers the recorde
   expect(ride.ticks).toBe(night.ticks)
   expect(night.passes).toBe(ride.passes)
   expect(night.strikes).toBe(ride.strikes)
+})
+
+test('Generated emitter layouts keep the hand-checked offsets, order and padding', () => {
+  const modules = { vehicle, sign, pane }
+  for (const [name, layout] of Object.entries(records)) {
+    const generated: Record<string, unknown> = { ...modules[name as keyof typeof modules] }
+    expect([name, generated.start, generated.stride, generated.count, generated.floats]).toEqual([
+      name,
+      layout.start / 16,
+      layout.stride / 16,
+      layout.count,
+      layout.stride / 4,
+    ])
+    expect(generated.bufferVectors).toBe(bufferBytes / 16)
+    for (const [word, offset] of Object.entries(layout.words))
+      expect([word, generated[word]]).toEqual([word, offset / 16])
+    const fields: Record<string, number> = layout.fields
+    const vectors: Record<string, string> = layout.vectors
+    for (const [field, offset] of Object.entries(fields))
+      expect([field, generated[`${field}Index`], generated[field]]).toEqual([
+        field,
+        offset / 4,
+        'xyzw'[(offset % 16) / 4],
+      ])
+    for (const [field, swizzle] of Object.entries(vectors))
+      expect([field, generated[field]]).toEqual([field, swizzle])
+    const listed = Object.keys(generated).filter((key) => key.endsWith('Index'))
+    expect(listed.filter((key) => !(key.slice(0, -5) in fields) && !(key.slice(0, -5) in vectors))).toEqual(
+      [],
+    )
+    const used = new Set(Object.values(fields).map((offset) => offset % layout.stride))
+    for (const offset of layout.padding) expect(used.has(offset)).toBe(false)
+    expect(used.size + layout.padding.length).toBe(layout.stride / 4)
+  }
+  expect(records.sign.start - records.vehicle.start).toBe(records.vehicle.count * records.vehicle.stride)
+  expect(records.pane.start - records.sign.start).toBe(records.sign.count * records.sign.stride)
+  expect(bufferBytes - records.pane.start).toBe(records.pane.count * records.pane.stride)
+  expect(windows).toBe((trainLength / coachLength) * windowsPerCoach)
+  expect(capacity).toBe(64)
+})
+
+test('The writer packs every vehicle and sign field at its hand-checked offset and leaves padding alone', () => {
+  const { rig, ride } = fullRig()
+  const v = records.vehicle.fields
+  const quadrants = new Set<string>()
+  for (let slot = 0; slot < 64; slot++) {
+    const car = ride.traffic[slot]
+    if (!car) throw new Error('Missing vehicle')
+    const j = (records.vehicle.start + slot * records.vehicle.stride) / 4
+    const at = (offset: number) => rig.data[j + offset / 4]
+    const f = Math.fround
+    const small = car.shape === 'scooter'
+    expect([at(v.placeX), at(v.placeZ), at(v.placeHeadingX), at(v.placeHeadingS)]).toEqual([
+      f(car.x),
+      f(-car.s),
+      f(Math.sin(car.h) * car.direction),
+      f(Math.cos(car.h) * car.direction),
+    ])
+    quadrants.add(`${Math.sign(at(v.placeHeadingX) ?? 0)},${Math.sign(at(v.placeHeadingS) ?? 0)}`)
+    expect([at(v.lampsHalfLength), at(v.lampsOffset), at(v.lampsBrake)]).toEqual([
+      f(car.half),
+      small ? 0 : f(car.width * 0.71),
+      car.brake ? 1 : f(0.24),
+    ])
+    const height = { van: 2.35, pickup: 1.83, scooter: 1.39, taxi: 1.47, compact: 1.47 }[car.shape]
+    expect([at(v.lampsPower), at(v.bodyWidth), at(v.bodyHeight), at(v.bodyId), at(v.bodyPaint)]).toEqual([
+      f(Math.min(1, (96 - Math.abs(car.s - ride.s - 12)) / 14)),
+      f(car.width),
+      f(height),
+      car.id,
+      vehiclePaint(car),
+    ])
+  }
+  expect(quadrants.size).toBe(4)
+  const s = records.sign.fields
+  for (let slot = 0; slot < 64; slot++) {
+    const light = rig.shops[slot]
+    if (!light) throw new Error('Missing shop light')
+    const j = (records.sign.start + slot * records.sign.stride) / 4
+    const at = (offset: number) => rig.data[j + offset / 4]
+    const f = Math.fround
+    expect([at(s.panelPositionX), at(s.panelPositionY), at(s.panelPositionZ), at(s.panelHalfWidth)]).toEqual([
+      f(light.x),
+      f(light.y),
+      f(light.z),
+      f(light.width / 2),
+    ])
+    expect([at(s.glowHalfHeight), at(s.sourceFrontage)]).toEqual([f(light.height / 2), slot])
+    const fade = Math.min(1, (88 - Math.abs(light.z + ride.s + 12)) / 14)
+    const channel = (shift: number) => f((((light.color >> shift) & 255) / 255) ** 2 * fade)
+    expect([at(s.glowRadianceX), at(s.glowRadianceY), at(s.glowRadianceZ)]).toEqual([
+      channel(16),
+      channel(8),
+      channel(0),
+    ])
+    for (const offset of records.sign.padding) expect(at(offset)).toBe(sentinel)
+  }
+  expect([rig.grid[1], rig.grid[2]]).toEqual([64, 64])
+  const last = (records.pane.start + (records.pane.count - 1) * records.pane.stride) / 4
+  expect(rig.data[last + records.pane.fields.paneHalfWidth / 4]).toBeCloseTo(
+    paneWidth(windowsPerCoach - 1) / 2,
+  )
+  expect(rig.data.length).toBe(bufferBytes / 4)
 })
