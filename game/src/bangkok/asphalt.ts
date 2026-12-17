@@ -29,6 +29,7 @@ import { instance } from './geometry.ts'
 import { inlays, ironwork } from './ironwork.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { vehicleLights } from './moving-lights.ts'
+import { type ripples, waterSlope } from './ripples.ts'
 import { apron, spanLength } from './wake.ts'
 
 const vertexWGSL = `
@@ -48,6 +49,7 @@ const fragmentWGSL =
   common +
   specular +
   vehicleLights +
+  waterSlope +
   inlays +
   `
 var fracture: texture_2d<f32>;
@@ -75,9 +77,9 @@ fn mark(d: f32, w: f32, aa: f32) -> f32 {
 }
 fn rings(p: vec2f, t: f32) -> vec2f {
   let cell = floor(p);
-  let phase = hash(cell);
-  let age = fract(t * 1.93 + phase);
-  let local = fract(p) - 0.5 - 0.39 * (vec2f(phase, hash(cell + 73.0)) - 0.5);
+  let hit = strike(cell, t, false);
+  let age = hit.z;
+  let local = fract(p) - 0.5 - hit.xy;
   let r = length(local);
   let front = r - 0.277 * age;
   let rip = sin(front * 90.0) * smoothstep(0.0, 0.105, age) * (1.0 - age) * (1.0 - smoothstep(0.008, 0.113, abs(front)));
@@ -94,8 +96,7 @@ fn waterMillimetres(road: vec2f, rut: f32, x: f32, cover: f32) -> f32 {
   let gutter = smoothstep(${kerb - 1.6},${kerb - 0.16}, x) + (1.0 - smoothstep(${halfMedian + 0.08},${halfMedian + 1.12}, x)) * smoothstep(0.0,${halfMedian}, x);
   return (0.083 + 0.22 * hollows + 0.23 * rut + 0.47 * gutter + 1.16 * puddle) * (1.0 - 0.9 * cover);
 }
-fn reflectedStreet(p: vec3f, ray: vec3f, n: vec3f, rough: f32, d: f32) -> vec3f {
-  let r = reflect(ray, n);
+fn reflectedStreet(p: vec3f, r: vec3f, rough: f32, d: f32) -> vec3f {
   let lens = mix(0.72, 2.1, smoothstep(1.0, 11.0, d));
   let projected = uniform.wetMatrix * vec4f(p + r * lens, 1.0);
   var uv = getGrabScreenPos(projected);
@@ -187,10 +188,16 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let paint = mix(vec3f(0.453, 0.457, 0.411), vec3f(0.692, 0.413, 0.043), inner);
   var base = mix(bitumen, paint * mix(0.562, 1.16, flecks), pigment);
   base = mix(base, vec3f(0.213, 0.182, 0.145) * casting.z * casting.z, drain);
-  var impact = rings(road * 2.35, uniform.weather.x) + 0.72 * rings(road * 3.93 + 3.1, uniform.weather.x * 1.41);
-  impact *= close * (1.0 - cover) * (1.0 - cleared * 0.73);
+  var impact = vec2f(0);
+  if (close > 0.0 && cover < 1.0) {
+    impact = rings(road * 2.35, uniform.weather.x) + 0.72 * rings(road * 3.93 + 3.1, uniform.weather.x * 1.41);
+    impact *= close * (1.0 - cover) * (1.0 - skytrainRoof(road)) * (1.0 - cleared * 0.73);
+  }
   let tilt = vec2f(dark - 0.24, broad - 0.5) * vec2f(0.042, 0.025);
   var slope = (grains * 0.83 + wornN * 0.47) * mix(0.83, 0.065, slick) + tilt;
+  var waves = vec4f(0);
+  if (d < 30.0 && cover < 1.0) { waves = wheelWaves(road) * (1.0-smoothstep(11.0,30.0,d)) * roadEdge * (1.0-cover); }
+  slope += waves.xy * (0.15 + 0.38*slick);
   slope += impact * (0.017 + 0.036 * slick);
   slope = mix(slope, casting.xy * 0.94, drain);
   let n = normalize(vec3f(slope.x, 1.0, -slope.y));
@@ -200,15 +207,22 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   rough = mix(rough, 0.362 - 0.148 * casting.z, drain);
   diffuseN = mix(diffuseN, n, drain);
   let passing = movingLight(p, n, -ray, rough);
+  let rail = railAt(p);
   let spot = ledWhite * headlight(p) * 2.12;
-  let lit = base * (pools(p, diffuseN) + passing.radiance + spot * (1.12 - 0.46 * diffuseN.z));
-  let reflection = reflectedStreet(p, ray, n, rough, d);
+  let lit = base * (pools(p, diffuseN, rail) + passing.radiance + spot * (1.12 - 0.46 * diffuseN.z));
+  let mirrored = reflect(ray, n);
+  let reflection = reflectedStreet(p, mirrored, rough, d);
   let grazing = oneMinus5(max(0.0, dot(n, -ray)));
   let fresnelWet = mix(0.0204 + 0.9796 * grazing, 0.241 + 0.59 * grazing, drain);
   let reflectivity = fresnelWet * mix(0.36, 0.94, slick) * (1.0 - 0.65 * pigment) * (1.0 - 0.46 * cover);
   let glint = lampGlint(p, n, -ray, mix(vec3f(0.021), vec3f(0.237, 0.215, 0.198), drain), rough);
   var surface = mix(lit, reflection, reflectivity) + (glint + passing.glitter) * (0.42 + 0.47 * slick);
+  let panels = paneReflection(p, mirrored, rough, 1.0, rail.a);
+  let signs = signReflection(p, mirrored, rough);
+  surface += (panels * 3.2 + signs * 2.4) * reflectivity;
   surface += reflection * (0.016 + 0.044 * slick) * (0.42 + 0.74 * flecks) * (1.0 - pigment * 0.44) * (1.0 - cover * 0.82);
+  let w = waves.w*waves.w*0.22+waves.z*0.034;
+  if (w > 0.0) { surface += w*(passing.radiance + glowAt(p) + 0.23*overhead(p)); }
   surface += impact.y * impact.y * 0.034 * overhead(p);
   surface *= passing.contact * (1.0 - 0.473 * split) * mix(1.0, smoothstep(0.029, 0.296, casting.z), drain);
   var stud = mark(abs(lane) - 1.75, 0.054, aa.x) * mark(centre(p.z + 3.0, 9.0), 0.069, aa.y);
@@ -244,6 +258,7 @@ export function carriageway(
   camera: Entity,
   detail: number,
   wiped: Texture,
+  waves: Awaited<ReturnType<typeof ripples>>,
   reflected: number,
 ) {
   const mirror = new Entity('Rainwater reflection')
@@ -286,6 +301,8 @@ export function carriageway(
   lights.app.on('destroy', () => level.destroy())
   mat.setParameter('grading', level)
   mat.setParameter('tyreWash', wiped)
+  mat.setParameter('rippleOrigin', waves.origin)
+  mat.setParameter('wakeSurface', waves.waves)
   mat.setParameter('drains', ironwork(lights.app))
   mat.setParameter('fracture', lights.maps.fracture)
   mat.setParameter('aggregate', lights.maps.aggregate)
@@ -296,9 +313,9 @@ export function carriageway(
   const b = new Batch()
   b.face(0xffffff, [-140, 0, -580], [-140, 0, 580], [140, 0, 580], [140, 0, -580])
   const road = instance(root, 'Wet avenue', b.mesh(lights.app, true), mat, detail)
-  return (s: number, q: Quality) => {
+  return (s: number, q: Quality, scale: number) => {
     road.setLocalPosition(0, 0, -s)
-    planar.scale = q === 'low' ? 0.24 : q === 'medium' ? 0.38 : 0.56
+    planar.scale = q === 'low' ? 0.24 : (q === 'medium' ? 0.31 : 0.4375) * scale
     mat.setParameter('wetView', planar.frameUpdate() ?? lights.maps.sky)
   }
 }

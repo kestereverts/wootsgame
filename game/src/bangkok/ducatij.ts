@@ -58,6 +58,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   output.position = projectRelative(output.fromEye);
   return output;
 }`
+// At MSAA edges, extrapolated vertex colours can leave [0,1]. Negative occlusion poisons sqrt and the sharpening pass.
 const fragmentWGSL =
   common +
   varying +
@@ -85,7 +86,8 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var n = normalize(normal);
   if (dot(n, ray) > 0.0) { n = -n; }
   let k = i32(finishCode + 0.5);
-  var albedo = paint.rgb;
+  let pigment = saturate(paint);
+  var albedo = pigment.rgb;
   let dominant = abs(localN);
   let q = select(select(local.xy, local.zy, dominant.x>dominant.z), local.xz, dominant.y>max(dominant.x, dominant.z));
   let grainQ = q / 0.4;
@@ -148,7 +150,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   bump += beads.xy * (0.63 * mask);
   rough = mix(rough, 0.069, min(1.0, beads.z * mask));
   let shading = normalize(n + surfaceBasis(n, fromEye, q) * bump);
-  var visibility = 0.085 + 0.915 * sqrt(paint.a);
+  let visibility = 0.085 + 0.915 * sqrt(pigment.a);
   var light = bodyLight(world, shading, ray, albedo, rough, metal, 1.0, visibility);
   if (k == 7) { light = albedo * (select(4.7, 3.5 + 8.9 * uniform.weather.z, albedo.r > 0.72 && albedo.g < 0.11)); }
   output.color = vec4f(displayLight(light), opacity);

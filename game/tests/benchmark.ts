@@ -3,7 +3,8 @@ import { recordKey, time } from '../src/records.ts'
 import { dischargeTime, hz } from '../src/simulation/harvest.ts'
 import { night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
-import { inspect } from './preview.ts'
+import { checkLowPace, checkStalls } from './pace.ts'
+import { inspect, sceneReady } from './preview.ts'
 import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
 
@@ -20,8 +21,14 @@ function countTriangles() {
   const active = new WeakMap<GPURenderPassEncoder, GPUPrimitiveTopology>()
   const gpu = GPUDevice.prototype
   const create = gpu.createRenderPipeline
+  const compile = gpu.createRenderPipelineAsync
   gpu.createRenderPipeline = function (descriptor) {
     const pipeline = create.call(this, descriptor)
+    topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
+    return pipeline
+  }
+  gpu.createRenderPipelineAsync = async function (descriptor) {
+    const pipeline = await compile.call(this, descriptor)
     topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
     return pipeline
   }
@@ -56,6 +63,7 @@ const city = process.argv.includes('bus') || bike
 const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
+const checkPace = checkLowPace(settings)
 await inspect(async (page) => {
   await page.evaluate(
     ({ record, key, quality }) => {
@@ -72,10 +80,7 @@ await inspect(async (page) => {
       window.landscape.timeScale = 0
     })
     await page.locator(bike ? '[data-do=watchBangkok]' : '[data-do=watchBus]').click()
-    await page.waitForFunction(
-      (name) => window.landscape.root.findByName(name)?.enabled,
-      bike ? 'Bangkok' : 'Luxembourg City',
-    )
+    await sceneReady(page, bike ? 'Bangkok' : 'Luxembourg City')
   }
   await page.waitForTimeout(1000)
   if (process.env.PROFILE) await page.evaluate(profile)
@@ -135,7 +140,11 @@ await inspect(async (page) => {
         return [0.5, 0.95, 0.99, 1].map((q) => Number(v[Math.ceil(v.length * q) - 1]?.toFixed(2)))
       }
       let textures = 0,
-        memory = 0
+        memory = 0,
+        elapsedMs = 0
+      const stalls: number[] = []
+      const scene = Array.from(app.graphicsDevice.textures).find((texture) => texture.name === 'SceneColor')
+      const sceneSizes = new Map<number, { width: number; height: number; frames: number }>()
       window.submitted = 0
       window.profileRun?.start()
       return new Promise<{
@@ -147,13 +156,21 @@ await inspect(async (page) => {
         draws: number[]
         triangles: number[]
         over50ms: number
+        stalls: number[]
         engineMiB: number
         textureMiB: number
+        sceneSizes: { width: number; height: number; frames: number }[]
         peaks: typeof peaks
       }>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Replay timeout')), 350000)
         function sample() {
           const ms = app.stats.frameTime
+          elapsedMs += ms
+          if (ms > 50) stalls.push(elapsedMs)
+          const target = scene ?? app.graphicsDevice
+          const size = sceneSizes.get(target.width)
+          if (size) size.frames++
+          else sceneSizes.set(target.width, { width: target.width, height: target.height, frames: 1 })
           const elapsed = clock?.textContent ?? ''
           const seconds = Number(elapsed.slice(0, 2)) * 60 + Number(elapsed.slice(3))
           const peak = peaks[mode]
@@ -190,13 +207,15 @@ await inspect(async (page) => {
             width,
             height,
             frames: frames.length,
-            fps: (frames.length * 1000) / frames.reduce((a, b) => a + b, 0),
+            fps: (frames.length * 1000) / elapsedMs,
             frameMs: metrics(frames),
             draws: metrics(draws),
             triangles: metrics(triangles),
-            over50ms: frames.filter((t) => t > 50).length,
+            over50ms: stalls.length,
+            stalls,
             engineMiB: memory / 1048576,
             textureMiB: textures / 1048576,
+            sceneSizes: Array.from(sceneSizes.values()),
             peaks,
           })
         }
@@ -237,7 +256,13 @@ await inspect(async (page) => {
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
   assert.ok((result.triangles[0] ?? 0) > 0)
-  if ((result.frameMs[1] ?? Infinity) > 16.7 || result.over50ms) {
+  const p95 = result.frameMs[1] ?? Infinity
+  if (checkPace) {
+    checkStalls(result.stalls)
+    assert.ok(result.fps >= 30, `Low averaged ${result.fps.toFixed(1)} fps`)
+    assert.ok(p95 <= 33.5, `Low p95 was ${p95} ms`)
+  }
+  if (p95 > (settings === 'low' ? 33.5 : 16.7) || result.over50ms) {
     console.warn('Check p95 and hitches against a run on the same hardware.')
   }
   if (

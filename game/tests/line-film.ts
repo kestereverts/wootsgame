@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs'
 import { resolve } from 'node:path'
 import { finished } from 'node:stream/promises'
-import { inspect } from './preview.ts'
+import { inspect, sceneReady } from './preview.ts'
 
 declare global {
   interface Window {
@@ -29,10 +29,7 @@ try {
       )
       await page.locator('[data-do=practice]').click()
       await page.locator(bangkok ? '[data-do=nightDemo]' : '[data-do=ride]').click()
-      await page.waitForFunction(
-        (name) => window.landscape.root.findByName(name)?.enabled,
-        bangkok ? 'Bangkok' : 'Luxembourg City',
-      )
+      await sceneReady(page, bangkok ? 'Bangkok' : 'Luxembourg City')
       const report = await page.evaluate(
         async ({ seconds, fps }) => {
           const canvas = document.querySelector('#game')

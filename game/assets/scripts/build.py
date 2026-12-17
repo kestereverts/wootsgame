@@ -47,6 +47,8 @@ TEXTURES = {
 }
 BANGKOK = ("bangkok-sky", "bangkok-shops", "bangkok-flats", "bangkok-posters")
 TRAFFIC = tuple(f"bangkok-{shape}" for shape in ("scooter", "taxi", "compact", "pickup", "van"))
+CROSSING = ("models/bangkok-crossing.glb.gz", "textures/bangkok-crossing.webp")
+STREET = "models/bangkok-street.bin.gz"
 VEHICLES = {
     **{name: {name} for name in TRAFFIC},
     "ducatij": {"Front wheel", "Rear wheel", "Rear tyre", "Front tyre", "Fork sliders",
@@ -101,7 +103,13 @@ def inspect_glb(path, parts):
     for part in parts:
         if nodes.count(part) != 1:
             raise ValueError(f"{path}: missing or duplicate {part}")
-    if path.name.startswith("bangkok-"):
+    if path.name == "bangkok-crossing.glb.gz":
+        if [m["name"] for m in scene["meshes"]] != ["Mast", "Arm", "Tracks"]:
+            raise ValueError(f"{path}: unexpected crossing mesh order")
+        for mesh in scene["meshes"]:
+            if len(mesh["primitives"]) != 1 or "TEXCOORD_0" not in mesh["primitives"][0]["attributes"]:
+                raise ValueError(f"{path}: expected one painted primitive per crossing part")
+    elif path.name.startswith("bangkok-"):
         meshes = scene["meshes"]
         if len(meshes) != 1 or len(meshes[0]["primitives"]) != 1:
             raise ValueError(f"{path}: close traffic must be a single instanced mesh")
@@ -193,6 +201,53 @@ def practice_images(directory):
         yield source, image, [left, 0, width, height]
 
 
+def crossing(directory):
+    subprocess.run(["bun", SCRIPTS / "crossing.ts", directory / CROSSING[0]], check=True)
+    subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", "80",
+                    ASSETS / "textures/bangkok-crossing.png", "-o", directory / CROSSING[1]], check=True)
+
+
+def street(directory):
+    subprocess.run(["bun", SCRIPTS / "street/bake.ts", directory / STREET], check=True)
+
+
+def inspect_street(path):
+    data = gzip.decompress(path.read_bytes())
+    if not data.startswith(b"SOI1"):
+        raise ValueError(f"{path}: unexpected street kit version")
+    offset = 4
+    triangles = 0
+    parts = ("tuk", "pole", "transformer", "loops", "trunk", "crown", "fan", "skirt",
+             "east", "west", "rosette", "railSpan", "edging")
+    for part in parts:
+        vertices, count = struct.unpack_from("<HH", data, offset)
+        # XYZ in signed millimetres, then RGB and a material index per vertex.
+        start = offset + 4
+        offset += 4 + vertices * 10
+        if not vertices or not count or count % 3 or offset + 2 * count > len(data):
+            raise ValueError(f"{path}: invalid size of {part}")
+        points = list(struct.iter_unpack("<hhh", data[start:start + vertices * 6]))
+        vertex = 0
+        for deltas in struct.iter_unpack("<hhh", data[offset:offset + 2 * count]):
+            triangle = []
+            for delta in deltas:
+                vertex = (vertex + delta) & 0xffff
+                if vertex >= vertices:
+                    raise ValueError(f"{path}: invalid index in {part}")
+                triangle.append(points[vertex])
+            a, b, c = triangle
+            x, y, z = (j - i for i, j in zip(a, b))
+            u, v, w = (j - i for i, j in zip(a, c))
+            if y * w == z * v and z * u == x * w and x * v == y * u:
+                raise ValueError(f"{path}: collapsed triangle in {part}")
+        offset += 2 * count
+        triangles += count // 3
+    if offset != len(data):
+        raise ValueError(f"{path}: unexpected street mesh data")
+    return dict(parts=list(parts), triangles=triangles, rawBytes=len(data),
+                rawSha256=hashlib.sha256(data).hexdigest(), **measure(path))
+
+
 def manifest(directory):
     files = []
     for name, parts in VEHICLES.items():
@@ -240,6 +295,35 @@ def manifest(directory):
             usage="Original game artwork", quality=87, export=f"public/textures/{dest.name}",
             **measure(dest),
         ))
+    layout = "assets/scripts/crossing-layout.ts"
+    files.append(dict(
+        source="assets/scripts/crossing.ts", sourceSha256=digest(SCRIPTS / "crossing.ts"),
+        inputs={name: digest(GAME / name) for name in [
+            layout, "src/bangkok/crossing.ts", "src/bangkok/geometry.ts",
+            "src/world/mesh.ts", "src/simulation/avenue.ts",
+        ]},
+        origin="Procedural Bangkok crossing hardware", usage="Project-owned artwork",
+        export=f"public/{CROSSING[0]}",
+        **inspect_glb(directory / CROSSING[0], ("Mast", "Arm", "Tracks")),
+    ))
+    files.append(dict(
+        source="assets/textures/bangkok-crossing.png",
+        sourceSha256=digest(ASSETS / "textures/bangkok-crossing.png"),
+        inputs={name: digest(GAME / name) for name in [layout, "assets/scripts/crossing-paint.ts"]},
+        origin="Seeded crossing enamel, signal lenses and reflective strips",
+        usage="Project-owned artwork", quality=80, export=f"public/{CROSSING[1]}",
+        **measure(directory / CROSSING[1]),
+    ))
+    files.append(dict(
+        source="assets/scripts/street/bake.ts", sourceSha256=digest(SCRIPTS / "street/bake.ts"),
+        inputs={name: digest(GAME / name) for name in [
+            "assets/scripts/street/palms.ts", "assets/scripts/street/tuk-tuk.ts",
+            "assets/scripts/street/utility.ts", "src/bangkok/geometry.ts",
+            "src/world/mesh.ts", "src/simulation/avenue.ts", "src/simulation/random.ts",
+        ]},
+        origin="Procedural Bangkok street furniture, tuk-tuk and planting",
+        usage="Project-owned artwork", export=f"public/{STREET}", **inspect_street(directory / STREET),
+    ))
     face = directory / "models" / "passenger.bin.gz"
     data = gzip.decompress(face.read_bytes())
     marker, vertices, triangles = struct.unpack_from("<4sHH", data)
@@ -315,6 +399,8 @@ def main():
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--audio", action="store_true")
     mode.add_argument("--lighting", action="store_true")
+    mode.add_argument("--crossing", action="store_true")
+    mode.add_argument("--street", action="store_true")
     mode.add_argument("--generate", action="store_true")
     options = parser.parse_args()
     index = ASSETS / "manifest.json"
@@ -328,16 +414,27 @@ def main():
                         "--python", SCRIPTS / "bus/lighting.py", "--", staging / "saloon.bin.gz"],
                        check=True, env=dict(os.environ, HOME=str(staging), BLENDER_USER_RESOURCES=str(staging)))
 
-    if options.lighting:
+    if options.crossing or options.lighting or options.street:
+        names = ("luxembourg.bin.gz", "saloon.bin.gz") if options.lighting else CROSSING
+        if options.street:
+            names += (STREET,)
         with tempfile.TemporaryDirectory() as tmp:
             staging = Path(tmp)
-            lighting(staging)
-            for name in ("luxembourg.bin.gz", "saloon.bin.gz"):
+            for name in names:
+                (staging / name).parent.mkdir(exist_ok=True)
+            if options.lighting:
+                lighting(staging)
+            else:
+                crossing(staging)
+                if options.street:
+                    street(staging)
+            for name in names:
                 shutil.copyfile(staging / name, PUBLIC / name)
         result = json.loads(index.read_text())
         result["scripts"]["build.py"] = digest(SCRIPTS / "build.py")
-        result["scripts"]["bus/lighting.py"] = digest(SCRIPTS / "bus/lighting.py")
-        exports = {"public/luxembourg.bin.gz", "public/saloon.bin.gz"}
+        if options.lighting:
+            result["scripts"]["bus/lighting.py"] = digest(SCRIPTS / "bus/lighting.py")
+        exports = {f"public/{name}" for name in names}
         old = [a for a in result["assets"] if a.get("export") not in exports]
         fresh = manifest(PUBLIC)
         if old != [a for a in fresh["assets"] if a.get("export") not in exports]:
@@ -451,6 +548,8 @@ def main():
                 check=True,
             )
             lighting(staging)
+            crossing(staging)
+            street(staging)
             result = manifest(staging)
             for name in ("valley.bin.gz", "luxembourg.bin.gz", "saloon.bin.gz"):
                 shutil.copyfile(staging / name, PUBLIC / name)

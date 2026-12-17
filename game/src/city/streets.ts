@@ -151,7 +151,7 @@ function arrows(b: Batch, p: RoadPoint, side: number, turn: number) {
     )
   }
 }
-export function streetscape(city: District, signs: Lettering) {
+export async function streetscape(city: District, signs: Lettering, next?: () => Promise<void>) {
   const rand = stream(speedrunSeed, 'Luxembourg paving')
   const tarmac = new Batch(),
     paving = new Batch(),
@@ -161,6 +161,7 @@ export function streetscape(city: District, signs: Lettering) {
     slabs: number[] = []
   for (const path of streets) {
     for (let i = 1; i < path.length; i++) {
+      if (next && i % 96 === 0) await next()
       const a = path[i - 1],
         b = path[i]
       if (!a || !b) continue
@@ -296,9 +297,11 @@ export function streetscape(city: District, signs: Lettering) {
       }
     }
   }
+  if (next) await next()
   city.add('Carriageway', tarmac, city.light.asphalt, 900, false, city.rear, uv)
   city.add('Pavements', paving, city.light.sidewalk, 900, false, city.rear, slabs)
   city.add('Cut kerbs', iron, city.light.solid, 900, false, city.rear)
+  if (next) await next()
   const detail = markings
   for (const stop of stops) {
     const p = stop.kerb

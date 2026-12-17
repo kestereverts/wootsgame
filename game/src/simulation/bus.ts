@@ -130,7 +130,18 @@ export function alignedDoors(
   return front <= rear ? frontDoor : rearDoor
 }
 
-function inside(x: number, z: number, h: number, extent: number) {
+type Obstruction =
+  | 'redLight'
+  | 'jointLimit'
+  | 'parkedCoach'
+  | 'trafficHit'
+  | 'roadEnd'
+  | 'frontLeft'
+  | 'frontRight'
+  | 'rearLeft'
+  | 'rearRight'
+
+function boundary(x: number, z: number, h: number, extent: number): Obstruction | undefined {
   const c = Math.cos(h),
     s = Math.sin(h)
   for (let sign = -1; sign <= 1; sign += 2) {
@@ -138,15 +149,14 @@ function inside(x: number, z: number, h: number, extent: number) {
       const d = (i * extent) / 6
       const px = x + d * s + sign * halfWidth * c,
         pz = z - d * c + sign * halfWidth * s
-      if (
-        px > 695.6 ||
-        (pz > 163 && px < 10) ||
-        roadDistance(px, pz) > halfRoad + bay(px, pz) + (extent < 0 && i > 4 ? 0.3 : 0)
-      )
-        return false
+      if (px > 695.6 || (pz > 163 && px < 10)) return 'roadEnd'
+      if (roadDistance(px, pz) > halfRoad + bay(px, pz) + (extent < 0 && i > 4 ? 0.3 : 0)) {
+        if (extent > 0) return sign < 0 ? 'frontLeft' : 'frontRight'
+        return sign < 0 ? 'rearLeft' : 'rearRight'
+      }
     }
   }
-  return true
+  return undefined
 }
 
 function overlaps(x: number, z: number, h: number, d: number, other: RoadPoint, half: number, w: number) {
@@ -214,7 +224,16 @@ export class Bus {
   refused = 0
   horn = 0
   reply = 0
-  redLight = false
+  obstruction: Obstruction | undefined
+
+  get redLight() {
+    return this.obstruction === 'redLight'
+  }
+
+  get collisionTick() {
+    return this.redLight || this.obstruction === 'jointLimit' ? 0 : this.impact
+  }
+
   constructor() {
     this.reset()
   }
@@ -235,7 +254,8 @@ export class Bus {
     this.input.drive = this.input.turn = 0
     this.passengers.reset()
     this.splitTicks.fill(0)
-    this.openQueued = this.closeQueued = this.served = this.redLight = this.missed = false
+    this.openQueued = this.closeQueued = this.served = this.missed = false
+    this.obstruction = undefined
     this.counter = this.ticks = this.travel = this.stop = this.kneel = this.door = this.doors = 0
     this.impact = this.recoveries = this.refused = this.horn = this.reply = 0
     this.service = 'driving'
@@ -356,23 +376,22 @@ export class Bus {
       Math.abs(x - 535) < 9 &&
       this.z - 10.45 * c <= signalZ &&
       nose > signalZ
-    let hit =
-      red ||
-      Math.abs(angle(p.h - p.tail)) > 0.84 ||
-      !inside(x, z, p.h, 10.45) ||
-      !inside(x, z, p.tail, -7.55) ||
-      this.blocked(x, z, p.h, p.tail, parked, 5.7, 1.26)
+    let hit: Obstruction | undefined
+    if (red) hit = 'redLight'
+    else if (Math.abs(angle(p.h - p.tail)) > 0.84) hit = 'jointLimit'
+    else hit = boundary(x, z, p.h, 10.45) ?? boundary(x, z, p.tail, -7.55)
+    if (!hit && this.blocked(x, z, p.h, p.tail, parked, 5.7, 1.26)) hit = 'parkedCoach'
     if (!hit)
       for (const car of this.traffic) {
         if (this.blocked(x, z, p.h, p.tail, car, car.half, car.width)) {
-          hit = true
+          hit = 'trafficHit'
           break
         }
       }
     if (hit) {
       halt(b)
       this.impact = this.ticks
-      this.redLight = red
+      this.obstruction = hit
       return
     }
     this.x = x
@@ -409,8 +428,8 @@ export class Bus {
       p.z = this.target.z + 25 * Math.cos(h) - 0.45 * Math.sin(h)
     }
     if (
-      !inside(p.x, p.z, p.h, 10.45) ||
-      !inside(p.x, p.z, p.h, -7.55) ||
+      boundary(p.x, p.z, p.h, 10.45) ||
+      boundary(p.x, p.z, p.h, -7.55) ||
       this.blocked(p.x, p.z, p.h, p.h, parked, 5.7, 1.26)
     )
       fallback = true
@@ -421,6 +440,7 @@ export class Bus {
     this.z = safe.z
     b.tail = b.h = safe.h
     this.impact = 0
+    this.obstruction = undefined
     this.missed = false
     Object.assign(this.candidate, safe)
     this.recoveries++

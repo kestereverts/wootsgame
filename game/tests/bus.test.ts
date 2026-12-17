@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import recorded from '../src/city/line-10-v2.json'
+import { instruction } from '../src/city/navigation.ts'
 import { recordKey } from '../src/records.ts'
 import { angle } from '../src/simulation/articulation.ts'
 import {
@@ -21,6 +22,7 @@ import { hz } from '../src/simulation/harvest.ts'
 import { frontDoor, Passengers, rearDoor } from '../src/simulation/passengers.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
 import { roadDistance, roadLength, route, stopBox, stops } from '../src/simulation/streets.ts'
+import { text } from '../src/text.ts'
 import { busDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import { fieldRun } from './route.ts'
 
@@ -281,6 +283,49 @@ test('All 81 combinations of usable doors at the four stops preserve capacity an
   expect(worst).toBeGreaterThan(9 * hz)
 })
 
+test('Line 10 distinguishes each kerb contact from the joint limit and road ends', () => {
+  for (const [x, z, h, tail, speed, reason] of [
+    [4.99, 90, 0.013, 0, 6, 'frontRight'],
+    [-4.99, 90, -0.013, 0, 6, 'frontLeft'],
+    [4.99, 90, 0, -0.058, -1, 'rearRight'],
+    [-4.99, 90, 0, 0.058, -1, 'rearLeft'],
+    [1, 115, 0, 0.83999, -0.5, 'jointLimit'],
+    [2, 155.44, 0, 0, -4, 'roadEnd'],
+  ] as const) {
+    const b = new Bus()
+    b.stop = 1
+    b.x = x
+    b.z = z
+    b.body.h = h
+    b.body.tail = tail
+    b.body.speed = speed
+    b.step(command(Math.sign(speed), 0))
+    expect(b.impact).toBe(1)
+    expect(b.obstruction).toBe(reason)
+    expect(b.collisionTick).toBe(reason === 'jointLimit' ? 0 : 1)
+    for (const lang of ['en', 'lb'] as const)
+      expect(instruction(b, text(lang), 'keyboard')).toBe(text(lang)[reason])
+    b.step(Recover)
+    expect(b.obstruction).toBeUndefined()
+    expect(b.collisionTick).toBe(0)
+  }
+})
+test('Traffic contact names the obstacle and clears on restart', () => {
+  const b = new Bus()
+  const car = b.traffic[1]
+  if (!car) throw new Error('Empty street')
+  b.stop = 1
+  b.x = -2.85
+  b.z = 112
+  b.body.speed = 4
+  Object.assign(car, { x: -2.85, z: 99.38, h: 0, s: 64.62 })
+  b.step(command(1, 0))
+  expect(b.obstruction).toBe('trafficHit')
+  expect(b.collisionTick).toBe(1)
+  expect(instruction(b, text('en'), 'keyboard')).toBe(text('en').trafficHit)
+  b.reset()
+  expect(b.obstruction).toBeUndefined()
+})
 test('Speed and yaw interlocks, red signal, recovery and collision with a parked coach', () => {
   const b = park(1)
   b.step(command(1, 0))
@@ -298,6 +343,8 @@ test('Speed and yaw interlocks, red signal, recovery and collision with a parked
   expect(signalState(c.ticks)).toBe('red')
   step(c, 90, command(1, 0))
   expect(c.redLight).toBe(true)
+  expect(c.collisionTick).toBe(0)
+  expect(instruction(c, text('en'), 'keyboard')).toBe(text('en').redLight)
   expect(c.z + 10.45).toBeLessThanOrEqual(signalZ)
   step(c, 5 * hz, command(1, 0))
   expect(c.z + 10.45).toBeGreaterThan(signalZ)
@@ -305,6 +352,8 @@ test('Speed and yaw interlocks, red signal, recovery and collision with a parked
   d.x -= 73
   step(d, 5 * hz, command(1, 0))
   expect(d.impact).toBeGreaterThan(0)
+  expect(d.collisionTick).toBe(d.impact)
+  expect(instruction(d, text('en'), 'keyboard')).toBe(text('en').parkedCoach)
   expect(d.body.speed).toBe(0)
   const f = park(1)
   f.z -= 19

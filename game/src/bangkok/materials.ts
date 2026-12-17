@@ -7,7 +7,9 @@ import {
 } from 'playcanvas'
 import { projection } from '../world/projection.ts'
 import { specular } from './brdf.ts'
+import { bending, flexBit } from './crossing.ts'
 import { finish } from './geometry.ts'
+import { gutters } from './ironwork.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { vehicleLights } from './moving-lights.ts'
 import { hedge } from './planting.ts'
@@ -22,6 +24,7 @@ varying paint: vec4f;
 `
 
 const vertex =
+  bending +
   varying +
   `
 attribute aPosition: vec3f;
@@ -29,6 +32,7 @@ attribute aNormal: vec3f;
 attribute aColor: vec4f;
 attribute aUv: vec2f;
 uniform matrix_model: mat4x4f;
+uniform weather: vec4f;
 ${projection}
 varying uv: vec2f;
 varying objectPoint: vec3f;
@@ -37,8 +41,20 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   var output: VertexOutput;
   output.objectPoint = aPosition;
   output.fromEye = relativePoint(uniform.matrix_model, aPosition);
+  let code = i32(aColor.w * 255.0 + 0.5);
+  let kind = code & ${flexBit - 1};
+  if (code >= ${flexBit}) {
+    output.fromEye += uniform.matrix_model[1].xyz * deflection(aPosition.x);
+  }
+  if (kind == ${finish.frond} || kind == ${finish.pinna} || kind == ${finish.shrub}) {
+    let wind = uniform.weather.x;
+    let pos = output.fromEye.z + uniform.view_position.z;
+    let gust = sin(1.37*wind + pos*0.52) + 0.43*sin(2.84*wind + pos*0.63 + aUv.y);
+    let wave = select(aUv.x * aUv.x * 0.018, 0.034 * (1.0-aUv.y), kind == ${finish.shrub});
+    output.fromEye += vec3f(gust, gust*0.41 + 0.19*sin(wind*4.86+pos*2.7), gust*-0.34)*wave;
+  }
   output.normal = mat3x3f(uniform.matrix_model[0].xyz, uniform.matrix_model[1].xyz, uniform.matrix_model[2].xyz) * aNormal;
-  output.paint = vec4f(aColor.rgb * aColor.rgb, aColor.a * 255.0);
+  output.paint = vec4f(aColor.rgb * aColor.rgb, f32(kind));
   output.uv = aUv;
   output.position = projectRelative(output.fromEye);
   return output;
@@ -46,6 +62,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 
 const fragment =
   common +
+  gutters +
   specular +
   varying +
   `
@@ -59,8 +76,10 @@ var upstairs: texture_2d<f32>;
 var upstairsSampler: sampler;
 var billboards: texture_2d<f32>;
 var billboardsSampler: sampler;
-var foliage: texture_2d<f32>;
-var foliageSampler: sampler;
+#ifdef GARDEN
+  var foliage: texture_2d<f32>;
+  var foliageSampler: sampler;
+#endif
 var formwork: texture_2d<f32>;
 var formworkSampler: sampler;
 var cementSlope: texture_2d<f32>;
@@ -106,6 +125,18 @@ fn facade(q: vec2f, span: vec2f, p: vec3f, body: vec3f, refl: vec3f) -> vec3f {
   return mix(body, vec3f(0.004, 0.009, 0.018) + refl * 0.29 + lamp * mullion, mask * 0.94);
 }
 
+fn foliageLight(p:vec3f,n:vec3f,ray:vec3f,albedo:vec3f,light:vec3f,visible:f32)->vec3f {
+  let l = toLamp(p);
+  let warm = overhead(p);
+  let distance2 = dot(l,l);
+  let through = max(0.0,dot(ray,normalize(l)));
+  let translucency = (0.164+1.69*through*through*through)*69.0/(12.0+distance2)*(1.0-smoothstep(9.0,15.0,abs(l.z)));
+  let reflected = reflect(ray,n);
+  let wax = min(lampGlint(p,n,-ray,vec3f(0.033),0.295),vec3f(0.447));
+  let glancing = oneMinus5(abs(dot(n,ray)));
+  let bounce = (sky(reflected)+neon(p)*0.23) * (0.031+0.231*glancing);
+  return (albedo*(light+translucency*warm)+wax+bounce) * visible;
+}
 @fragment
 fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var output: FragmentOutput;
@@ -132,14 +163,29 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let panelDx = dpdx(p2);
   let panelDy = dpdy(p2);
   let glow = neon(p);
-  let key = pools(p, n);
-  let lamp = vec3f(0.69, 0.86, 1.0) * headlight(p);
   let vn = clamp(-dot(n, ray), 0.0, 1.0);
   let rim = oneMinus5(vn);
   let skylight = vec3f(0.063, 0.116, 0.193) * (0.65 + 0.35 * n.y);
   let concrete = kind == ${finish.cement} || kind == ${finish.tile} || kind == ${finish.kerb};
+  let lamp = vec3f(0.69, 0.86, 1.0) * headlight(p);
+  var key = vec3f(0);
+  if (!concrete && kind != ${finish.shrub}) { key = pools(p, n, railAt(p)); }
   var color = (key + lamp + skylight) * pigment;
-  if (concrete) {
+  if (kind == ${finish.trunk}) {
+    let streak = textureSampleGrad(formwork,formworkSampler,tex*vec2f(3.1,0.41),texDx*vec2f(3.1,0.41),texDy*vec2f(3.1,0.41)).r;
+    let collar = fract(p.y*7.61+streak*0.74+sin((p.z+p.x)*13.0)*0.171);
+    let husk = textureSampleGrad(cementSlope,cementSlopeSampler,tex*vec2f(2.1,0.39),texDx*vec2f(2.1,0.39),texDy*vec2f(2.1,0.39)).xy-0.5;
+    color *= (0.41+streak*1.87+husk.x*0.63) * (0.53+0.62*smoothstep(0.0,0.251,collar));
+    color += lampGlint(p,facadeNormal(n,husk),-ray,vec3f(0.026),0.44);
+  } else if (kind == ${finish.frond} || kind == ${finish.pinna}) {
+    let twist = sin(uv.y*139.0+uv.x*3.0)*0.051;
+    let oil = textureSampleGrad(formwork,formworkSampler,uv*vec2f(2.4,0.53),uvDx*vec2f(2.4,0.53),uvDy*vec2f(2.4,0.53)).g;
+    let variation = clamp(0.29+oil*1.54+twist,0.38,1.35);
+    let plant = pigment*mix(vec3f(0.78,0.84,0.78),vec3f(1.13,0.97,0.77),variation);
+    color = foliageLight(p,normalize(n+vec3f(twist,oil*0.19,0)),ray,plant*variation,key+skylight+lamp,0.59+0.54*smoothstep(0.21,1.67,length(uv)));
+  } else if (kind == ${finish.wire}) {
+    color += (glow * 0.034 + overhead(p) * 0.032) * (0.52+0.48*abs(n.y)) + min(vec3f(0.18),lampGlint(p,n,-ray,vec3f(0.028),0.39));
+  } else if (concrete) {
     let nearDetail = 1.0 - smoothstep(24.0, 84.0, dist);
     let formUV = tex / 2.0;
     let stone = textureSampleGrad(formwork, formworkSampler, formUV, texDx * 0.5 * exp2(-0.41), texDy * 0.5 * exp2(-0.41)).rgb;
@@ -154,16 +200,33 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     panel += edgeStain(tex.y, 1.0, 0.003, 0.009) * 0.19;
     let groundColor = vec3f(0.127, 0.109, 0.089);
     if (kind ==${finish.tile}) {
-      let e = abs(fract(tex * vec2f(1.72, 2.29)) - 0.5);
-      panel = 0.64 * smoothstep(0.464, 0.497, max(e.x, e.y));
-      panel += 0.12 * hash(floor(tex * vec2f(1.72, 2.29)));
+      let tiles = vec2f(1.72,2.29);
+      let e = abs(fract(tex * tiles) - 0.5);
+      let span = clamp((abs(texDx) + abs(texDy)) * tiles, vec2f(0.039), vec2f(1.0));
+      let grout = smoothstep(vec2f(0.5) - span, vec2f(0.5), e) / span;
+      panel = 0.025 * max(grout.x, grout.y) + 0.12 * hash(floor(tex * tiles));
     } else if (kind ==${finish.kerb}) {
-      panel = edgeStain(tex.x, 1.0, 0.006, 0.017) * 0.68;
-      let flake = smoothstep(0.63, 0.96, damage + grime * 0.22);
-      pigment = mix(pigment, groundColor, flake * 0.84);
-      pigment *= 0.8;
+      let crown = select(0.228,0.403,abs(p.x)<2.0);
+      let edge = 1.0-smoothstep(0.0,0.065,crown-p.y);
+      let grain = textureSampleGrad(spalls,spallsSampler,tex*3.1,texDx*3.1,texDy*3.1).g;
+      let seam = abs(centre(p.z,1.0));
+      panel = (1.0-smoothstep(0.006,0.022+0.014*grime,seam))*0.85;
+      let scrape = 0.68*edge + 0.42*panel + 0.44*(1.0-smoothstep(0.0,0.12,p.y));
+      let chip = smoothstep(0.77,0.91,damage*0.47+scrape*0.58+grime*0.19+(0.76-grain)*1.72);
+      let variation = hash(vec2f(floor(p.z),sign(p.x)));
+      let wet = smoothstep(0.009,0.114,p.y+grain*0.029);
+      pigment = mix(pigment*(0.66+0.37*variation), vec3f(0.23,0.199,0.163), chip*nearDetail);
+      let mark = smoothstep(0.392,0.634,grain+0.23*grime) * (1.0-smoothstep(0.015,0.048,abs(p.y-0.084+0.013*sin(p.z*4.4))));
+      pigment *= (0.46+0.54*wet)*(1.0-mark*0.52*nearDetail);
+      if (abs(p.x)>12.0 && p.y<0.17) {
+        let drain = abs(drainZ(p.xz));
+        let slot = max(drain-0.257,abs(p.y-0.073)-0.043);
+        let opening = 1.0-smoothstep(0.0,0.026,slot);
+        pigment = mix(pigment,vec3f(0.119,0.097,0.082)*smoothstep(-0.006,0.012,slot),opening*nearDetail);
+      }
     }
-    let ns = facadeNormal(n, slope * 0.49);
+    let lip = select(0.0,nearDetail*max(0.0,n.y),kind == ${finish.kerb});
+    let ns = facadeNormal(n, slope * (0.49-0.22*lip));
     let joint = 1.0 - panel * nearDetail;
     let stain = 0.42 * grime * face + 0.22 * pool;
     let stoneColor = clamp((stone - 0.298) * 3.54 + 0.92, vec3f(0.33), vec3f(1.57));
@@ -173,14 +236,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let band = 1.0 - smoothstep(0.0, 0.51, abs(p.y - 6.89));
     let deck = 1.0 - smoothstep(2.4, 6.1, abs(p.x));
     bounce += vec3f(0.13, 0.41, 0.62) * band * deck;
-    let reflectedSun = lampGlint(p, ns, -ray, vec3f(0.037), 0.49 - 0.21 * pool);
-    let diffuse = skylight + pools(p, ns) + lamp + bounce;
-    color = stained * diffuse + reflectedSun * (0.29 + pool * 0.37) + sky(reflect(ray, ns)) * (0.016 + 0.13 * rim);
+    let reflectedSun = lampGlint(p, ns, -ray, vec3f(0.037), 0.49 - 0.21 * pool - 0.104 * lip);
+    let diffuse = skylight + pools(p, ns, railAt(p)) + lamp + bounce;
+    color = stained * diffuse + reflectedSun * (0.29 + pool * 0.37 + 0.18 * lip) + sky(reflect(ray, ns)) * (0.016 + 0.13 * rim+0.046*lip);
   } else if (kind ==${finish.interior}) {
     let bar = 0.76 + 0.12 * cos(objectPoint.x * 3.1) + 0.09 * sin(objectPoint.z * 3.7);
     let seat = smoothstep(0.86, 2.4, objectPoint.y);
     let tube = vec3f(1.0, 0.823, 0.577) * (0.58 + 0.42 * seat) * (0.79 + 0.49 * n.y) * bar;
-    color = pigment * (tube + vec3f(0.132, 0.157, 0.228)) + 0.032 * key;
+    let panel = paneAt(paneIndex(p.x)).rgb;
+    color = pigment * (tube * panel * 4.7 + vec3f(0.098,0.112,0.168)) + 0.032 * key;
   } else if (kind ==${finish.rail}) {
     let smudge = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.27, 0.53), panelDx * vec2f(0.27, 0.53), panelDy * vec2f(0.27, 0.53)).r;
     let water = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.774, 0.093), panelDx * vec2f(0.774, 0.093), panelDy * vec2f(0.774, 0.093)).g;
@@ -211,6 +275,9 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     color = pigment * 8.6;
   } else if (kind ==${finish.tube}) {
     color = pigment * 2.31;
+    if (abs(p.z - uniform.railway.x) < 0.69 && abs(p.y-3.10) < 0.06) {
+      color = paneAt(paneIndex(p.x)).rgb * 7.6;
+    }
   } else if (kind ==${finish.print} || kind==${finish.roadSign} || kind==${finish.placard}) {
     let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
     var bright = select(select(1.43, 2.14, kind ==${finish.print}), 0.815, kind==${finish.roadSign});
@@ -226,13 +293,19 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let rib = 0.89 + 0.11 * cos(p.y * 64.0);
     color = pigment * 2.35 * rib * (0.39 + 0.61 * abs(n.z));
     color += amber * 0.54 * pow(max(0.0, -dot(n, ray)), 2.0);
+  #ifdef GARDEN
   } else if (kind ==${finish.shrub}) {
     let leaf = textureSampleGrad(foliage, foliageSampler, uv, uvDx, uvDy);
     if (leaf.a < 0.42) { discard; }
-    let height = 1.0 - uv.y;
-    let env = skylight * 1.58 + key + lamp * 0.88;
-    let wax = overhead(p) * pow(max(0.0, leaf.g - 0.33), 1.31) * 0.196;
-    color = (leaf.rgb * leaf.rgb * (env * 0.78 + glow * 0.109) + wax) * (0.26 + 0.79 * height);
+    let tilt = (leaf.xy - vec2f(0.5,0.41)) * 3.4;
+    let blade = normalize(n + vec3f(-n.z*tilt.x,tilt.y,n.x*tilt.x));
+    let green = mix(vec3f(0.012,0.027,0.018),vec3f(0.232,0.364,0.091),pow(leaf.b,1.45)*2.0)*pigment;
+    let petal = mix(vec3f(0.64,0.048,0.013),vec3f(1,0.321,0.084),smoothstep(0.83,1.,leaf.b));
+    let leafColor = mix(green,petal,smoothstep(0.69,0.81,leaf.b));
+    let ao = smoothstep(0.392,0.993,p.y);
+    let lit = pools(p,blade,railAt(p));
+    color=foliageLight(p,blade,ray,leafColor,lit+skylight+lamp,0.28+0.87*ao);
+  #endif
   } else if (kind ==${finish.enamel}) {
     let label = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
     let weathered = textureSampleGrad(formwork, formworkSampler, tex * 0.43, texDx * 0.43, texDy * 0.43).r;
@@ -255,6 +328,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let face = textureSampleGrad(upstairs, upstairsSampler, uv, uvDx, uvDy).rgb;
     let recess = 0.58 + 0.42 * smoothstep(0.01, 0.32, fract(p.y * 0.287));
     color = face * face * (0.68 + key * 1.38) * recess + lamp * face + key * 0.012;
+  } else if (kind >= ${finish.crossing} && kind <= ${finish.rightLens}) {
+    let coat = textureSampleGrad(printed, printedSampler, uv, uvDx, uvDy).rgb;
+    if (kind == ${finish.crossing}) {
+      color = coat * pigment * (key + 0.47 + 1.53 * lamp) + lampGlint(p,n,-ray,vec3f(0.047),0.29) + sky(reflected) * (0.084 + 0.31*rim);
+    } else {
+      let on = uniform.railway.w == select(-1.0,1.0,kind == ${finish.rightLens});
+      let glass = coat * vec3f(0.091,0.059,0.048) + sky(reflected) * (0.08 + 0.52 * rim);
+      color = glass + select(vec3f(0),coat * coat * vec3f(5.5,2.4,1.3),on);
+    }
   } else if (kind ==${finish.beacon}) {
     color = pigment * (0.26 + 5.0 * step(0.38, fract(uniform.weather.x * 0.83 + p.x * 0.03)));
   } else if (kind ==${finish.curtain}) {
@@ -271,29 +353,29 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   return output;
 }`
 
-export function cityPaint(lights: Lights) {
+const leaves = `
+varying paint: vec4f;
+varying uv: vec2f;
+var foliage: texture_2d<f32>;
+var foliageSampler: sampler;
+fn cutout() {
+  let alpha = textureSample(foliage, foliageSampler, uv).a;
+  if (i32(paint.w + 0.5) ==${finish.shrub} && alpha < 0.42) { discard; }
+}`
+
+// Only the planted median needs cutouts. A discard anywhere in the shared
+// shader can force the GPU to shade hidden buildings and traffic as well.
+export function cityPaint(lights: Lights, garden = false, signs = lights.maps.signs) {
   const mat = lights.bind(
     new ShaderMaterial({
-      uniqueName: 'Neon on the avenue',
+      uniqueName: garden ? 'Median garden' : 'Neon on the avenue',
       attributes: { ...attributes, aUv: SEMANTIC_TEXCOORD0 },
       vertexWGSL: vertex,
-      fragmentWGSL: withDepth(
-        fragment,
-        `
-        varying paint: vec4f;
-        varying uv: vec2f;
-        var foliage: texture_2d<f32>;
-        var foliageSampler: sampler;
-        fn cutout() {
-          let alpha = textureSample(foliage, foliageSampler, uv).a;
-          if (i32(paint.w + 0.5) ==${finish.shrub} && alpha < 0.42) { discard; }
-        }
-`,
-      ),
+      fragmentWGSL: garden ? withDepth(`#define GARDEN\n${fragment}`, leaves) : withDepth(fragment),
     }),
   )
-  mat.setParameter('foliage', hedge(lights.app))
-  mat.setParameter('printed', lights.maps.signs)
+  if (garden) mat.setParameter('foliage', hedge(lights.app))
+  mat.setParameter('printed', signs)
   mat.setParameter('billboards', lights.maps.posters)
   mat.setParameter('formwork', lights.maps.cement)
   mat.setParameter('cementSlope', lights.maps.cementNormal)
@@ -308,13 +390,35 @@ export const paintResponse =
   vehicleLights +
   parallax +
   `
+var coachMap: texture_2d<f32>;
+var coachMapSampler: sampler;
+uniform coachSide: vec2f;
+fn coachReflection(p: vec3f, r: vec3f, rough: f32, railVis: f32) -> vec4f {
+  let side = uniform.coachSide.x;
+  if (side*r.z >= -0.035 || rough > 0.44) { return vec4f(0); }
+  let t = (uniform.railway.x + side*paneZ - p.z)/r.z;
+  if (t <= 0.0 || t >= 36.0) { return vec4f(0); }
+  let hit = p.xy + r.xy*t;
+  let uv = vec2f(0.5 + hit.x*side/48.0,1.0-hit.y/5.0);
+  let edge = min(uv, 1.0-uv);
+  if (any(edge <= vec2f(0))) { return vec4f(0); }
+  let blur = min(5.3,log2(1.0+9.0*t*rough*rough));
+  let sample = textureSampleLevel(coachMap,coachMapSampler,uv,blur);
+  if (sample.a <= 0.0) { return vec4f(0); }
+  let weight = uniform.coachSide.y * smoothstep(0.0,0.07,min(edge.x,edge.y)) *
+      (1.0-smoothstep(0.24,0.44,rough)) * (1.0-smoothstep(22.0,36.0,t));
+  var exposed = railVis;
+  if (exposed < 0.0) { exposed = irradiance(p, 1.0).a; }
+  return sample * weight * crossingVisibility(p,hit.x) * exposed;
+}
 fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32) -> vec3f {
   let reflected = reflect(ray, n);
   let vn = max(0.0, dot(-ray, n));
   let f0 = mix(vec3f(0.041), base, metal);
   let shelter = viaductCover(-p.z);
   let passing = movingLight(p, n, -ray, rough);
-  var light = pools(p, n);
+  let rail = railAt(p);
+  var light = pools(p, n, rail);
   let facing = vec3f(uniform.ridePose.x, 0.88, uniform.ridePose.y) - p;
   let facingBike = max(0.0, dot(n, normalize(facing)));
   let dipped = headlight(p) * (1.0 - pilot);
@@ -322,7 +426,11 @@ fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32
   light += passing.radiance;
   let environment = surroundings(p, reflected, rough);
   let energy = fresnel(f0, vn) * (1.0 - 0.73 * rough * rough);
-  var gloss = energy * environment * (1.34 + 0.42 * pilot);
+  let panels = paneReflection(p, reflected, rough, 0.0, rail.a);
+  let signs = signReflection(p, reflected, rough);
+  let train = coachReflection(p, reflected, rough, rail.a);
+  let facingStreet = (environment * (1.34 + 0.42 * pilot) + signs * 1.7) * (1.0 - 0.92 * train.w);
+  var gloss = energy * (facingStreet + panels * (4.7 - 3.2 * train.w) + train.rgb * 2.5);
   let metalFill = mix(vec3f(0.073, 0.092, 0.13), vec3f(0.18, 0.205, 0.251), 0.5 + 0.5 * n.y) * metal;
   let key = lampGlint(p, n, -ray, f0, rough) + passing.glitter * (1.0 - rough);
   let hemi = 0.58 + 0.42 * n.y;

@@ -14,6 +14,7 @@ import {
 import type { BodyStyle, Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { projection } from '../world/projection.ts'
+import { vehiclePaint } from './emitters.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { attributes, paintResponse, varying } from './materials.ts'
@@ -124,8 +125,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let world = uniform.view_position + fromEye;
   var ray = fromEye;
   let d = length(ray);
-  if (d < 0.09) { discard; }
-  ray /= d;
+  ray /= max(d, 0.001);
   var n = normalize(normal);
   if (dot(n, ray) > 0.0) { n = -n; }
   var k = i32(paint.w + 0.5);
@@ -147,7 +147,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   else {
     var rough = 0.53;
     var metal = 0.0;
-    var surface = paint.rgb;
+    var surface = saturate(paint.rgb);
     switch k {
       case 1: { rough = 0.187; metal = 0.136; }
       case 2, 20: { rough = 0.097; metal = 0.18; surface *= 0.218; }
@@ -169,7 +169,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     rough = mix(rough, 0.076, beads.z * wet);
     surface = mix(surface, surface * vec3f(0.66, 0.62, 0.56) + vec3f(0.039, 0.032, 0.024), splashed * 0.498);
     rough = clamp(rough + 0.056 * splashed + 0.048 * (salt - 0.59), 0.089, 0.709);
+#ifdef LOW_LIGHTING
+    let reflection = surroundings(world, reflect(ray, n), rough);
+    let f0 = mix(vec3f(0.05), surface, metal);
+    let spill = glowAt(world) + vec3f(0.13, 0.17, 0.25);
+    light = surface * (spill * (0.63 + 0.37 * n.y) + ledWhite * headlight(world));
+    light += reflection * fresnel(f0, dot(n, -ray)) + lampGlint(world, n, -ray, f0, rough);
+#else
     light = bodyLight(world, n, ray, surface, rough, metal, 0.0, 1.0);
+#endif
     if (k == 9 || k == 10) { light += surface * (0.084 + headlight(world) * 0.537); }
     if (k == 13 || k == 19) { light += surface * 0.263; }
     if (k == 8) { light *= 0.68; }
@@ -177,19 +185,6 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   output.color = vec4f(displayLight(haze(light, world, d)), 1.0);
   return output;
 }`
-const taxi = [
-  0xff3285, 0x098543, 0x198c56, 0xff427e, 0x10ac64, 0xec3376, 0xff7d32, 0xdd368f, 0x239df1, 0x16803a,
-  0xffd323, 0xff438e,
-]
-const fleet = [
-  0x304264, 0xd3c2a8, 0x9aa9bd, 0xeeeef1, 0x801d27, 0x488597, 0x33394d, 0x424447, 0xbcc5cc, 0x768099,
-  0xcd3631, 0xe6e1d3,
-]
-const coats = [
-  0xee5732, 0xce3184, 0x1c9d72, 0x396afa, 0x19955b, 0x118672, 0x483a73, 0xefd86c, 0x233349, 0x474552,
-  0x704024, 0xfc7f28,
-]
-
 function row(
   lights: Lights,
   root: Entity,
@@ -217,7 +212,7 @@ function row(
   const group = mi
   let cursor = 0
   function place(car: Readonly<Vehicle>) {
-    const c = (car.shape === 'taxi' ? taxi : car.shape === 'scooter' ? coats : fleet)[car.paint] ?? 0x3e4567
+    const c = vehiclePaint(car)
     data[cursor++] = car.x
     data[cursor++] = car.travel
     data[cursor++] = -car.s
@@ -280,12 +275,12 @@ export async function traffic(
   const rearBike = row(lights, root, 'scooter', mat, scooterShape, ' · mirror', rear, true)
   const beamCar = row(lights, root, 'compact', mat, carShape, ' · shadow', lights.beam.layer, true)
   const beamBike = row(lights, root, 'scooter', mat, scooterShape, ' · shadow', lights.beam.layer, true)
-  return (run: RideView, helmet: boolean) => {
+  return (run: RideView, helmet: boolean, simple: boolean) => {
     const eye = camera.getPosition()
     const ray = camera.forward
     const device = lights.app.graphicsDevice
     const angle = Math.tan(((camera.camera?.fov ?? 65) * Math.PI) / 360)
-    const range = Math.min(32, Math.max(14.5, 10.8 / angle)) ** 2
+    const range = simple ? 7 ** 2 : Math.min(32, Math.max(14.5, 10.8 / angle)) ** 2
     const halfWidth = (angle * device.width) / device.height
     const span = 1 / Math.max(0.16, Math.hypot(ray.x, ray.z))
     for (const v of run.traffic) {

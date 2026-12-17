@@ -86,6 +86,18 @@ The [Chrome visibility check](../game/tests/visibility.ts) uses the [rules 5 inp
 
 The [vertex shaders](../game/src/world/projection.ts) subtract the camera position before adding local detail and projecting it. This keeps millimetre gaps distinct even in the last kilometre. The [sign cases](../game/src/world/signs.ts) have an open rim around the print, and adjacent awning strips share an edge. At each checkpoint the test holds the scene still and changes the near clipping distance from 9 to 55 cm. Both settings leave the subjects entirely in view, so changing depth precision should leave the same surfaces visible. The test samples the game canvas before the HUD and restores the camera afterwards.
 
+## At street level
+
+| Palms above the shops | Flowers under the railway |
+| --- | --- |
+| ![Palm leaflets against a lit balcony, behind the roadside cables.](art-direction/bangkok-palm.webp) | ![Low orange flowers and broad leaves along the wet median.](art-direction/bangkok-median.webp) |
+
+Look left just after leaving Nana. The palms have three layers of fronds. Younger leaves reach up, mature ones arch over the street and older ones curl down with ochre tips. The [planting](../game/src/bangkok/planting.ts) uses separate shapes for the midribs and individual leaflets. A gust moves the tips more than the stems. The viaduct median mixes small flowering shrubs with groups of folded leaves and shorter growth at the edge of the soil.
+
+The [surface shader](../game/src/bangkok/materials.ts) lets light through leaves when a lamp is behind them. Facing the light, each leaf picks up its own highlights. Most of the small leaves in the median share a texture. Its red and green channels store the slope across each blade. Blue controls leaf colour and distinguishes the flowers. Only the planted divider needs a cutout shader.
+
+Look for chipped paint at the upper corners of the red and ivory kerbs and dark tyre scuffs near the road. The drains use the same positions as the grates in the asphalt. Above the pavement, the thin leads part from heavier cables and loop around the poles. At each railway crossing the [utility lines](../game/assets/scripts/street/utility.ts) span 60 m between supports. The lamp hangs from stays over the train.
+
 ## Water, metal and light
 
 ![Soi riders wear individually numbered vests, and the taxi beside them carries a second paint colour.](art-direction/bangkok-traffic.webp)
@@ -97,6 +109,38 @@ The [road shader](../game/src/bangkok/asphalt.ts) starts with [scanned asphalt](
 [Two more cameras](../game/src/bangkok/reflections.ts) track the shopfronts. The bike and car materials intersect their reflection rays with those façades. The headlight projects from the sprung frame and checks a depth map of traffic and barriers. Streetlight, station strips and the coloured archways affect the road and vehicles together. [PlayCanvas volumetric fog](https://developer.playcanvas.com/user-manual/graphics/posteffects/cameraframe/volumetric-fog/) picks up light from the nearest street lamps and moving headlights on HDR High and Medium. High also adds contact occlusion. The practical lighting references included [Bringing Light to Night City](https://gdcvault.com/play/1027959/Advanced-Graphics-Summit-Cyberpunk-2077).
 
 [Spray](../game/src/bangkok/spray.ts) separates the low side jet, droplets thrown off the tread and fine mist carried by the air. Birth positions come from a [128-tick history](../game/src/bangkok/wake.ts) of the bike and up to 24 nearby vehicles. Droplets leave along the tyre tangent, follow drag and gravity, and stay in the street when the rider turns. A lifted front stops emitting. The disturbed film refills behind traffic in about 1.4 seconds. The spray and refill are visual. The grip calculation always uses the same underlying road for a replay. The visual model draws on the tyre spray mechanisms in the [SEVVOS final report, section 2.2](https://www.vinnova.se/globalassets/mikrosajter/ffi/dokument/slutrapporter-ffi/slutrapporter-2025/2021-02580eng.pdf).
+
+### Rain in the streetlights
+
+![Amber and blue glints in the rain between a pickup and a taxi as a commuter train passes.](art-direction/bangkok-monsoon.webp)
+
+Watch the amber and blue lamps in Nana, then stop beside the taxi at the first railway gate. Drops catch the light in brief, uneven glints. Close to the lens the highlights spread into soft streaks. Farther away, the drops give way to illuminated mist. The road markings and the gap beside the taxi should stay clear. On the bridge, the warm cables give way to cyan.
+
+The [rain shader](../game/src/bangkok/rain.ts) places drops in overlapping volumes anchored to the street. Drops share a wind direction. Their fall speed follows a [measured size–speed relation](https://amt.copernicus.org/articles/15/503/2022/) using an artist-selected distribution of diameters. The [camera motion](../game/src/bangkok/rain-motion.ts) sets the streak direction as you lean, accelerate or turn your head. A cut, seek or recovery resets the motion estimate.
+
+The streaks use a soft core and two offset highlights inspired by [Garg and Nayar’s rain photography research](https://cave.cs.columbia.edu/old/publications/pdfs/Garg_TOG06.pdf). The shader evaluates the profiles directly. Warm light, cool edges and a rose tint in the shadows are deliberately stronger than a neutral exposure. The moving windows, lamps and signs share their light with the rain. A layer of nearby drops uses the same landing points and phases as the expanding rings in the [road shader](../game/src/bangkok/asphalt.ts). Rain and tyre spray remain separate, and neither changes grip.
+
+The dipped headlight uses the same shadow map for rain and the road. The elevated railway, station platforms and expressway shelter the drops and the road beneath them. The masks approximate the structure footprints. Individual awnings, people and vehicle roofs do not have their own rainfall simulations.
+
+### Light through the railway gate
+
+![A weathered Thai crossbuck and a pair of hooded red signals above the barrier at the second crossing.](art-direction/bangkok-crossing.webp)
+
+Look for ระวัง รถไฟ on the enamel blades above each pair of signal heads. One [warning phase](../game/src/bangkok/crossing.ts) drives the LED lenses, halo, light in the rain and spill on nearby surfaces. The outer two arm lamps alternate with the middle lamp. The crossing schedule, bell and collisions still belong to the simulation. The [model guide](../game/assets/README.md#bangkok-crossing-hardware) covers the pivot, counterweight and painted surfaces.
+
+Watch the helmet view at 0:34–0:38. Warm and cool window reflections should travel across the pickup on the left, the taxi on the right and the wet gap between them. The second train travels the other way at 1:29. Each of the 52 facing windows uses the opening width and spacing of the carriage mesh. Each pair of red lights alternates every 0.55 seconds while the crossing warning is active.
+
+Watch the tip as the motor engages. The hub gives a short kick. On the way down, the tip lags briefly and then follows the drive in one continuous swing. At each stop the hub recoils slightly. The striped span flexes past it and settles in a few diminishing swings. The lamps and cable move with the span. The [crossing sequence](https://railroads.dot.gov/sites/fra.dot.gov/files/fra_net/14696/096_DOT-TSC-FRA-76-14.II_ntl.bts.gov-lib-47000-47300-47321.pdf#page=19) informed the timing. The kick and visible bounce are artistic choices for this crossing.
+
+The [animation](../game/src/bangkok/crossing.ts) takes 3.8 seconds down and 2.45 seconds up. At the first crossing the arms start down at 0:28.2, reach horizontal at 0:32, lift at 0:38 and reach the 82° stop at 0:40.45. The warning lights go dark at 0:39 on the existing timetable. The renderer samples the shaft angle and flex from the same 120 Hz tick for the mesh and the train-window shadows. Collision and traffic timing are unchanged.
+
+The [source records](../game/src/bangkok/emitters.ts) follow up to 64 nearby vehicles and 64 shop signs. [WebGPU compute](../game/src/bangkok/clusters.ts) groups those lights into four-metre cells in world space. A rear view, the reflection camera and the main camera can use the same cells. A light leaving the screen can still reach a surface in view.
+
+The next pass samples the light at four heights above a 40 × 80 m patch of street. The samples supply diffuse light, fog, rain and spray. Visibility comes from the positions of the signal posts, articulated barriers and simplified vehicle bodies. Glossy surfaces integrate the projected window area with a footprint that grows with roughness. High and Medium also intersect reflected rays with a live side view of the train. A nearby vehicle’s flank acts as a small diffuse reflector in its paint colour. This local approximation covers a single bounce.
+
+High and Medium use two more [compute passes](../game/src/bangkok/ripples.ts) to rebuild overlapping tyre waves on a 32 × 48 m patch. The first adds crests and troughs from swept wheel paths, the second recovers the surface slope. Each rendered frame starts from the contact history so a dropped frame cannot erase the previous car’s wake. Low retains the clustered lights, window highlights, spray and existing displaced water map.
+
+When Chrome repeatedly misses its frame budget on a busy road, the [camera](../game/src/world/exposure.ts) can lower its internal resolution and the size of the road reflection together. The same light sources and wheel contacts still contribute. The helmet gauges remain part of the 3D scene, while the race clock and other HUD elements keep their original resolution. Photo mode restores the full picture.
 
 ![Commuters seen through rain-streaked carriage windows from the Ducatij.](art-direction/bangkok-commuters.webp)
 

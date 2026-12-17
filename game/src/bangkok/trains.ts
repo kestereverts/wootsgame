@@ -1,12 +1,13 @@
-import { Entity } from 'playcanvas'
-import { crossingSetback, kerb, railways, trainLength } from '../simulation/avenue.ts'
+import { type Asset, Entity, type Material } from 'playcanvas'
+import { crossingSetback, railways, trainLength } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import type { readHead } from '../world/faces.ts'
 import { commuters } from './commuter.ts'
+import { gateAngle, gateX, pivotY } from './crossing.ts'
+import { coachLength } from './emitters.ts'
 import { Fabric, finish as f, instance, type Streetscape } from './geometry.ts'
 import { alignment, approach, elevated, metroOffset, transverse } from './guideway.ts'
 import type { Lights } from './light.ts'
-import { panel } from './signs.ts'
 
 const body = 0xafb3b5,
   red = 0xe22325,
@@ -75,12 +76,19 @@ function carriage() {
   return b
 }
 
-export function railCrossings(city: Streetscape, light: Lights, head: ReturnType<typeof readHead>) {
+export function railCrossings(
+  city: Streetscape,
+  light: Lights,
+  head: ReturnType<typeof readHead>,
+  crossing: Asset<'container'>,
+  paint: Material,
+) {
   const passengerTrain = commuters(city, light, head)
-  const signs = new Fabric()
-  signs.use(f.lamp)
-  for (const k of [-1, 1]) signs.pole(red, [0.254 * k, 0, 0], [0.254 * k, 0, 0.12], 0.154, 0.154, 12)
-  const redLight = signs.bake(city.app)
+  const meshes = crossing.resource?.renders
+  const mast = meshes?.[0]?.resource?.meshes?.[0]
+  const boom = meshes?.[1]?.resource?.meshes?.[0]
+  const tracks = meshes?.[2]?.resource?.meshes?.[0]
+  if (!mast || !boom || !tracks) throw new Error('Missing crossing hardware')
   const shadowHull = new Fabric()
   shadowHull.use(f.rail).box(steel, -trainLength * 0.5, 2.15, 0, trainLength, 3.6, 2.9)
   const trainShadow = shadowHull.bake(city.app)
@@ -89,58 +97,27 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
     const station = new Entity(`Level crossing ${t.s}`)
     city.root.addChild(station)
     station.setLocalPosition(0, 0, -t.s)
-    const b = new Fabric(),
-      arm = new Fabric()
-    for (let i = 0; i < 24; i++)
-      arm
-        .use(i % 2 ? f.matte : f.train)
-        .box(i % 2 ? red : 0xfff5e4, (i + 0.5) * 0.51, 0, 0, 0.51, 0.156, 0.121)
-    for (const x of [3.1, 7.15, 11.86]) arm.use(f.tube).box(red, x, 0.129, 0, 0.136, 0.146, 0.11)
-    const boom = arm.bake(city.app)
     const parts = []
-    b.use(f.matte).box(0x373243, 0, 0.005, 0, 173, 0.011, 4.47)
-    for (let j = -64; j <= 64; j++) {
-      if (Math.abs(j) < 13) continue
-      b.box(0x76615b, j, 0.017, 0, 0.284, 0.053, 3.26)
-    }
     for (const side of [-1, 1]) {
-      const x = side * (kerb + 0.36),
-        z = crossingSetback
-      b.use(f.metal).box(0xafa79f, 0, 0.033, 0.69 * side, 177, 0.049, 0.093)
-      b.box(0x12141d, 0, 0.019, 0.576 * side, 177, 0.041, 0.09)
-      b.box(steel, x, 2.46, z, 0.161, 4.93, 0.164)
-      b.box(0x707578, x, 0.692, z, 0.66, 1.39, 0.695)
-      for (const j of [-1, 1]) {
-        b.pole(0xf8ebd3, [x - 0.75, 3.82 + j * 0.439, z], [x + 0.75, 3.82 - j * 0.439, z], 0.126, 0.126, 4)
-        b.pole(rubber, [x + 0.254 * j, 2.79, z], [x + 0.254 * j, 2.79, z + 0.33], 0.211, 0.211, 12)
-      }
-      b.use(f.roadSign).panel(panel(22), x, 4.958, z + 0.094, 3.15, 0.84)
-      for (let j = 0; j < 10; j++) {
-        const sx = side * (14.3 + j * 3.47)
-        for (const dir of [-1, 1]) {
-          b.use(f.metal).box(steel, sx, 0.616, dir * 3.55, 0.093, 1.308, 0.094)
-          b.box(steel, sx, 1.206, dir * 3.55, 3.61, 0.09, 0.082)
-        }
-      }
-      const gate = instance(station, 'Folding barrier', boom, city.surface)
-      gate.setLocalPosition(x, 1.251, z)
+      const x = side * gateX
+      instance(station, 'Rail warning', mast, paint).setLocalPosition(x, 0, crossingSetback)
+      const gate = instance(station, 'Folding barrier', boom, paint)
+      gate.setLocalPosition(x, pivotY, crossingSetback)
       if (side > 0) gate.setLocalScale(-1, 1, 1)
-      const light = instance(station, 'Rail warning', redLight, city.surface)
-      light.setLocalPosition(x, 2.79, z + 0.351)
-      parts.push({ gate, light, side })
+      parts.push({ gate, side })
     }
-    instance(station, 'Crossbucks and tracks', b.bake(city.app), city.surface)
+    instance(station, 'Crossbucks and tracks', tracks, city.surface)
     const cars = new Entity('Commuter train')
     station.addChild(cars)
     const coaches: { near: Entity; far: Entity }[] = []
-    for (let j = 0; j < trainLength / 20; j++) {
+    for (let j = 0; j < trainLength / coachLength; j++) {
       const car = new Entity('Stainless coach')
       cars.addChild(car)
       const near = instance(car, 'Stainless coach', train.body.near, city.surface, city.detail)
       const far = instance(car, 'Stainless coach · distant', train.body.far, city.surface, city.detail)
       instance(car, 'Stainless coach · reflection', train.body.far, city.surface, city.reflected)
       instance(car, 'Carriage glass', train.panes, train.windows)
-      car.setLocalPosition(-j * 20, 0, 0)
+      car.setLocalPosition(-j * coachLength, 0, 0)
       coaches.push({ near, far })
     }
     instance(cars, 'Commuter train · shadow', trainShadow, city.surface, light.beam.layer)
@@ -161,9 +138,9 @@ export function railCrossings(city: Streetscape, light: Lights, head: ReturnType
         coach.far.enabled = !close
       }
       span.cars.setLocalPosition(t.nose, 0, 0)
+      const angle = gateAngle(t.phaseTicks)
       for (const part of span.parts) {
-        part.gate.setLocalEulerAngles(0, 0, -part.side * 82 * (1 - t.boom))
-        part.light.enabled = t.lights && run.ticks % 66 < 43
+        part.gate.setLocalEulerAngles(0, 0, -part.side * angle)
       }
     }
   }

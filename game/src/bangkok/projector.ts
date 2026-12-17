@@ -32,7 +32,7 @@ export function projector(app: AppBase) {
     addressV: ADDRESS_CLAMP_TO_EDGE,
   })
   const matrix = new Mat4()
-  const target = new RenderTarget({ colorBuffer: map, depth: true })
+  const target = new RenderTarget({ colorBuffer: map, depth: true, transientDepth: true })
   const node = new Entity('404 · projector')
   node.addComponent('camera', {
     priority: -10,
@@ -53,7 +53,11 @@ export function projector(app: AppBase) {
     node.setLocalPosition(0, 0.866 - rearRadius, -1.709)
     node.setLocalEulerAngles(-3.1, 0, 0)
     for (const c of root.findComponents('render') as RenderComponent[]) {
-      if (/^(Soi junction|Kerb and footpath|Folding barrier|Crossbucks and tracks)$/.test(c.entity.name))
+      if (
+        /^(Soi junction|Kerb and footpath · reflection|Folding barrier|Rail warning|Crossbucks and tracks)$/.test(
+          c.entity.name,
+        )
+      )
         c.layers = [...c.layers, layer.id]
     }
   }
@@ -94,7 +98,7 @@ fn headlight(p: vec3f) -> f32 {
   let core = (1.0 - smoothstep(0.16, 0.76, x)) * (1.0 - smoothstep(0.15, 0.83, abs(q.y)));
   let dipped = (1.0 - smoothstep(0.161, 0.389, q.y)) * (1.0 - smoothstep(0.49, 1.0, x)) * (1.0 - smoothstep(0.63, 1.0, -q.y));
   let falloff = smoothstep(0.096, 0.754, d) * (1.0 - smoothstep(24.0, 34.0, d)) / (1.0 + 0.0048 * d * d);
-  var uv = getGrabScreenPos(point);
+  let uv = q*vec2f(0.5,-0.5)+0.5;
   let bias = d - 0.048 - 0.0041 * d;
   let s = vec2f(0.00154, 0.00309) * (1.0 + 0.36 * smoothstep(3.0, 21.0, d));
   let visible = 0.25 * (beamVisible(uv - s, bias) + beamVisible(uv + s, bias) + beamVisible(uv + vec2f(s.x, -s.y), bias) + beamVisible(uv + vec2f(-s.x, s.y), bias));

@@ -6,6 +6,7 @@ import {
   GraphNode,
   LAYERID_WORLD,
   Layer,
+  type Light,
   type MeshInstance,
   PIXELFORMAT_DEPTH,
   PIXELFORMAT_R32F,
@@ -23,6 +24,7 @@ import {
   TONEMAP_NONE,
   WebgpuGraphicsDevice,
 } from 'playcanvas'
+import type { CompilationBudget } from '../world/compilation.ts'
 
 // PlayCanvas creates a WebGPU pipeline on the first draw. Compiling a shader
 // alone misses the vertex layout, depth, sample count and blend state.
@@ -30,7 +32,11 @@ export function warm(
   app: AppBase,
   root: Entity,
   hdr: boolean,
-  secondary: { pass: number; layer: number } | { rear: number },
+  secondary: { detail: number; rear: number } & (
+    | { pass: number; layer: number }
+    | { sun: Light; reflected: Layer }
+  ),
+  budget?: CompilationBudget,
 ) {
   if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice))
     throw new Error('WebGPU required for pipeline warm-up')
@@ -39,11 +45,14 @@ export function warm(
   if (!world) return
   const unlit = new Layer()
   const night = 'pass' in secondary
-  const sun = night ? undefined : world.getLightList(app.scene.clusteredLightingEnabled).directional[0]
+  // Shadow bias is baked into the WebGPU pipeline. The active field sun has a different bias.
+  const sun = night ? undefined : secondary.sun
   const foreground = night ? unlit : world
   let pending = 0
   async function compile(gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) {
     pending++
+    const start = performance.now()
+    const frame = app.frame
     try {
       return await gpu.createRenderPipelineAsync(descriptor)
     } catch (error) {
@@ -51,6 +60,7 @@ export function warm(
       return null
     } finally {
       pending--
+      budget?.completed(start, performance.now(), app.frame - frame, night)
     }
   }
   // The pinned PlayCanvas patch uses the normal pipeline key and descriptor,
@@ -107,6 +117,7 @@ export function warm(
     }
     const seen = new Set<string>()
     const items: MeshInstance[] = []
+    let cursor = 0
     return {
       texture,
       add(item: MeshInstance, key: string) {
@@ -115,7 +126,9 @@ export function warm(
         items.push(item)
       },
       draw() {
-        const item = items.pop()
+        // The first mesh selects the shared vertex layout. Match the live driver
+        // body before its head, and the distant traffic batch before close cars.
+        const item = night ? items.pop() : items[cursor++]
         if (!item) return false
         const part = item.mesh?.primitive[item.renderStyle]
         if (!part) return true
@@ -151,12 +164,12 @@ export function warm(
   const depth = night && hdr ? stage(PIXELFORMAT_R32F, 1, unlit, SHADER_PREPASS) : null
   const main = stage(
     hdr ? PIXELFORMAT_RGBA16F : device.backBufferFormat,
-    4,
+    hdr ? 4 : device.samples,
     foreground,
     SHADER_FORWARD,
     depth?.texture,
   )
-  const reflection = stage(PIXELFORMAT_RGBA16F, 1, foreground)
+  const reflection = night || hdr ? stage(PIXELFORMAT_RGBA16F, 1, foreground) : null
   const mirror = stage(PIXELFORMAT_SRGBA8, 1, foreground)
   const lamp = night ? stage(PIXELFORMAT_RGBA8, 1, unlit, secondary.pass) : null
   const shadow = sun ? stage(PIXELFORMAT_DEPTH, 1, unlit) : null
@@ -175,30 +188,50 @@ export function warm(
         lamp?.add(item, key)
         if (component.layers.length === 1) continue
       }
-      main.add(item, key)
-      if (item.material.depthWrite) depth?.add(item, key)
-      if (item.castShadows) shadow?.add(item, key)
-      reflection.add(item, key)
-      if (night || component.layers.includes(LAYERID_WORLD) || component.layers.includes(secondary.rear))
-        mirror.add(item, key)
-    }
-  }
-  let index = 0
-  function stop() {
-    app.off('postrender', advance)
-    app.off('destroy', stop)
-    for (const stage of stages) stage?.destroy()
-  }
-  function advance() {
-    if (!root.enabled) {
-      if (pending) return
-      while (index < stages.length) {
-        if (stages[index]?.draw()) return
-        index++
+      const worldLayer = component.layers.includes(LAYERID_WORLD)
+      if (worldLayer || component.layers.includes(secondary.detail)) {
+        main.add(item, key)
+        if (item.material.depthWrite) depth?.add(item, key)
       }
+      if (item.castShadows) shadow?.add(item, key)
+      const reflected = night
+        ? component.layers.some(
+            (id) => id !== secondary.detail && id !== secondary.rear && id !== secondary.layer,
+          )
+        : secondary.reflected.meshInstancesSet.has(item)
+      if (reflected) reflection?.add(item, key)
+      if ((!night && worldLayer) || component.layers.includes(secondary.rear)) mirror.add(item, key)
     }
-    stop()
   }
-  app.on('postrender', advance)
-  app.on('destroy', stop)
+  // Practice has a loading screen. Batch its requests while the clock is stopped.
+  // A connected run shares the GPU with the current job and can only spare one.
+  const batch = budget ? 1 : 12
+  return new Promise<void>((resolve) => {
+    let index = 0
+    function stop() {
+      app.off('frameupdate', request)
+      app.off('postrender', advance)
+      app.off('destroy', stop)
+      for (const stage of stages) stage?.destroy()
+      resolve()
+    }
+    function request() {
+      if (!app.autoRender) app.renderNextFrame = true
+    }
+    function advance() {
+      if (!root.enabled) {
+        if (budget && !budget.ready(performance.now())) return
+        let remaining = batch
+        while (index < stages.length && pending < batch && remaining > 0) {
+          if (stages[index]?.draw()) remaining--
+          else index++
+        }
+        if (pending || index < stages.length) return
+      }
+      stop()
+    }
+    if (!budget) app.on('frameupdate', request)
+    app.on('postrender', advance)
+    app.on('destroy', stop)
+  })
 }

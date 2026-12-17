@@ -3,9 +3,13 @@ import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { text } from '../src/text.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
+import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, trackMemory } from './preview.ts'
 
 const trace = fullSpeedrun()
+const quality = process.argv[2] ?? 'high'
+assert.ok(['low', 'medium', 'high'].includes(quality))
+const checkPace = checkLowPace(quality)
 const full = process.env.FULL === '1'
 const at = trace.fieldTicks
 if (!at) throw new Error('Missing field split')
@@ -15,17 +19,23 @@ await inspect(
     const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
     const stats = await page.evaluate(
-      async ({ at, hz, busEnd, full }) => {
+      async ({ at, hz, busEnd, full, quality }) => {
         const app = window.landscape
         const loader = document.getElementById('cityLoad')
         const clock = document.getElementById('clock')
         if (!clock || !loader || !app.graphicsDevice.isWebGPU) throw new Error('Missing HUD or WebGPU')
         const device = GPUDevice.prototype
+        const stalls: number[] = []
+        const started = performance.now()
         const create = device.createRenderPipeline
         const compile = device.createRenderPipelineAsync
+        const createCompute = device.createComputePipeline
+        const compileCompute = device.createComputePipelineAsync
         let pipelines = 0,
+          compute = 0,
           background = 0,
           blocking = 0,
+          cityShadows = 0,
           pending = 0,
           peakPending = 0,
           failed = 0
@@ -36,10 +46,33 @@ await inspect(
         device.createRenderPipeline = function (descriptor) {
           pipelines++
           if (warming()) blocking++
+          if (
+            app.graphicsDevice.renderTarget?.depthBuffer?.name.startsWith('ShadowMap2D') &&
+            app.root.findByName('Luxembourg City')?.enabled
+          )
+            cityShadows++
           return create.call(this, descriptor)
+        }
+        device.createComputePipeline = function (descriptor) {
+          blocking++
+          return createCompute.call(this, descriptor)
+        }
+        device.createComputePipelineAsync = async function (descriptor) {
+          compute++
+          pending++
+          peakPending = Math.max(peakPending, pending)
+          try {
+            return await compileCompute.call(this, descriptor)
+          } catch (error) {
+            failed++
+            throw error
+          } finally {
+            pending--
+          }
         }
         device.createRenderPipelineAsync = async function (descriptor) {
           if (!warming()) return compile.call(this, descriptor)
+          if (quality === 'low' && (descriptor.multisample?.count ?? 1) !== 1) failed++
           background++
           pending++
           peakPending = Math.max(peakPending, pending)
@@ -76,6 +109,7 @@ await inspect(
             if (performance.now() - begin > 350000) throw new Error('Replay stalled during handover check')
             if (!loader?.hidden) waits++
             const dt = app.stats.frameTime
+            if (dt > 50) stalls.push(performance.now() - started)
             data.push(dt)
             if (!ready && app.root.findByName(readyName)) ready = performance.now() - begin
             if (pipelines > previous || dt > 50)
@@ -131,9 +165,12 @@ await inspect(
         const ride = full ? await measure(() => results?.hidden === false, 'Mirror road') : undefined
         device.createRenderPipeline = create
         device.createRenderPipelineAsync = compile
+        device.createComputePipeline = createCompute
+        device.createComputePipelineAsync = compileCompute
         const resident = { textures: app.stats.vramTextureBytes, tracked: app.stats.vramTotalBytes }
         return {
-          warmup: { background, blocking, peakPending, failed },
+          warmup: { background, compute, blocking, cityShadows, peakPending, failed },
+          stalls,
           generation,
           field,
           transfer,
@@ -149,14 +186,24 @@ await inspect(
           resident,
         }
       },
-      { at, hz, busEnd: trace.ticks - night.ticks, full },
+      { at, hz, busEnd: trace.ticks - night.ticks, full, quality },
     )
     console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
     assert.ok(stats.generation.background > 0)
     assert.ok(stats.nightBuild.background + stats.cab.background + stats.transfer.background > 0)
     assert.equal(stats.warmup.blocking, 0)
+    assert.equal(
+      stats.warmup.cityShadows,
+      0,
+      'City shadow pipelines must use the destination sun during warm-up',
+    )
+    assert.ok(stats.warmup.compute >= 4)
     assert.equal(stats.warmup.failed, 0)
     assert.equal(stats.warmup.peakPending, 1)
+    if (checkPace) {
+      checkStalls(stats.stalls)
+      assert.ok(stats.transfer.pipelines <= 1, 'Only the bellows morph pipeline should remain at the bus cut')
+    }
     assert.equal(stats.cityActive, true)
     assert.equal(stats.nightActive, true)
     for (const phase of Object.values(stats))
@@ -179,14 +226,14 @@ await inspect(
   },
   async (page) => {
     await page.addInitScript(
-      ({ key, run, full }) => {
+      ({ key, run, full, quality }) => {
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem(
           'woot.settings.1',
-          JSON.stringify({ quality: 'high', sound: full, music: full, language: 'en' }),
+          JSON.stringify({ quality, sound: full, music: full, language: 'en' }),
         )
       },
-      { key: recordKey('speedrun', trace.seed), run: trace, full },
+      { key: recordKey('speedrun', trace.seed), run: trace, full, quality },
     )
   },
   true,

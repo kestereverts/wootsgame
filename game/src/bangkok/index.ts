@@ -12,15 +12,16 @@ import { warm } from '../city/warm.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
+import type { CompilationBudget } from '../world/compilation.ts'
 import { readHead } from '../world/faces.ts'
 import type { Quality } from '../world/light.ts'
 import { carriageway } from './asphalt.ts'
 import { roofs } from './canopies.ts'
 import { cockpit } from './cockpit.ts'
+import { kernels } from './compute.ts'
 import { director, ducatij, replayAngle } from './ducatij.ts'
 import { interchanges, viaducts } from './expressway.ts'
 import { Streetscape } from './geometry.ts'
-import { elevated } from './guideway.ts'
 import { lightsInRain } from './lamps.ts'
 import { backdrop, lights } from './light.ts'
 import { nightMarket } from './market.ts'
@@ -32,6 +33,7 @@ import { scattering } from './scattering.ts'
 import { shophouses, wires } from './shophouses.ts'
 import { printAtlas } from './signs.ts'
 import { streets } from './street.ts'
+import { streetKit } from './street-kit.ts'
 import { billboards, towers } from './towers.ts'
 import { traffic, vehicleTypes } from './traffic.ts'
 import { railCrossings, skytrains } from './trains.ts'
@@ -41,7 +43,7 @@ function texture(asset: Asset) {
   const map = asset.resource
   if (!(map instanceof Texture)) throw new Error(`Missing ${asset.name}`)
   map.addressU = map.addressV = ADDRESS_REPEAT
-  map.anisotropy = 8
+  map.anisotropy = 4
   return map
 }
 
@@ -51,14 +53,14 @@ export async function buildBangkok(
   root: Entity,
   detail: number,
   rear: number,
-  preheat: boolean,
+  preheat: CompilationBudget | undefined,
   quality: Quality,
   frame: CameraFrame | null,
 ) {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
-  const next = () => sceneStep(app, controller.signal, preheat)
+  const next = () => sceneStep(app, controller.signal, !!preheat)
   try {
     function image(name: string) {
       return new Asset(`Bangkok · ${name}`, 'texture', { url: `./textures/${name}.webp` }, { srgb: false })
@@ -78,10 +80,13 @@ export async function buildBangkok(
       plaster = image('bangkok-plaster'),
       leatherNormal = image('bangkok-leather-normal'),
       leatherRoughness = image('bangkok-leather-roughness')
-    const [vehicle, fleet, heads] = await Promise.all([
+    const paint = new Asset('Crossing paint', 'texture', { url: './textures/bangkok-crossing.webp' })
+    const [vehicle, fleet, heads, signals, parts] = await Promise.all([
       model('ducatij', controller.signal),
       Promise.all(vehicleTypes.map((type) => model(`bangkok-${type}`, controller.signal))),
       compressed('./models/passenger.bin', controller.signal),
+      model('bangkok-crossing', controller.signal),
+      compressed('./models/bangkok-street.bin', controller.signal),
       load(
         app,
         [
@@ -100,17 +105,21 @@ export async function buildBangkok(
           plaster,
           leatherNormal,
           leatherRoughness,
+          paint,
         ],
         controller.signal,
       ),
     ])
-    await load(app, [vehicle, ...fleet], controller.signal)
+    await load(app, [vehicle, ...fleet, signals], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
     const street = reflections(app, root)
     const atlas = await printAtlas(app, next)
-    const light = lights(
+    const kernel = kernels(app, controller.signal, preheat)
+    const light = await lights(
       app,
+      root,
+      kernel,
       {
         sky: texture(sky),
         flats: texture(flats),
@@ -130,29 +139,37 @@ export async function buildBangkok(
         signs: atlas.texture,
       },
       street,
+      quality === 'low',
     )
     await next()
     const reflected = new Layer({ name: 'Reflected traffic' })
     app.scene.layers.insert(reflected, 1)
     const rider = await ducatij(light, root, vehicle.resource, detail, reflected.id, next)
     await next()
-    const water = rain(light, root, detail, camera)
+    const water = await rain(light, root, detail, camera, kernel)
     await next()
     const air = scattering(root, light.beam.node)
     const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
     const view = director(light, camera)
     const lens = visor(app, frame)
-    const road = carriageway(light, root, camera, detail, water.wiped, reflected.id)
+    const road = carriageway(light, root, camera, detail, water.wiped, water.waves, reflected.id)
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
-    streets(city, light.beam.layer)
+    const kit = streetKit(parts)
+    streets(city, light.beam.layer, cityPaint(light, true), kit)
     await next()
-    wires(city)
+    wires(city, kit)
     await next()
     const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
     await next()
-    const trains = railCrossings(city, light, readHead(heads))
+    const trains = railCrossings(
+      city,
+      light,
+      readHead(heads),
+      signals,
+      cityPaint(light, false, texture(paint)),
+    )
     const metro = skytrains(city)
     await viaducts(city, next)
     await next()
@@ -162,7 +179,7 @@ export async function buildBangkok(
     await next()
     const ferris = river(city)
     await next()
-    await shophouses(city, next)
+    await shophouses(city, light.shops, next, kit)
     await towers(city, next)
     billboards(city)
     await next()
@@ -171,8 +188,13 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    if (preheat) warm(app, root, !!frame && quality !== 'low', light.beam)
+    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, preheat)
+    if (!preheat) {
+      await prepared
+      controller.signal.throwIfAborted()
+    }
     let idle = 0
+    let nearCrossing = false
     function update(
       run: RideView,
       mode: BusCamera,
@@ -188,27 +210,34 @@ export async function buildBangkok(
       const seconds = run.ticks / hz
       if (run.ticks === 0) idle += elapsed
       if (direction === 'replay' || run.ticks > 0) idle = 0
-      light.update(run, seconds + idle)
+      light.update(run, seconds + idle, q === 'low')
       lens(run, mode === 'cab', seconds + idle)
       const eye = rider.update(run, mode === 'cab')
       light.beam.update()
       instruments(run, mode === 'cab')
       view(run, eye, mode, look, direction, pan, tilt, zoom)
       city.update(run.s)
-      street.update(run.s)
-      vehicles(run, mode === 'cab')
+      nearCrossing = street.update(run.s, light.track, q !== 'low')
+      vehicles(run, mode === 'cab', q === 'low')
       trains(run)
       metro(run.s, seconds)
       ferris(seconds)
-      let roof = 0
-      for (const line of elevated) if (run.s > line.start + 104 && run.s < line.end - 104) roof = 1
-      water.update(run, q, roof)
+      const scale = frame?.enabled ? frame.rendering.renderTargetScale : 1
+      water.update(run, q, mode, seconds + idle, scale)
       halos(run)
       air(run, q)
-      road(run.s, q)
+      road(run.s, q, scale)
       return mode
     }
-    return { root, update, trace: water.trace, atlas }
+    return {
+      root,
+      update,
+      trace: water.trace,
+      atlas,
+      get nearCrossing() {
+        return nearCrossing
+      },
+    }
   } finally {
     app.off('destroy', cancel)
   }

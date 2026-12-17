@@ -1,5 +1,5 @@
 import { hz } from '../src/simulation/harvest.ts'
-import { inspect } from './preview.ts'
+import { inspect, sceneReady } from './preview.ts'
 
 const folder = process.env.CAPTURES ?? '/tmp/bangkok'
 const shots =
@@ -14,9 +14,7 @@ await inspect(
     if (process.env.HOME_SHOT) await page.screenshot({ path: `${folder}/home.png` })
     await page.locator('[data-do=practice]').click()
     await page.locator('[data-do=nightDemo]').click()
-    await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled, undefined, {
-      timeout: 15000,
-    })
+    await sceneReady(page)
     if (!process.env.DIRECTED)
       await page.evaluate(() => {
         for (let i = 0; i < 4; i++) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))

@@ -27,13 +27,20 @@ export const finish = {
   shrub: 21,
   interior: 22,
   rail: 23,
+  crossing: 24,
+  leftLens: 25,
+  rightLens: 26,
+  trunk: 27,
+  frond: 28,
+  pinna: 29,
+  wire: 30,
 }
 
 export type Rect = readonly [number, number, number, number]
 
 export class Fabric extends Batch {
   private kind = finish.matte
-  private uv: number[] = []
+  readonly uv: number[] = []
   use(kind: number) {
     this.kind = kind
     return this
@@ -45,7 +52,7 @@ export class Fabric extends Batch {
     return v
   }
 
-  private print(rect: Rect, corners: Quad, c: number) {
+  print(rect: Rect, corners: Quad, c: number) {
     const base = this.uv.length
     this.face(c, ...corners)
     const [u, v, a, b] = rect
@@ -113,33 +120,37 @@ export class Fabric extends Batch {
     this.face(c, l3, l0, r0, r3)
   }
 
-  kerbBlock(
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    capStart = false,
-    capEnd = false,
-  ) {
-    const hw = w * 0.5,
-      hh = h * 0.5,
-      hd = d * 0.5
-    const l0: Point = [x - hw, y - hh, z - hd],
-      l1: Point = [x - hw, y - hh, z + hd],
-      l2: Point = [x + hw, y - hh, z + hd],
-      l3: Point = [x + hw, y - hh, z - hd]
-    const r0: Point = [x - hw, y + hh, z - hd],
-      r1: Point = [x - hw, y + hh, z + hd],
-      r2: Point = [x + hw, y + hh, z + hd],
-      r3: Point = [x + hw, y + hh, z - hd]
-    this.face(c, r0, r1, r2, r3)
-    this.face(c, l0, l1, r1, r0)
-    this.face(c, l2, l3, r3, r2)
-    if (capStart) this.face(c, l3, l0, r0, r3)
-    if (capEnd) this.face(c, l1, l2, r2, r1)
+  kerbBlock(color: number, x: number, z: number, median: boolean, end: number, distant = false) {
+    const dir = Math.sign(x) * (median ? 1 : -1)
+    const w = median ? 0.108 : 0.184
+    const front = x + (dir * w) / 2
+    const back = front - dir * w
+    const noise = Math.sin(41.8 * z + x) * 0.004
+    const top = (median ? 0.403 : 0.228) + noise
+    const lip = 0.026 + noise
+    const profile = (side: number): [Point, Point, Point, Point, Point] => [
+      [front, 0, z + side * 0.497],
+      [front, top - lip, z + side * 0.497],
+      [front - dir * lip, top, z + side * 0.489],
+      [back, top - 0.004, z + side * 0.489],
+      [back, median ? 0.38 : 0.174, z + side * 0.497],
+    ]
+    const a = profile(-1),
+      b = profile(1)
+    this.use(finish.kerb)
+    if (distant) {
+      this.face(color, a[0], b[0], b[2], a[2])
+      this.face(color, a[2], b[2], b[3], a[3])
+      return
+    }
+    this.face(color, a[0], b[0], b[1], a[1])
+    this.face(color, a[1], b[1], b[2], a[2])
+    this.face(color, a[2], b[2], b[3], a[3])
+    this.face(color, a[3], b[3], b[4], a[4])
+    if (end) {
+      const o = end < 0 ? a : b
+      this.face(color, o[0], o[1], o[2], o[3], [back, 0, z + end * 0.497])
+    }
   }
 
   openPole(c: number, a: Point, b: Point, r: number, tip = r, sides = 5) {
@@ -288,7 +299,7 @@ export class Streetscape {
   }
   add(
     name: string,
-    geometry: Fabric | Mesh | ReturnType<Fabric['distanceMeshes']>,
+    geometry: Fabric | Mesh | (ReturnType<Fabric['distanceMeshes']> & { surface?: Material }),
     s: number,
     extent: number,
     x = 0,
@@ -297,14 +308,15 @@ export class Streetscape {
     let root: Entity
     let levels: { near: Entity; far: Entity; reach: number } | undefined
     if ('far' in geometry) {
+      const surface = geometry.surface ?? this.surface
       root = new Entity(`Group · ${name}`)
       this.root.addChild(root)
       levels = {
-        near: instance(root, name, geometry.near, this.surface, this.detail),
-        far: instance(root, `${name} · distant`, geometry.far, this.surface, this.detail),
+        near: instance(root, name, geometry.near, surface, this.detail),
+        far: instance(root, `${name} · distant`, geometry.far, surface, this.detail),
         reach: geometry.reach,
       }
-      instance(root, `${name} · reflection`, geometry.far, this.surface, this.reflected)
+      instance(root, `${name} · reflection`, geometry.far, surface, this.reflected)
     } else {
       const geometryMesh = geometry instanceof Fabric ? geometry.bake(this.app) : geometry
       root = instance(this.root, name, geometryMesh, this.surface)

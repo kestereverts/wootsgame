@@ -1,12 +1,16 @@
 import { hz } from '../simulation/harvest.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
+import { volumeWGSL } from './clusters.ts'
 import { history, slots } from './wake.ts'
 
 export const streaks = `
 attribute seed: vec4f;
 attribute corner: vec3f;
 ${projection}
+uniform lightGrid: vec4f;
+uniform railway: vec4f;
+${volumeWGSL}
 uniform ridePose: vec4f;
 uniform weather: vec4f;
 varying particle: vec2f;
@@ -94,8 +98,12 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let heading = f * cos(lock) + side * sin(lock);
   let travel = patchPose.zw + side * lateral;
   let car = wheel.y > 0.01;
-  let radius = select(select(0.236, 0.323, car), (select(0.318, 0.302, front)), player);
-  let width = select(select(0.053, 0.102, car), (select(0.093, 0.058, front)), player);
+  // Nested scalar literals can require FP64 after Firefox translates them to HLSL (wgpu #10925).
+  let trafficTyre = select(vec2f(0.236, 0.053), vec2f(0.323, 0.102), car);
+  let bikeTyre = select(vec2f(0.318, 0.093), vec2f(0.302, 0.058), front);
+  let tyre = select(trafficTyre, bikeTyre, player);
+  let radius = tyre.x;
+  let width = tyre.y;
   var centre = patchPose.xy + travel * ((ceil(ageTicks) - ageTicks)/${hz}.0);
   centre += side * (signX * wheel.y) + (select(0.0, wheel.x, front)) * f;
   let jet = fract(seed.y * 259.0) < 0.47;
@@ -123,7 +131,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let distanceToEye = length(toDrop);
   let ray = toDrop / max(0.01, distanceToEye);
   let fade = smoothstep(0.55, 1.84, distanceToEye) * (1.0 - smoothstep(23.0, 49.0, distanceToEye));
-  var light = backlight(p, ray, mist);
+  var light = backlight(p, ray, mist) + glowAt(p) * (1.7 + 1.9 * abs(ray.z));
   if (!player) {
     let now = centre + f * (age * speed);
     let trans = clamp(dot(ray.xz, f), -1.0, 1.0);

@@ -33,7 +33,7 @@ import { trackSampler } from './tracks.ts'
 import { cerealVertex, grainLight, grainSurface } from './wheat.ts'
 
 export const profiles = {
-  low: { pixels: 1_000_000, shadow: 1024, grass: 14, detail: 11 },
+  low: { pixels: 737_280, shadow: 1024, grass: 14, detail: 11 },
   medium: { pixels: 1_800_000, shadow: 2048, grass: 21, detail: 15 },
   high: { pixels: 2_700_000, shadow: 3072, grass: 29, detail: 17 },
 }

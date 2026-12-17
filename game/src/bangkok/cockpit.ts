@@ -189,7 +189,12 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
     format: PIXELFORMAT_SRGBA8,
     mipmaps: false,
   })
-  const target = new RenderTarget({ colorBuffer: map, depth: true, origin: RENDERTARGET_ORIGIN_TOP })
+  const target = new RenderTarget({
+    colorBuffer: map,
+    depth: true,
+    transientDepth: true,
+    origin: RENDERTARGET_ORIGIN_TOP,
+  })
   const lens = new Entity('404 · rear view')
   lens.addComponent('camera', {
     renderTarget: target,

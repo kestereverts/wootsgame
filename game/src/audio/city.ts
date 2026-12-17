@@ -55,7 +55,7 @@ export function service(stage: Stage) {
     const slowing = b.braking && v > 0.16
     if (speed > 0) brakeAir = unit(brakeAir + ((b.braking ? 1.94 : -0.78) * (ticks - previous)) / hz)
     squeal(t, slowing ? 0.044 * unit(1 - v / 4.5) : 0, 0.88 + v * 0.035, 0.052)
-    if (speed > 0 && !v && ticks - lastBrake > hz && ticks - run.impact > 24) {
+    if (speed > 0 && !v && ticks - lastBrake > hz && ticks - run.collisionTick > 24) {
       stage.shot(t, cues.start.dump, 0.053 + brakeAir * 0.168, 1.17 - 0.2 * brakeAir, -0.29)
       lastBrake = ticks
     }
@@ -138,7 +138,7 @@ export function service(stage: Stage) {
     const shake = unit(v / 16) * (0.51 + unit(6.7 * Math.abs(b.rollRate) + 0.33 * Math.abs(b.acceleration)))
     cabin(t, shake * (cab ? 0.12 : 0.038), 0.74 + 0.021 * v, 0.17)
     const scrub = unit(b.scrub + Math.max(0, Math.abs(angle(b.h - b.tail)) - 0.47) * 1.21) * unit(v / 6)
-    stage.motion(t, ticks, b.speed, run.impact, run.recoveries, scrub)
+    stage.motion(t, ticks, b.speed, run.collisionTick, run.recoveries, scrub)
     speed = v
     service = state
     previous = ticks

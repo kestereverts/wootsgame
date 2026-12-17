@@ -37,7 +37,7 @@ await inspect(
         click('practice')
         click(action)
         const start = performance.now()
-        while (!app.root.findByName(root)?.enabled) {
+        while (!app.root.findByName(root)?.enabled || !document.getElementById('cityLoad')?.hidden) {
           if (performance.now() - start > 120000) throw new Error(`Timeout preparing ${root}`)
           await frame('wait')
         }

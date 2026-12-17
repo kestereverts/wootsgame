@@ -1,16 +1,25 @@
-import { finishLine, kerb, sectorLength } from '../simulation/avenue.ts'
+import { finishLine, junctionOffset, kerb, railways, sectorLength } from '../simulation/avenue.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
-import type { Point } from '../world/mesh.ts'
+import type { ShopLight } from './emitters.ts'
 import { Fabric, finish as f, type Rect, type Streetscape } from './geometry.ts'
 import { pavement } from './pavement.ts'
 import { leakClub, panel } from './signs.ts'
+import type { StreetKit } from './street-kit.ts'
 
 const halfPi = Math.PI / 2
 const tube = [0xff3769, 0x24dcee, 0xffac29, 0xff34bd, 0x4c79fe, 0xff7c42, 0x48ffd9, 0xef3351]
 const canvas = [0xb43331, 0x14898d, 0xc96a32, 0xc13978, 0x326498, 0x822948, 0x269687, 0xed4953]
 const trim = 0x323346,
   black = 0x14141e
-function shop(b: Fabric, z: number, x: number, id: number, style: number, random: () => number) {
+function shop(
+  b: Fabric,
+  lights: ShopLight[],
+  z: number,
+  x: number,
+  id: number,
+  style: number,
+  random: () => number,
+) {
   const color = tube[id % 8] ?? 0xff396a
   const canopy = canvas[id % 8] ?? 0x992649
   const closed = random() < 0.18 && style !== 2
@@ -48,6 +57,7 @@ function shop(b: Fabric, z: number, x: number, id: number, style: number, random
   const width = serial < 0.216 ? 3.96 : 5.48 - 0.21 * Math.sin(z)
   const y = 4.36 + 0.19 * Math.sin(id + z)
   const lip = 0.36 + 0.39 * serial
+  if (lamp) lights.push({ x: x + lip + 0.019, y, z, width, height, color })
   b.use(lamp ? f.print : f.enamel).sign(
     panel(menu),
     [x + lip / 2, y, z],
@@ -186,7 +196,8 @@ function flats(b: Fabric, x: number, z: number, height: number, index: number) {
   b.use(f.metal).pole(trim, [x - 1.06, 5 + height, z - 2.71], [x - 1.06, 7.88 + height, z - 2.71], 0.032)
 }
 
-function arcade(index: number) {
+function arcade(index: number, kit: StreetKit) {
+  const lights: ShopLight[] = []
   const b = new Fabric(),
     random = stream(speedrunSeed, `arcade ${index}`)
   const style = index % 4
@@ -199,7 +210,7 @@ function arcade(index: number) {
     const id = pick === previous ? (pick + 3) % 8 : pick
     previous = id
     const edge = x - random() * 0.35
-    shop(b, z, edge, id, style, random)
+    shop(b, lights, z, edge, id, style, random)
     const tall = 8.32 + random() * 5.13
     if (!modern) flats(b, edge, z, tall, Math.floor(random() * 8))
     if (random() < (style === 2 ? 0.86 : 0.48)) {
@@ -233,14 +244,20 @@ function arcade(index: number) {
       -halfPi,
     )
   }
-  pavement(b, index)
-  return b
+  pavement(b, index, kit)
+  return { b, lights }
 }
 
-export async function shophouses(city: Streetscape, next: () => Promise<void>) {
+export async function shophouses(
+  city: Streetscape,
+  sources: ShopLight[],
+  next: () => Promise<void>,
+  kit: StreetKit,
+) {
   const rows = []
   for (let i = 0; i < 16; i++) {
-    rows.push(arcade(i).distanceMeshes(city.app, 108, 0.081))
+    const { b, lights } = arcade(i, kit)
+    rows.push({ mesh: b.distanceMeshes(city.app, 108, 0.081, [f.frond, f.trunk]), lights })
     await next()
   }
   const random = stream(speedrunSeed, 'street frontages')
@@ -259,98 +276,60 @@ export async function shophouses(city: Streetscape, next: () => Promise<void>) {
             : random() < 0.45
               ? 0
               : 3
-      const mesh = rows[style + 4 * Math.floor(random() * 4)]
-      if (!mesh) throw new Error('Empty arcade')
-      const row = city.add('Shop houses', mesh, s, 296, junction ? sign * 31 : 0)
+      const store = rows[style + 4 * Math.floor(random() * 4)]
+      if (!store) throw new Error('Empty arcade')
+      const row = city.add('Shop houses', store.mesh, s, 296, junction ? sign * 31 : 0)
+      if (!junction) {
+        for (const panel of store.lights)
+          sources.push({ ...panel, x: -sign * panel.x, z: -s - sign * panel.z })
+      }
       if (sign === 1) row.setLocalEulerAngles(0, 180, 0)
       if (junction) row.setLocalScale(1, 1, 0.62)
     }
   }
 }
 
-function bundle(b: Fabric, x: number, z: number, random: () => number) {
-  b.use(f.cement).box(0x827f7c, x, 5.61, z, 0.245, 11.22, 0.246, 0, 0.7)
-  const side = Math.sign(x)
-  b.use(f.metal)
-  for (const y of [5.82, 6.78, 9.12, 10.64]) {
-    b.box(trim, x, y, z, 1.44, 0.106, 0.12)
-    for (let k = 0; k < 4; k++) {
-      const a = x - 0.59 + k * 0.396
-      b.box(black, a, y + 0.138, z, 0.103, 0.272, 0.087)
-      b.box(0x45535d, a, y + 0.201, z, 0.169, 0.103, 0.16)
-      const sag = y > 8 ? 0.49 : 0.81
-      b.cable(black, [a, y + 0.25, z], [a, y + 0.25, z - 30], y > 8 ? 0.022 : 0.038, sag + random() * 0.66, 9)
+export function wires(city: Streetscape, kit: StreetKit) {
+  const pitch = kerb + 0.95
+  const trains = railways()
+  // Two sides with service drops, two without shopfronts and a double span for the rails.
+  const rows = []
+  for (let i = 0; i < 5; i++) {
+    const b = new Fabric()
+    for (const dir of [-1, 1]) {
+      const x = dir * pitch
+      kit.pole(b, x, 0, 0, 0, -dir)
+      if (i === 1 + dir) kit.transformer(b, x, 0, 0, 0, -dir)
+      else kit.loops(b, x, 0, 0, 0, -dir, 1, i % 2 ? dir : -dir)
+      if (i === 4) kit.railSpan(b, x, 0, 0, 0, -dir, 1, 2)
+      else {
+        const span = (i % 2 ? -dir : dir) > 0 ? kit.east : kit.west
+        span(b, x, 0, 0, 0, -dir)
+        if (i < 2)
+          for (let k = 0; k < 3; k++) {
+            b.use(f.matte).cable(
+              black,
+              [x - dir * 0.31, 5.55 + k * 0.547, 0],
+              [dir * 18.77, 5.74 + k * 0.294, -1.62 - (k + 1) * (i + 1) * 1.43],
+              0.015,
+              0.667 + k * 0.11,
+              7,
+            )
+          }
+      }
+      b.use(f.lamp).box(i % 2 ? 0xbfe9ff : 0xffce98, dir * 9.56, 8.45, 0, 0.9, 0.075, 0.39)
     }
+    rows.push(b.distanceMeshes(city.app, 55, 0.128, [f.wire]))
   }
-  b.box(trim, x + 0.025, 6.1, z + 0.216, 0.57, 0.45, 0.224)
-  for (const h of [1.73, 3.98, 5.016, 6.047]) {
-    b.box(0x373f42, x, h, z, 0.276, 0.071, 0.281)
-    b.box(0x767676, x - side * 0.166, h, z + 0.074, 0.087, 0.088, 0.062)
-  }
-  b.box(0x676758, x - side * 0.17, 1.36, z, 0.116, 0.451, 0.269)
-  b.box(0x151925, x - side * 0.233, 1.411, z, 0.013, 0.162, 0.148)
-  for (let i = 0; i < 4; i++) {
-    const u = x + 0.19 * side,
-      v = z - 0.112 + i * 0.069
-    b.openPole(black, [u, 0.197, v], [u, 4.617, v], 0.026, 0.027, 4)
-    b.cable(black, [u, 4.617, v], [x + 0.522 * side, 6.047, z + i * 0.15], 0.029, 0.49, 4)
-  }
-  if (Math.abs(z % 60) < 1) {
-    const u = x + side * 0.519,
-      v = z - 0.247
-    b.use(f.metal).box(0x7d7771, u, 7.85, v, 0.735, 1.36, 0.891)
-    for (let i = 0; i < 6; i++) {
-      b.bar(0x57595b, u - side * 0.391, 7.842, v - 0.35 + i * 0.14, 0.116, 1.098, 0.042)
-    }
-    for (const a of [-1, 0, 1]) {
-      const e = z + a * 0.275 - 0.23
-      b.openPole(0x29221e, [u, 8.48, e], [u, 8.87, e], 0.047, 0.062, 5)
-      b.cable(black, [u, 8.88, e], [u - side * 0.51, 9.21, e + 0.338], 0.019, 0.31, 4)
-    }
-    b.box(0x493f3a, x + 0.36 * side, 7.082, v, 1.13, 0.157, 1.039)
-  }
-  for (let i = 0; i < 9; i++) {
-    const y = 5.56 + i * 0.13
-    b.cable(
-      black,
-      [x - side * 0.43, y, z],
-      [x - side * (0.25 + random() * 0.45), y, z - 30],
-      0.017 + random() * 0.037,
-      random() + 0.636,
-      9,
-    )
-    if (i % 3 === 0)
-      b.cable(black, [x, y, z], [x + side * 4.4, 6.11 + random() * 3, z - 3 - i], 0.032, 0.57, 5)
-  }
-  for (const dz of [-1.12, -0.91, 0.54, 1.31, 1.44]) {
-    const radius = 0.27 + random() * 0.27
-    const y = 5.72 + random() * 0.42
-    const dx = x - side * 0.35
-    let last: Point = [dx, y - radius, z + dz]
-    for (let i = 1; i <= 9; i++) {
-      const a = (i / 9) * Math.PI * 2
-      const curr: Point = [
-        dx + 0.065 * Math.sin(a),
-        y - radius * Math.cos(a),
-        z + dz + radius * Math.sin(a) * 0.76,
-      ]
-      b.cable(black, last, curr, 0.043, 0, 1)
-      last = curr
-    }
-  }
-  b.pole(trim, [x, 7.41, z], [side * 11.87, 8.36, z], 0.063)
-  b.pole(trim, [side * 11.87, 8.36, z], [side * 9.67, 8.56, z], 0.063)
-  b.box(trim, side * 9.56, 8.55, z, 0.99, 0.156, 0.46)
-  b.use(f.lamp).box(z % 60 === 0 ? 0xffce98 : 0xbfe9ff, side * 9.56, 8.45, z, 0.9, 0.075, 0.39)
-}
-
-export function wires(city: Streetscape) {
-  const random = stream(speedrunSeed, 'utility poles')
-  const b = new Fabric()
-  for (const sign of [-1, 1]) for (let i = 0; i < 4; i++) bundle(b, sign * (kerb + 0.95), -i * 30, random)
-  const mesh = b.distanceMeshes(city.app, 132, 0.125)
-  for (let s = -240; s < finishLine + 360; s += 120) {
-    if (s >= 6120 && s < 6660) continue
-    city.add('Utility bundles', mesh, s + 60, 302, 0, 60)
+  const end = new Fabric()
+  for (const dir of [-1, 1]) kit.pole(end, pitch * dir, 0, 0, 0, -dir)
+  city.add('Cable terminus', end, 6120, 225)
+  for (let s = -240; s < finishLine + 360; s += 30) {
+    if ((s >= 6120 && s < 6660) || trains.some((t) => t.s === s)) continue
+    let index = Math.abs(s / 30) % 4
+    if (trains.some((t) => t.s === s + 30)) index = 4
+    else if (Math.abs(junctionOffset(s + 15)) < 30 || s >= 6660) index = 2 + (index % 2)
+    const row = rows[index]
+    if (row) city.add('Utility bundles', row, s + 15, 209, 0, 15)
   }
 }

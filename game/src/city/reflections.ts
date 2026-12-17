@@ -55,7 +55,7 @@ export function reflections(
   app: AppBase,
   camera: Entity,
   root: Entity,
-  bus: ReturnType<typeof fleet>,
+  bus: Awaited<ReturnType<typeof fleet>>,
   light: CityLight,
   sky: Texture,
 ) {
@@ -88,7 +88,7 @@ export function reflections(
     material.setParameter('reflectionOn', on)
   }
   const offset = new Vec3()
-  return (mode: BusCamera, q: Quality) => {
+  function update(mode: BusCamera, q: Quality) {
     const outside = (mode === 'chase' || mode === 'scenic') && q !== 'low'
     const inside = mode === 'saloon' || mode === 'kerb' || mode === 'cab'
     const opacity = inside ? 0.089 : 0.744
@@ -113,4 +113,5 @@ export function reflections(
       material.setParameter('reflectEnd', c ?? sky)
     }
   }
+  return { layer, update }
 }

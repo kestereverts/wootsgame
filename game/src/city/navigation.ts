@@ -57,7 +57,7 @@ function cue(bus: BusView, t: Text) {
   if (bus.service === 'lowered' || bus.service === 'lowering') return bus.openQueued ? t.lowering : t.board
   if (!bus.aligned && bus.impact && bus.ticks - bus.impact < 190) {
     if (bus.redLight) return signalState(bus.ticks) === 'red' ? t.redLight : ''
-    return t.hit
+    if (bus.obstruction) return t[bus.obstruction]
   }
   if (bus.missed) return t.missed
   if (bus.stop === 3 && bus.x > 485 && bus.x < parked.x + 14 && bus.z > 362) return t.parked

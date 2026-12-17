@@ -85,18 +85,30 @@ export function ironwork(app: AppBase) {
   return texture
 }
 
-export const inlays = `
+// Position the opening in the kerb and the grate on the asphalt from the same world coordinates.
+export const gutters = `
+fn gutterShift(x: f32) -> f32 {
+  return select(21.7, 0.0, x < 0.0);
+}
+fn drainZ(road: vec2f) -> f32 {
+  return centre(road.y + gutterShift(road.x) + 4.3, 17.1);
+}
+`
+
+export const inlays =
+  gutters +
+  `
 var drains: texture_2d<f32>;
 var drainsSampler: sampler;
 fn utility(road: vec2f, x: f32, d: f32, junction: f32, aa: f32) -> vec4f {
   let outlay = vec4f(0.0);
   if (d > 57.0 || abs(junction) < 28.0 || x > 12.16) { return outlay; }
-  let shift = select(21.7, 0.0, road.x < 0.0);
+  let shift = gutterShift(road.x);
   let row = floor((road.y + shift + 23.5) / 47.0);
   let r = hash(vec2f(row, shift));
   let lateral = select(select(10.91, 5.84, r > 0.33), 8.108, r > 0.64);
   let q = vec2f((x - lateral) * sign(road.x), centre(road.y + shift, 47.0) + r * 8.0 - 4.0);
-  let gutter = vec2f(x - 11.698, centre(road.y + shift + 4.3, 17.1));
+  let gutter = vec2f(x - 11.698, drainZ(road));
   let gate = max(abs(gutter.x) * 1.51, abs(gutter.y));
   let grid = gate < 0.408;
   let edge = select(length(q) - 0.392, gate - 0.368, grid);

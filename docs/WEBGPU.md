@@ -4,29 +4,45 @@
 
 [345 technique decisions](webgpu/TECHNIQUES.md) · [Feasibility tests and sources](webgpu/FEASIBILITY.md) · [Art direction](../ART-DIRECTION.md) · [Replay rules](CONVENTIONS.md#deterministic-runs)
 
-**Make Bangkok’s first rail crossing the showcase.** At 34 seconds the rider is braking at 14.7 m/s. Three seconds later the bike is stationary while the train keeps moving. Imagine a window’s reflection running along the flank of a taxi and briefly breaking as it passes behind a signal post. A tyre scatters the same light across a puddle. The clatter of the carriage moves from left to right. Turn your head and the light still comes from the window.
+**Watch Bangkok’s first rail crossing.** At 34 seconds the rider is braking at 14.7 m/s. Three seconds later the bike is stationary while the train keeps moving. Watch a window’s reflection run along the flank of the taxi. Its light catches the pickup and the puddle between them. Turn your head and the light still comes from the window.
 
-**Implemented.** All three jobs in the main game use the [WebGPU device](../game/src/graphics.ts) and native WGSL with PlayCanvas 2.24.4. The 120 Hz simulation, saved input traces and standalone prototypes are unchanged. See [migration measurements](PERFORMANCE.md#webgpu-migration) and [verification commands](../game/README.md#verification). The five goals below describe future work, starting with the moving window light.
+**Implemented.** All three jobs in the main game use the [WebGPU device](../game/src/graphics.ts) and native WGSL with PlayCanvas 2.24.4. The 120 Hz simulation, saved input traces and standalone prototypes are unchanged. See [migration measurements](PERFORMANCE.md#webgpu-migration), [crossing checks](PERFORMANCE.md#bangkok-moving-light-and-water) and [verification commands](../game/README.md#verification).
 
 **What worked in isolation.** PlayCanvas ran a combined depth, fog, reflection and lighting test with Bangkok High’s settings on Chrome, Firefox and WebKit on one Apple M5. The field mask drove an indirect draw with zero incorrect cells. A software ray tracer agreed with the CPU on all 12,288 building visibility tests. The GPU’s water-depth estimate stayed within 0.007 mm of the simulation throughout the reference ride. These results justify the next experiments. [Test conditions and limits](webgpu/FEASIBILITY.md) matter before drawing any conclusions about frame rate.
 
-![The current crossing from the helmet. The road, red barrier, carriage windows and mirrors are visible together.](art-direction/bangkok-commuters.webp)
+![Amber and blue carriage windows reflected in the taxi, the pickup and the road between them.](art-direction/bangkok-moving-light.webp)
 
-*The current game at the first crossing. Use this frame to check the location of the train, signal and mirrors. Judge the new light over the moving sequence.*
+*Helmet view at 36 s. Reproduce this frame in the production build with `CAPTURES=/tmp/bangkok SHOTS=36:1 bun tests/night-look.ts` from `game/`. The gallery copy uses `cwebp -m 6 -q 92`.*
+
+## Bangkok on Firefox for Windows
+
+On `04f559e`, two Bangkok pipelines could fail in `Device::create_render_pipeline` with `0x80070057`. A later invalid pipeline at submission and an audio context closing during teardown can follow that first error. Start with **Practice → Bangkok → Play** in a fresh, windowed Firefox profile. An adapter that supports double precision can conceal the problem.
+
+The [spray vertex shader](../game/src/bangkok/spray.ts) picked wheel radius and width using nested selections of scalar constants. Firefox’s translation through HLSL could introduce double-precision instructions, as in [wgpu issue 10925](https://github.com/gfx-rs/wgpu/issues/10925). Pairing the values as `vec2f` keeps those selections in single precision. The [browser regression](../game/tests/lighting-browser.ts) checks both compiled spray variants for the original pattern.
+
+To check the backend, capture the WGSL passed to `createShaderModule` for the suspended spray and tyre spray pipelines. Translate with Naga 30.0.0 targeting shader model 6.0 and compile the vertex entry with `dxc -HV 2018 -Ges -E vertexMain -T vs_6_0`. Inspect the DXIL for a double-precision requirement. The original build required doubles in two of the 45 distinct vertex and fragment stages captured during warm-up. The revised build required none.
+
+A direct D3D12 test compiled both shader pairs using Firefox 162.0.1’s DXC library. The Intel UHD 770 rejected both original pipelines and accepted both revised ones, including with 4× MSAA and RGBA16F blending. The RTX 5080 accepted both versions. Firefox itself ran both builds on the dual-GPU desktop and did not identify which adapter it selected. Six matched Firefox captures on Apple M5 were pixel-identical.
+
+### Black specks at the edges of the bike
+
+On `cc8fb60`, a side view at the Bangkok start produced flickering black pixels on the helmet, jacket and bike in Firefox 162.0.1 on Windows. The [lighting test](../game/tests/lighting-browser.ts) uses two nearby camera angles and checks the half-float scene texture before tone mapping. With 4× MSAA the pixel centre can be outside a triangle that covers one or more samples. Extrapolating the painted occlusion there can give a negative value. Its square root is invalid, and sharpening can spread the result across adjacent pixels.
+
+In the 1180 × 675 Intel UHD 770 capture, the original scene had 394 non-finite pixels at full resolution and 351 at 80% scale. At 80% the final image contained 1,269 pure black pixels. Disabling fog, ambient occlusion or rain did not clear the defect. Clamping the interpolated occlusion before the square root eliminated the invalid pixels with MSAA and sharpening still enabled. The revised build also bounds the vehicle colours and prevents negative incident colour from reaching the haze calculation. Across 23 captures per GPU at 100%, 90% and 80% scale, the UHD 770 and RTX 5080 produced no negative or non-finite scene values.
+
+The separate dotted lines on the footpath came from undersampling narrow tile joints. The [street shader](../game/src/bangkok/materials.ts) filters each axis using the projected footprint of a pixel, reducing contrast as the lines get narrower.
 
 ## Five things worth building
 
 ### 1. Bangkok · Every window has a source
 
-[Today](LEVEL-4.md#water-metal-and-light) the road has a live reflected view, two façade cameras supply the vehicles, a shadow camera follows the bike and tyre contacts already leave spray and a temporary wake. The train’s warm spill comes from a [moving mathematical pattern](../game/src/bangkok/practicals.ts). [Twelve nearby traffic records](../game/src/bangkok/moving-lights.ts) feed custom shaders.
+**Implemented in the crossing pass.** Four [carriages](../game/src/bangkok/trains.ts) with thirteen [openings per side](../game/src/bangkok/commuter.ts) provide 52 emitting panels facing the rider. At 18 m/s a carriage moves 30 cm per 60 Hz frame. The same windows drive the interior light, the projected highlights and the spill in rain, spray and fog. A live orthographic view adds the train body and passengers to reflections on High and Medium.
 
-**Next.** Give each train window, sign, headlamp and signal a stable ID with its position, shape, colour, power and timing. Four [carriages](../game/src/bangkok/trains.ts) with thirteen [openings per side](../game/src/bangkok/commuter.ts) give us 52 candidate light panels facing the rider. At 18 m/s a carriage moves 30 cm per 60 Hz frame. Expect soft, overlapping diffuse light and much sharper moving reflections on the wet surfaces.
+The [compute passes](../game/src/bangkok/clusters.ts) use world-space cells so the road, mirrors and main camera can share light selection even when the source leaves the screen. The GPU groups nearby vehicle lamps and illuminated shop signs, evaluates window visibility against the gate and traffic, and stores the result at four heights. The [water pass](../game/src/bangkok/ripples.ts) reconstructs spreading waves from the same contacts that seed the spray. The [drainage field](../game/src/simulation/water.ts) still owns the grip input.
 
-Keep the custom Bangkok materials. Start with the existing light selection for parity. Then use compute to list lights per screen tile. Add depth slices if the elevated road wastes work. Use storage buffers for the list and integrate large window highlights over their area. Keep warning lights deterministic. A visibility test decides what blocks each important light. Feed the same source records to the materials and local fog, with a single owner for each contribution. PlayCanvas’s built-in clustered lighting can serve its standard materials elsewhere. The custom night shaders need their own light evaluation.
+**Rain in motion.** The [monsoon pass](LEVEL-4.md#rain-in-the-streetlights) follows the camera’s translation and rotation. It uses the existing light volume, the headlamp shadow and the overhead structures to shade the drops. The closest layer shares impacts with the road. The game keeps the same falling drop count and render passes. [The headroom test](PERFORMANCE.md#bangkok-rendering-headroom) measures the cost at a fixed resolution.
 
-Keep the road plane and live rear camera. Test short hierarchical depth traces for close details on curved paint, then look up local captures for off-screen content. Test a software ray against a coarse vehicle or wall only when both estimates are unreliable. A ray hit needs a material and incident light before it can return a colour.
-
-Let the wheel history feed a small moving ripple grid, jets and mist. It should take a moment for a tyre path to fill, and the next vehicle should break the same water. The stationary [drainage field](../game/src/simulation/water.ts) still owns the grip input. Keep all displaced water cosmetic.
+**Next experiments.** Test short hierarchical depth traces for close details on curved paint and use local captures for off-screen content. Investigate temporal reconstruction only if it improves fine details in motion. Keep the existing MSAA path as a reference.
 
 **Proof.** Replay 28–40 seconds in helmet, tracking and chase views. Disable one window in a diagnostic run. Its contribution must disappear from the emitter, nearby paint, road and spray. Move a blocker between source and receiver, then look away from the train. Occlusion should change the light. Crossing the screen edge alone should leave the light in place. Repeat at the expressway exit and the bridge’s gold-to-cyan transition around 2:44. The signal, barrier and two consecutive traffic gaps must remain readable.
 
@@ -66,7 +82,7 @@ Build on [camera-aware mixing](../game/src/audio/voices.ts) and the [adaptive sc
 
 ## Delivery order
 
-Milestones 0–5 describe the migration and its acceptance checks. Use `abad1b4` as a separate visual reference. The current build contains a single rendering backend. The crossing in milestone 6 is the first new lighting experiment.
+Milestones 0–5 describe the migration and its acceptance checks. Use `abad1b4` as a separate visual reference. The current build contains a single rendering backend. Milestone 6 covers the first moving light and water implementation. Use `7430f6a` for the WebGPU comparison.
 
 | Milestone | Work and ownership | Ready when |
 | --- | --- | --- |
