@@ -15,6 +15,7 @@ import type { RideView } from '../simulation/bangkok.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Quality } from '../world/light.ts'
 import { coverWGSL } from './canopies.ts'
+import type { Kernel } from './compute.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, rainPattern } from './light.ts'
 import { beamWGSL } from './projector.ts'
@@ -235,13 +236,7 @@ function particles(
   return { mat, density }
 }
 
-export async function rain(
-  lights: Lights,
-  root: Entity,
-  detail: number,
-  camera: Entity,
-  signal: AbortSignal,
-) {
+export async function rain(lights: Lights, root: Entity, detail: number, camera: Entity, kernel: Kernel) {
   const shower = particles(lights, root, detail, 'Monsoon streaks', 14500, drops, 'rain')
   const spray = particles(lights, root, detail, 'Tyre spray', 27600, thrown, 'spray')
   // Halve the overlapping wisps. Each now uses the combined opacity of
@@ -254,7 +249,7 @@ export async function rain(
   shower.mat.setParameter('rainOrigin', rainOrigin)
   const wake = new Wake()
   const { map, wiped } = wake.texture(lights)
-  const waves = await ripples(lights.app, root, map, signal)
+  const waves = await ripples(lights.app, root, map, kernel)
   for (const { mat } of [spray, mist]) {
     mat.setParameter('contacts', map)
     mat.setParameter('emissionTick', 0)

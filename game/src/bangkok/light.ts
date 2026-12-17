@@ -12,6 +12,7 @@ import { output } from '../world/exposure.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
 import { clusters, gridWGSL, volumeWGSL } from './clusters.ts'
+import type { Kernel } from './compute.ts'
 import { elevated } from './guideway.ts'
 import { practicals } from './practicals.ts'
 import { beamWGSL, projector } from './projector.ts'
@@ -132,12 +133,16 @@ fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
   if (uniform.view_position.y > 0.0 && distanceToEye > 0.5 && min(uniform.view_position.y, p.y) < 5.1) {
     let count = min(distanceToEye,26.0);
     let march = (p-uniform.view_position) * (count / (3.0*distanceToEye));
+#ifdef LOW_LIGHTING
+    scatter = 3.0 * glowAt(uniform.view_position + march * 1.5);
+#else
     for (var i = 0; i<3; i++) {
       scatter += glowAt(uniform.view_position + march*(0.5+f32(i)));
     }
+#endif
     scatter *= 0.0018*count;
   }
-  return scatter + mix(c, fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
+  return scatter + mix(max(c, vec3f(0)), fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
 }
 fn centre(x: f32, period: f32) -> f32 {
   return x - period * floor(x / period + 0.5);
@@ -174,6 +179,10 @@ fn pools(p: vec3f, n: vec3f, rail: vec4f) -> vec3f {
   let shelter = viaductCover(-p.z);
   let fringe = 1.0 - smoothstep(5.0, 18.0, abs(l.z));
   let key = overhead(p) * level * fringe;
+#ifdef LOW_LIGHTING
+  let fill = vec3f(0.10, 0.12, 0.17) + bridgeTint(-p.z) * 0.38;
+  return key + fill * (0.8 + 0.4 * n.y) + glowAt(p) * (0.45 + 0.27 * n.y);
+#else
   let spill = vec3f(sign(p.x) * 16.42 - p.x, 4.2 - p.y, -centre(p.z + 1.0, 12.0));
   let side = 0.33 * vec3f(1.0, 0.615, 0.376) + neon(p) * (0.34 + 0.22 * cos(p.z * 0.54));
   let wrap = 0.24 + 0.76 * max(0.0, dot(n, normalize(spill)));
@@ -184,21 +193,23 @@ fn pools(p: vec3f, n: vec3f, rail: vec4f) -> vec3f {
   let skyFill = mix(vec3f(0.085, 0.139, 0.209), vec3f(0.078, 0.045, 0.023), shelter);
   let indirect = mix(vec3f(0.031, 0.029, 0.037), skyFill, 0.45 + 0.44 * n.y);
   return key + bounce * (1.0 - 0.86 * shelter) + indirect + practicalLight(p, n, shelter, rail);
+#endif
 }
 `
 
 export async function lights(
   app: AppBase,
   root: Entity,
-  signal: AbortSignal,
+  kernel: Kernel,
   maps: Maps,
   street: ReturnType<typeof reflections>,
+  low: boolean,
 ) {
   const pose = new Float32Array(4),
     weather = new Float32Array(4)
   const roof = new Float32Array(3)
   const materials: ShaderMaterial[] = []
-  const field = await clusters(app, root, signal)
+  const field = await clusters(app, root, kernel)
   const beam = projector(app)
   function bind(mat: ShaderMaterial) {
     field.bind(mat)
@@ -208,6 +219,7 @@ export async function lights(
     mat.setParameter('weather', weather)
     mat.setParameter('monsoon', maps.sky)
     mat.cull = CULLFACE_NONE
+    mat.setDefine('LOW_LIGHTING', low)
     mat.update()
     materials.push(mat)
     return mat
@@ -215,7 +227,14 @@ export async function lights(
   app.on('destroy', () => {
     for (const mat of materials) mat.destroy()
   })
-  function update(run: RideView, time: number) {
+  function update(run: RideView, time: number, simple: boolean) {
+    if (low !== simple) {
+      low = simple
+      for (const mat of materials) {
+        mat.setDefine('LOW_LIGHTING', low)
+        mat.update()
+      }
+    }
     field.update(run)
     roof.fill(10000)
     for (const line of elevated) {

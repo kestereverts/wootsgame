@@ -143,6 +143,8 @@ The [tyre history](src/bangkok/wake.ts) records wheel motion and contact wetness
 
 Bangkok prepares its camera pipelines before the practice clock starts. During a speedrun this happens one request at a time in the bus job. On High and Medium, [adaptive resolution](src/world/resolution.ts) can step the scene down to 90%, then 80% of each canvas dimension if frames keep arriving late. The cockpit, traffic lights, rain and water effects stay enabled. The HUD keeps its original resolution and photo mode restores the full scene. Use `?adaptive=0` on the dev server to compare a fixed resolution.
 
+Choose **Low** for integrated graphics. It uses a [fixed pixel budget](../docs/PERFORMANCE.md#low-on-integrated-graphics) and a single sample per pixel. In Bangkok the traffic still follows the same timetable. Cars use the street light volume, headlamp and storefront reflections for their paint, with smaller meshes beyond seven metres. Rain, spray, brake lamps and wet roads remain visible. Expect sharper stair steps on cables and railings than on Medium or High.
+
 Near the railway gates the renderer also checks for work backing up on the GPU. Queue delays alone can trigger only the first step. The game waits until traffic clears the crossing before restoring detail. See the [first-train measurements](../docs/PERFORMANCE.md#bangkok-practice-on-a-cold-gpu).
 
 Open the dev server with `?timings=1` and press **Esc** after a hitch or a drop in detail. The pause and results screens show the longest frame, its race time and counts over 25 and 50 ms. If the scene scaled down, the report also shows its lowest size and the time it first reached that size. The report stays in memory and resets with the next attempt. This readout is excluded from the production build.
@@ -166,6 +168,9 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 counting triangles on WebGPU render pass encoders, including instances and mip generation |
 | `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
 | `bun run headroom high` | Measure [rendering headroom](../docs/PERFORMANCE.md#bangkok-rendering-headroom) at nine fixed Bangkok views. Use `medium` or `low` for older hardware. |
+| `bun run headroom low --gpu-budget` | Require hardware WebGPU timestamps and check the 25 ms GPU budget at each view. |
+| `WEBGPU_HARDWARE=1 bun run benchmark low bangkok --check-pace` | Check Low at normal speed on a 60 Hz reference display. Replace `bangkok` with `bus` or omit it for the harvest. |
+| `bun run handover low` | Check single-sample background pipeline preparation and both switches on Low. Add `--check-pace` with `WEBGPU_HARDWARE=1` to flag clustered stalls. |
 | `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `cab` for the helmet view and live mirrors. |
 | `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
 | `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes prepare render and compute pipelines asynchronously with one request in flight. |

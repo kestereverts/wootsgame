@@ -20,6 +20,32 @@ await inspect(
     await page.locator('[data-do=practice]').click()
     await page.locator('[data-do=nightDemo]').click()
     await sceneReady(page)
+    const invalid = await page.evaluate(async () => {
+      const app = window.landscape
+      const eye = app.root.findByName('Player') as Entity
+      const hdr = Array.from(app.graphicsDevice.textures).find((t) => t.name === 'SceneColor')
+      if (!hdr || !eye.camera) throw new Error('Missing HDR camera')
+      const previous = app.autoRender
+      app.autoRender = false
+      try {
+        const counts = []
+        for (const angle of [0.58, 0.64]) {
+          eye.setPosition(-6.9 + 3.58 * Math.cos(angle), 2.1, 0.29 + 3.58 * Math.sin(angle))
+          eye.lookAt(-6.9, 0.97, -0.36)
+          eye.camera.fov = 43
+          app.render()
+          // Check before tone mapping turns NaNs into ordinary black pixels.
+          const data = await hdr.read(0, 0, hdr.width, hdr.height, { immediate: true })
+          if (!(data instanceof Uint16Array)) throw new Error('Expected half-float scene colour')
+          counts.push(data.reduce((n, value) => n + Number((value & 0x7c00) === 0x7c00), 0))
+        }
+        return counts
+      } finally {
+        app.fire('update', 0)
+        app.autoRender = previous
+      }
+    })
+    assert.deepEqual(invalid, [0, 0], 'Non-finite HDR values around the bike')
     await page.keyboard.press('c')
     const result = await page.evaluate(
       async ({

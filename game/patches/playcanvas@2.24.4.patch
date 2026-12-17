@@ -592,3 +592,162 @@ index 369b35e..a9682a5 100644
 +                depth: this.depth,
 +                transientDepth: this.depth
              });
+diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d61504988b2e4 100644
+--- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -17,6 +17,7 @@
+ 	linearSampler = null;
+ 	constructor(device) {
+ 		this.device = device;
++		this.mipChains = new WeakMap();
+ 		this.getShader("2d");
+ 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+ 	}
+@@ -105,9 +106,16 @@
+ 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
+ 		const firstFace = layer ?? 0;
+ 		const lastFace = layer === void 0 ? numFaces : layer + 1;
+-		const srcViews = [];
++		// Render targets regenerate the same chain every frame. A new native texture
++		// after resize or recovery must never reuse the old views or bindings.
++		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++			chain = { pipeline, sampler, views: [], groups: [] };
++			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++		}
++		const { views, groups } = chain;
+ 		for (let face = firstFace; face < lastFace; face++) {
+-			srcViews[face] = webgpuTexture.createView({
++			views[face] ??= webgpuTexture.createView({
+ 				dimension: "2d",
+ 				baseMipLevel: 0,
+ 				mipLevelCount: 1,
+@@ -117,7 +125,8 @@
+ 		const commandEncoder = device.getCommandEncoder();
+ 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+ 			for (let face = firstFace; face < lastFace; face++) {
+-				const dstView = webgpuTexture.createView({
++				const index = i * numFaces + face;
++				const dstView = views[index] ??= webgpuTexture.createView({
+ 					dimension: "2d",
+ 					baseMipLevel: i,
+ 					mipLevelCount: 1,
+@@ -131,10 +140,9 @@
+ 					}]
+ 				});
+ 				passEncoder.setPipeline(pipeline);
+-				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+ 				passEncoder.draw(4);
+ 				passEncoder.end();
+-				srcViews[face] = dstView;
+ 			}
+ 		}
+ 		device.pipeline = null;
+diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 481db06f57929ee57fa96a293b007d6ee3553617..aab3673aa7b52f0ae33c4cd72b76cf60efbc9ccb 100644
+--- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -44,6 +44,7 @@
+      */
+     __publicField(this, "linearSampler", null);
+     this.device = device;
++    this.mipChains = new WeakMap();
+     this.getShader("2d");
+     this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+   }
+@@ -180,9 +181,16 @@
+     const firstFace = layer ?? 0;
+     const lastFace = layer === void 0 ? numFaces : layer + 1;
+     Debug.assert(firstFace >= 0 && lastFace <= numFaces, `MipmapRenderer: layer ${layer} is out of range for texture ${texture.name}`);
+-    const srcViews = [];
++    // Render targets regenerate the same chain every frame. A new native texture
++    // after resize or recovery must never reuse the old views or bindings.
++    let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++    if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++      chain = { pipeline, sampler, views: [], groups: [] };
++      if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++    }
++    const { views, groups } = chain;
+     for (let face = firstFace; face < lastFace; face++) {
+-      srcViews[face] = webgpuTexture.createView({
++      views[face] ??= webgpuTexture.createView({
+         dimension: "2d",
+         baseMipLevel: 0,
+         mipLevelCount: 1,
+@@ -193,7 +201,8 @@
+     DebugGraphics.pushGpuMarker(device, "MIPMAP-RENDERER");
+     for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+       for (let face = firstFace; face < lastFace; face++) {
+-        const dstView = webgpuTexture.createView({
++        const index = i * numFaces + face;
++        const dstView = views[index] ??= webgpuTexture.createView({
+           dimension: "2d",
+           baseMipLevel: i,
+           mipLevelCount: 1,
+@@ -208,10 +217,9 @@
+         });
+         DebugHelper.setLabel(passEncoder, `MipmapRenderer-PassEncoder_${i}`);
+         passEncoder.setPipeline(pipeline);
+-        passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++        passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+         passEncoder.draw(4);
+         passEncoder.end();
+-        srcViews[face] = dstView;
+       }
+     }
+     DebugGraphics.popGpuMarker(device);
+diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d61504988b2e4 100644
+--- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -17,6 +17,7 @@
+ 	linearSampler = null;
+ 	constructor(device) {
+ 		this.device = device;
++		this.mipChains = new WeakMap();
+ 		this.getShader("2d");
+ 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+ 	}
+@@ -105,9 +106,16 @@
+ 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
+ 		const firstFace = layer ?? 0;
+ 		const lastFace = layer === void 0 ? numFaces : layer + 1;
+-		const srcViews = [];
++		// Render targets regenerate the same chain every frame. A new native texture
++		// after resize or recovery must never reuse the old views or bindings.
++		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++			chain = { pipeline, sampler, views: [], groups: [] };
++			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++		}
++		const { views, groups } = chain;
+ 		for (let face = firstFace; face < lastFace; face++) {
+-			srcViews[face] = webgpuTexture.createView({
++			views[face] ??= webgpuTexture.createView({
+ 				dimension: "2d",
+ 				baseMipLevel: 0,
+ 				mipLevelCount: 1,
+@@ -117,7 +125,8 @@
+ 		const commandEncoder = device.getCommandEncoder();
+ 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+ 			for (let face = firstFace; face < lastFace; face++) {
+-				const dstView = webgpuTexture.createView({
++				const index = i * numFaces + face;
++				const dstView = views[index] ??= webgpuTexture.createView({
+ 					dimension: "2d",
+ 					baseMipLevel: i,
+ 					mipLevelCount: 1,
+@@ -131,10 +140,9 @@
+ 					}]
+ 				});
+ 				passEncoder.setPipeline(pipeline);
+-				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+ 				passEncoder.draw(4);
+ 				passEncoder.end();
+-				srcViews[face] = dstView;
+ 			}
+ 		}
+ 		device.pipeline = null;

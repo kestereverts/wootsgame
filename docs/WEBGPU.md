@@ -24,6 +24,14 @@ To check the backend, capture the WGSL passed to `createShaderModule` for the su
 
 A direct D3D12 test compiled both shader pairs using Firefox 162.0.1’s DXC library. The Intel UHD 770 rejected both original pipelines and accepted both revised ones, including with 4× MSAA and RGBA16F blending. The RTX 5080 accepted both versions. Firefox itself ran both builds on the dual-GPU desktop and did not identify which adapter it selected. Six matched Firefox captures on Apple M5 were pixel-identical.
 
+### Black specks at the edges of the bike
+
+On `cc8fb60`, a side view at the Bangkok start produced flickering black pixels on the helmet, jacket and bike in Firefox 162.0.1 on Windows. The [lighting test](../game/tests/lighting-browser.ts) uses two nearby camera angles and checks the half-float scene texture before tone mapping. With 4× MSAA the pixel centre can be outside a triangle that covers one or more samples. Extrapolating the painted occlusion there can give a negative value. Its square root is invalid, and sharpening can spread the result across adjacent pixels.
+
+In the 1180 × 675 Intel UHD 770 capture, the original scene had 394 non-finite pixels at full resolution and 351 at 80% scale. At 80% the final image contained 1,269 pure black pixels. Disabling fog, ambient occlusion or rain did not clear the defect. Clamping the interpolated occlusion before the square root eliminated the invalid pixels with MSAA and sharpening still enabled. The revised build also bounds the vehicle colours and prevents negative incident colour from reaching the haze calculation. Across 23 captures per GPU at 100%, 90% and 80% scale, the UHD 770 and RTX 5080 produced no negative or non-finite scene values.
+
+The separate dotted lines on the footpath came from undersampling narrow tile joints. The [street shader](../game/src/bangkok/materials.ts) filters each axis using the projected footprint of a pixel, reducing contrast as the lines get narrower.
+
 ## Five things worth building
 
 ### 1. Bangkok · Every window has a source

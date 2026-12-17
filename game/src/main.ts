@@ -16,6 +16,7 @@ import { hz } from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
 import { Journey, type Mode, Playback, Recorder, type Replay, readReplay } from './simulation/replay.ts'
 import { text } from './text.ts'
+import { FrameCadence } from './world/cadence.ts'
 import { landscape } from './world/index.ts'
 
 const settings = preferences()
@@ -620,6 +621,17 @@ function game(
   }
   if (import.meta.env.DEV && new URLSearchParams(location.search).get('timings') === '1')
     frameTimes(app, journey, () => screen, loader, scene.sceneScale)
+  const cadence = new FrameCadence()
+  const tick = app.tick
+  app.tick = (timestamp, xr) => {
+    if (settings.quality !== 'low' || screen !== 'playing' || !app.autoRender || app.timeScale !== 1)
+      cadence.reset()
+    else if (timestamp !== undefined && !cadence.ready(timestamp)) {
+      app.requestAnimationFrame()
+      return
+    }
+    tick(timestamp, xr)
+  }
   const pacing = app.on('frameupdate', (ms: number) => {
     if (!night?.root.enabled || waitingForRide()) return
     if (screen === 'photo') scene.pace(0, 'photo')
@@ -639,6 +651,7 @@ function game(
   })
   app.on('update', update)
   app.on('destroy', () => {
+    app.tick = tick
     queueSample.off()
     pacing.off()
     lost.off()

@@ -13,6 +13,7 @@ import { Harvest, headerTime, type View } from '../simulation/harvest.ts'
 import { assets, type SceneAtlas } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
+import { CompilationBudget } from './compilation.ts'
 import { verge } from './crops.ts'
 import { exposure, type Lighting } from './exposure.ts'
 import { fence } from './fence.ts'
@@ -109,6 +110,7 @@ export async function landscape(app: AppBase) {
   let citySun: Entity | undefined
   const harvestSun = light.sun.light
   const harvestShadows = harvestSun.castShadows
+  const budget = new CompilationBudget()
   async function prepare(service: BusView, preheat: boolean) {
     const { buildCity } = await import('../city/index.ts')
     const city = await buildCity(
@@ -119,7 +121,7 @@ export async function landscape(app: AppBase) {
       sky,
       light,
       service,
-      preheat,
+      preheat ? budget : undefined,
       !!frame && q !== 'low',
     )
     citySun = city.sun
@@ -131,7 +133,16 @@ export async function landscape(app: AppBase) {
   app.root.addChild(avenue)
   async function prepareNight(preheat: boolean) {
     const { buildBangkok } = await import('../bangkok/index.ts')
-    const night = await buildBangkok(app, camera, avenue, detail.id, rear.id, preheat, q, frame)
+    const night = await buildBangkok(
+      app,
+      camera,
+      avenue,
+      detail.id,
+      rear.id,
+      preheat ? budget : undefined,
+      q,
+      frame,
+    )
     atlases.night.push(night.atlas)
     return night
   }

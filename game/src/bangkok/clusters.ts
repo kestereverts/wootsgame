@@ -11,7 +11,7 @@ import {
 } from 'playcanvas'
 import { crossingSetback } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
-import { kernel } from './compute.ts'
+import type { Kernel } from './compute.ts'
 import { armLength, bending, gateX, lampOffset, lampY, lampZ, mastInset, pivotY } from './crossing.ts'
 import {
   coachLength,
@@ -242,9 +242,9 @@ fn glowAt(p: vec3f) -> vec3f {
 }
 `
 
-export async function clusters(app: AppBase, root: Entity, signal: AbortSignal) {
-  const gather = await kernel(app, signal, 'Street light clusters', build)
-  const shade = await kernel(app, signal, 'Street light volume', volume)
+export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
+  const gather = await kernel('Street light clusters', build)
+  const shade = await kernel('Street light volume', volume)
   const device = app.graphicsDevice
   const scene = new Emitters()
   const records = new StorageBuffer(

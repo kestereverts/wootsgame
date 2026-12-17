@@ -5,6 +5,8 @@ import { inspect, sceneReady } from './preview.ts'
 
 const quality = process.argv[2] ?? 'high'
 assert.ok(['high', 'medium', 'low'].includes(quality))
+const budget = process.argv.includes('--gpu-budget')
+if (budget) assert.equal(quality, 'low', 'The integrated GPU budget applies to Low')
 const shots = [
   [10, 0],
   [34, 0],
@@ -25,7 +27,7 @@ await inspect(
     await page.locator('[data-do=nightDemo]').click()
     await sceneReady(page)
     const results = await page.evaluate(
-      async ({ shots, hz }) => {
+      async ({ shots, hz, budget }) => {
         const app = window.landscape
         const device = app.graphicsDevice
         const context = document.querySelector('canvas')?.getContext('webgpu')
@@ -34,6 +36,19 @@ await inspect(
         if (!gpu || gpu.adapterInfo.isFallbackAdapter) throw new Error('Hardware WebGPU required')
         const queue = gpu.queue
         const scene = Array.from(device.textures).find((texture) => texture.name === 'SceneColor')
+        const profiler = device.gpuProfiler
+        const durations = new Map<number, number>()
+        const report = profiler.report
+        if (budget) {
+          if (!gpu.features.has('timestamp-query')) throw new Error('GPU budget requires timestamp queries')
+          if (scene || device.samples !== 1) throw new Error('Expected single-sampled Low canvas')
+          profiler.report = (version: number, passes: number[], ms: number | undefined) => {
+            report.call(profiler, version, passes, ms)
+            if (passes?.length && ms !== undefined && Number.isFinite(ms) && ms > 0)
+              durations.set(version, ms)
+          }
+          profiler.enabled = true
+        }
         const clock = document.getElementById('clock')
         const cycle = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         for (let i = 0; i < 4; i++) cycle()
@@ -48,37 +63,72 @@ await inspect(
           last = tick
           camera = view
           const timings: number[] = []
-          for (let batch = 0; batch < 11; batch++) {
+          const frames = budget ? 5 : 8
+          const batches = budget ? 4 : 11
+          const versions: number[] = []
+          for (let batch = 0; batch < batches; batch++) {
             const start = performance.now()
-            for (let i = 0; i < 8; i++) {
+            for (let i = 0; i < frames; i++) {
               app.fire('update', 0)
               app.render()
+              if (budget && batch > 0) versions.push(device.renderVersion)
             }
             await queue.onSubmittedWorkDone()
-            if (batch >= 2) timings.push((performance.now() - start) / 8)
+            if (!budget && batch >= 2) timings.push((performance.now() - start) / frames)
+          }
+          if (budget) {
+            // Timestamp readbacks can arrive after queue completion, out of submission order.
+            const end = performance.now() + 5000
+            while (profiler.pastFrameAllocations.size && performance.now() < end)
+              await new Promise((resolve) => setTimeout(resolve, 10))
+            for (const version of versions) {
+              const ms = durations.get(version)
+              if (!ms) throw new Error(`Missing GPU time for frame ${version}`)
+              timings.push(ms)
+            }
           }
           timings.sort((a, b) => a - b)
-          const median = timings[4]
+          const median = timings[Math.floor(timings.length / 2)]
           if (!median || device.isContextLost()) throw new Error('Invalid batch')
           rows.push({
             clock: clock?.textContent,
             camera: view ? 'helmet' : 'chase',
             width: scene?.width ?? device.width,
             height: scene?.height ?? device.height,
-            medianMs: Number(median.toFixed(2)),
-            spareMsAt60Hz: Number((1000 / 60 - median).toFixed(2)),
+            medianMs: budget ? median : Number(median.toFixed(2)),
+            samples: timings.length,
+            ...(budget
+              ? { spareMsAt30Hz: Number((1000 / 30 - median).toFixed(2)) }
+              : { spareMsAt60Hz: Number((1000 / 60 - median).toFixed(2)) }),
           })
+        }
+        if (budget) {
+          profiler.enabled = false
+          profiler.report = report
         }
         return { width: device.width, height: device.height, rows }
       },
-      { shots, hz },
+      { shots, hz, budget },
     )
+    console.log(
+      quality,
+      budget ? 'GPU timestamps' : 'fixed-resolution render batches',
+      JSON.stringify(results.rows),
+    )
+    if (budget)
+      assert.ok(
+        results.width * results.height <= 737_280 && results.width * results.height > 730_000,
+        'Use a viewport large enough to exercise the full Low pixel budget',
+      )
     for (const [i, row] of results.rows.entries()) {
       assert.equal(row.clock, time((shots[i]?.[0] ?? 0) * hz))
       assert.equal(row.width, results.width)
       assert.equal(row.height, results.height)
+      if (budget) {
+        assert.equal(row.samples, 15)
+        assert.ok(row.medianMs <= 25, `${row.clock} ${row.camera} exceeds 25 ms on Low`)
+      }
     }
-    console.log(quality, 'fixed-resolution render batches', JSON.stringify(results.rows))
     await page.evaluate(() => window.landscape.destroy())
   },
   async (page) => {

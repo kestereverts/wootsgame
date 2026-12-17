@@ -147,7 +147,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   else {
     var rough = 0.53;
     var metal = 0.0;
-    var surface = paint.rgb;
+    var surface = saturate(paint.rgb);
     switch k {
       case 1: { rough = 0.187; metal = 0.136; }
       case 2, 20: { rough = 0.097; metal = 0.18; surface *= 0.218; }
@@ -169,7 +169,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     rough = mix(rough, 0.076, beads.z * wet);
     surface = mix(surface, surface * vec3f(0.66, 0.62, 0.56) + vec3f(0.039, 0.032, 0.024), splashed * 0.498);
     rough = clamp(rough + 0.056 * splashed + 0.048 * (salt - 0.59), 0.089, 0.709);
+#ifdef LOW_LIGHTING
+    let reflection = surroundings(world, reflect(ray, n), rough);
+    let f0 = mix(vec3f(0.05), surface, metal);
+    let spill = glowAt(world) + vec3f(0.13, 0.17, 0.25);
+    light = surface * (spill * (0.63 + 0.37 * n.y) + ledWhite * headlight(world));
+    light += reflection * fresnel(f0, dot(n, -ray)) + lampGlint(world, n, -ray, f0, rough);
+#else
     light = bodyLight(world, n, ray, surface, rough, metal, 0.0, 1.0);
+#endif
     if (k == 9 || k == 10) { light += surface * (0.084 + headlight(world) * 0.537); }
     if (k == 13 || k == 19) { light += surface * 0.263; }
     if (k == 8) { light *= 0.68; }
@@ -267,12 +275,12 @@ export async function traffic(
   const rearBike = row(lights, root, 'scooter', mat, scooterShape, ' · mirror', rear, true)
   const beamCar = row(lights, root, 'compact', mat, carShape, ' · shadow', lights.beam.layer, true)
   const beamBike = row(lights, root, 'scooter', mat, scooterShape, ' · shadow', lights.beam.layer, true)
-  return (run: RideView, helmet: boolean) => {
+  return (run: RideView, helmet: boolean, simple: boolean) => {
     const eye = camera.getPosition()
     const ray = camera.forward
     const device = lights.app.graphicsDevice
     const angle = Math.tan(((camera.camera?.fov ?? 65) * Math.PI) / 360)
-    const range = Math.min(32, Math.max(14.5, 10.8 / angle)) ** 2
+    const range = simple ? 7 ** 2 : Math.min(32, Math.max(14.5, 10.8 / angle)) ** 2
     const halfWidth = (angle * device.width) / device.height
     const span = 1 / Math.max(0.16, Math.hypot(ray.x, ray.z))
     for (const v of run.traffic) {

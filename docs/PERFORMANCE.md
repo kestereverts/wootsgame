@@ -16,7 +16,92 @@ The main game loads the field first, then Luxembourg and Bangkok on demand. Each
 | Vehicle simulation | Fixed 120 Hz | Replay the same steering and braking inputs at 30 and 60 fps. Compare the path, stopping distance and split times. |
 | Handovers | Zero loading screens | Keep the clock running. Check each vehicle change for stalled input, missing scenery and shader compilation hitches. |
 
-Report intervals over 50 ms separately. A good average can hide a hitch just as the player turns into the bakery yard. The Apple M5 is our first reference machine. We still need a representative lower-end laptop and real phone measurements.
+Report intervals over 50 ms separately. A good average can hide a hitch just as the player turns into the bakery yard. Use Apple M5 with Chrome for the 1080p High reference and Intel UHD 770 with Windows Firefox for Low. The latter is a desktop integrated GPU. Battery-powered laptops and phones still need their own measurements.
+
+## Low on integrated graphics
+
+Budget one frame at 30 fps as **33.3 ms**. Aim to finish the GPU work within **25 ms** in demanding views. This leaves roughly one quarter of the interval for variation, other GPU clients and presentation. CPU submission and GPU execution overlap. Check the delivered frame rate separately. Faster devices can render above 30 fps.
+
+| Check | Budget | Measurement |
+| --- | --- | --- |
+| Bangkok GPU work | ≤ 25 ms median at **each** fixed view | Use WebGPU timestamps from the first to last pass of the same submitted frame. Check the chase and helmet views at the first train and include the third train at 2:23. |
+| Live pace | ≥ 30 fps per job, p95 ≤ 33.5 ms on a 60 Hz display | Drive the first speedrun with sound. Record p50, p95, p99, worst, and every interval over 50 ms. Check the first seconds of each job, both handovers and each train separately. |
+| Stalls | Fewer than three intervals over 50 ms within any second | Flag clusters even when the average passes. Revisit single event-linked stalls at the same tick in a second run. Keep cold and warm runs separate. Report isolated outliers on shared hardware. |
+| Scene | ≤ 737,280 pixels, one sample per pixel | Verify actual attachment sizes after startup, resize, quality changes and recovery. Keep the HUD at display resolution. |
+| Reflection mipmaps | Zero new bind groups per frame for unchanged targets after warm-up | Check every preset. Resizing, replacing a device or changing the filter can require new bindings. |
+| Gameplay | Identical commands, results, traffic and collision timing | Compare the same replay at 120 simulation ticks per second. Inspect headlamps, brake lamps, lane gaps, signals, the moving barrier and road reflections in motion. |
+
+These are hardware targets. The software adapter checks correctness only. Keep the existing download, geometry, draw, memory and handover limits for all presets. Keep Medium and High at 1.8 and 2.7 million pixels respectively with four samples on the HDR scene.
+
+### Why this budget
+
+On 17 December 2026, Firefox 162 on Windows rendered the original Low preset on Intel UHD 770 at 1304 × 766 in a 1472 × 865 viewport. The 10 s chase view took 34.8 ms after warm-up. At 36 s it took 61.9 ms, including 56.6 ms for the main pass. The third train took 54.6 ms. These are medians of 15 GPU timestamp samples per pose on the built-in Bangkok ride.
+
+At 36 s, hiding rain and spray saved 0.4 ms. Hiding the train bodies and glass saved 4.3 ms. Hiding nearby traffic saved 23.2 ms. Skipping the per-pixel vehicle light loop saved 18.3 ms and dropping 4× MSAA saved 12.5 ms. The savings overlap. These isolation tests kept the simulation running with the same traffic.
+
+The prototype kept the vehicles visible, simplified their lighting, used the existing middle-distance meshes beyond 7 m and disabled MSAA. At the original size it took 29.8 ms at the first train. At 1121 × 659 it took 24.0 ms there and 23.0 ms at the third. This sets the initial pixel ceiling. Cutting resolution alone to 939 × 551 still took 39.7 ms at the first train.
+
+### Repeating the checks
+
+Build in `game/` and use the following checks separately. The automated browser runner uses Chrome. Record the browser, GPU, refresh rate, viewport and actual scene size alongside each result. On hybrid systems confirm the GPU used by the browser process in the operating system.
+
+```sh
+bun run build
+bun run headroom low --gpu-budget
+WEBGPU_HARDWARE=1 bun run benchmark low --check-pace
+WEBGPU_HARDWARE=1 bun run benchmark low bus --check-pace
+WEBGPU_HARDWARE=1 bun run benchmark low bangkok --check-pace
+WEBGPU_HARDWARE=1 bun run handover low --check-pace
+```
+
+The [fixed views](../game/tests/headroom.ts) use the built-in Bangkok ride. At each pose discard five renders, then measure 15 frames in three batches. Match asynchronous timestamps by render version. Missing samples, a smaller viewport that bypasses the intended cost, or one over-budget median fail the check. Without `--gpu-budget` the same command measures CPU submission through GPU completion. Firefox can batch completion notifications, so do not substitute that measurement for GPU timestamps.
+
+The [pace check](../game/tests/benchmark.ts) requires hardware, normal speed and profiling off. Run on a quiet machine. Keep faster replays for resource checks. The [handover check](../game/tests/handover.ts) covers background compilation and overlap. Its optional pace check looks for clustered stalls in the measured sections. Also drive a cold **Start speedrun** with sound and shader disk cache disabled, using the [first-run procedure](#speedrun-background-loading).
+
+### Low rendering and pacing
+
+The [canvas](../game/src/graphics.ts) is single-sampled. On Medium and High, the [HDR scene](../game/src/world/exposure.ts) still uses 4× MSAA before the final fullscreen pass. [Background warm-up](../game/src/city/warm.ts) matches the sample count of the actual scene. Switching presets changes the existing materials, meshes and targets without restarting the run.
+
+On Low, [traffic](../game/src/bangkok/traffic.ts) samples the existing light volume and retains the headlamp, streetlamp highlights and angle-dependent reflections. Only the nearest 7 m use the full vehicle meshes. The [street](../game/src/bangkok/light.ts) uses the same volume for indirect light and takes one sample along the viewing ray for mist. Storefront captures shrink from 672 × 224 to 384 × 128. Signal timing, rain, spray and the live wet road stay in place.
+
+In the Windows test, Firefox sometimes delivered a 4 ms animation callback immediately after a 33 ms frame. More GPU submissions during these bursts made the intervals uneven. The [Low frame loop](../game/src/world/cadence.ts) looks for at least three gaps below 11 ms and three above 24 ms within half a second. It then waits for a callback at least 15 ms after the last accepted one. PlayCanvas receives the entire elapsed interval and the simulation still steps at 120 Hz. Six seconds without repeated late frames releases the guard. Pausing or leaving Low clears it immediately. Steady 60, 120 and 240 Hz streams pass through unchanged.
+
+### Intel UHD 770 reference · 17 December 2026
+
+The Windows runs used Firefox 162.0.1 in a fresh profile with the low-power adapter requested. Windows process counters confirmed game allocations on Intel in a dual-GPU desktop. The test harness kept the game active when the automated window lacked keyboard focus. Fixed views used manual renders. The live test used normal animation callbacks and keyboard events at the [recorded command ticks](../game/tests/bangkok-route.ts), with audio off.
+
+| Bangkok pose | Original Low, 1304 × 766 | New Low, 1120 × 658 | GPU budget |
+| --- | ---: | ---: | ---: |
+| Open road, 0:10 | 34.84 ms | 17.49 ms | 25 ms |
+| First train, 0:36 | 61.94 ms | 18.48 ms | 25 ms |
+| First train, helmet | — | 17.53 ms | 25 ms |
+| Third train, 2:23 | 54.60 ms | 17.89 ms | 25 ms |
+
+All nine fixed views on the final build and an extra close pass at 0:18 were within budget. The highest median was 19.86 ms at that close pass. The windowed live ride used a 1119 × 658 canvas. It completed all 22,019 ticks in 3:03.492 with 110 close passes and zero impacts. With binding reuse, **10,110 game intervals averaged 55.2 fps**. Median, p95, p99 and maximum were 16.66, 25.00, 29.18 and 50.00 ms. No game interval exceeded 50 ms. A separate wall-clock trace between update calls recorded two gaps over 50 ms, peaking at 52 ms. Neither trace measures physical display scanout.
+
+### Native memory outside the engine counters
+
+Track the GPU process's private bytes and committed GPU memory during a complete ride, including the first and last minute. Compare with the whole adapter before interpreting per-process shared memory. On this desktop the latter exceeded the entire adapter's reported usage. Investigate sustained growth even if the engine fits the resource limits.
+
+PlayCanvas tracked about 273 MiB throughout the Intel ride. Before the fix, Firefox's GPU process reached about 7 GiB of private memory. A 320-frame control created 7,764 bind groups and added 481 MiB of committed GPU memory. Suppressing texture and buffer uploads did not stop the growth. Reusing the mip views and groups reduced a 320-frame sample to 120 groups across the renderer with no increase in committed GPU memory. In the revised full ride, 28 samples six seconds apart measured 1,552–1,724 MiB private and 1,107–1,232 MiB committed. Those process figures include browser overhead and are specific to this machine.
+
+The [engine patch](../game/patches/playcanvas@2.24.4.patch) retains mip views and bind groups by native texture, pipeline, sampler, array layer and mip level. It still draws every level. The [crossing test](../game/tests/bangkok-browser.ts) checks reuse after switching High → Medium → Low → High on the same queued traffic. The [device recovery suite](../game/tests/webgpu-browser.ts) exercises replacement of the underlying resources.
+
+### Chrome controls · Apple M5
+
+Separate normal-speed Low replays with camera switches on 17 December used a 1920 × 1080 viewport and a 1144 × 643 scene. These measurements cover the revised renderer and mip binding cache. The connected run below also exercises the later changes to work scheduling.
+
+| Job | FPS | Frame ms, median / p95 / p99 / worst | Over 50 ms | Draws, median / peak | Peak triangles | MiB, textures / tracked |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Harvest | 59.97 | 16.7 / 16.7 / 16.8 / 83.3 | 1 | 97 / 144 | 975,156 | 67.0 / 89.3 |
+| Line 10 | 59.99 | 16.7 / 16.7 / 16.8 / 49.9 | 0 | 140 / 194 | 1,297,728 | 83.0 / 195.8 |
+| Bangkok | 60.00 | 16.7 / 16.7 / 16.8 / 16.8 | 0 | 111 / 155 | 741,414 | 170.2 / 273.0 |
+
+All three met the pacing and resource budgets. The harvest outlier occurred about 120.4 seconds into the run. The separate handover check, including overlapping scenes, peaked at 178.1 MiB of textures and 370.8 MiB tracked on Low, and 235.2 and 428.4 MiB on High.
+
+Ten matched Bangkok captures at 1120 × 630 on each of Medium and High were pixel-identical to both baseline captures. Low deliberately changes sampled lighting and edges. The motion check covered the pass through traffic, the first train in chase and helmet views, and the third crossing.
+
+The final compressed build estimate was 4,700,972 bytes before Bangkok, including 490,610 bytes of JavaScript. The deferred renderer used 74,907 of 75,000 bytes and its art used 4,990,217 of 5,000,000 bytes. Both fit with little margin. The separate audio allowance is unchanged.
 
 ## Resource budgets
 
@@ -215,6 +300,37 @@ The second ride held the first three seconds at or below 16.8 ms. It drew 3,701 
 At that revision the [practice check](../game/tests/practice-browser.ts) separately forced sustained pressure to reach the former half-resolution floor, checked that photo mode restored full size, and held the first GPU completion back for three frames on both Play and Watch. Firefox 162 and the system WebKit view rendered six fixed views with core WebGPU features. Those are image checks only.
 
 ## Speedrun background loading
+
+### Keeping the start immediate on slow compilers
+
+Start driving immediately. Prepare Line 10 during the harvest and Bangkok from four seconds into the bus job. Practice keeps its existing loading screen.
+
+On Windows Firefox 162 with Intel UHD 770, a cold Low speedrun averaged 57.6 fps overall but missed the stall budget. In the first 14 seconds of field time, 118 background render pipeline requests coincided with 44 frames over 50 ms. Holding the first compilation back in a diagnostic run left one. The bus opening had another 35 while Bangkok loaded. Mozilla tracks a [related report on asynchronous pipeline creation](https://bugzilla.mozilla.org/show_bug.cgi?id=2071605). Check actual intervals even when every request uses the asynchronous API.
+
+The [warm-up](../game/src/city/warm.ts) prepares the passes each camera uses. Low skips the disabled bus window reflections. The other presets filter those reflections by layer membership. Use the city sun for city shadows. Shadow bias is part of the WebGPU pipeline key, and the field sun left 15 shadow pipelines to build at the bus cut. Warming the driver’s body before its head matches the vertex layout chosen when the bus first appears.
+
+The [compilation budget](../game/src/world/compilation.ts) measures each request against the number of frames that advanced while it was pending. A wait over 50 ms that also exceeds the 30 fps allowance for those frames plus one activates spacing for the rest of the session. A slow promise alone can still leave the road smooth. Leave 400 ms plus ten times the last request duration before submitting more work, up to 3 seconds. Double this interval on the longer bus leg, which has fewer requests. The same pacing covers Bangkok's compute pipelines. Gameplay never waits for the timer.
+
+The reference harvest takes about 168 seconds and the bus trip about 229 seconds. Limit intentional spacing to 120 and 165 seconds respectively to leave time for construction, compilation and faster routes. The renderer can still use a pipeline immediately if the player reaches it first. Spacing cannot shorten an individual driver stall.
+
+On 17 December the Chrome handover checks used 123 background render requests on Low and 147 on High, down from 165 and 181. Both prepared four compute pipelines with one outstanding request at most, zero failures and no synchronous requests from the warm-up passes. The bus cut needed one new pipeline for the articulated joint, down from 18. No new shadow pipeline was needed at the cut.
+
+On the Intel desktop, the last Line 10 request finished at **1:45.408**, before the bus handover at 2:48.458. The last Bangkok request finished at **5:23.950**, before the bike handover at 6:37.100. The following Windows results compare two immediate-start runs on the lighter Low renderer. Both used the same route, with audio off. The first run held the menu animation still before starting. The final run allowed it to play and started at the first opportunity.
+
+| Firefox section | Earlier frames over 50 ms | Final frames over 50 ms | Final p95 | Final worst |
+| --- | ---: | ---: | ---: | ---: |
+| First 14 s in the field | 44 | 7 | 25.0 ms | 545.8 ms |
+| Remaining field before the cut | 0 | 29 | 20.8 ms | 450.0 ms |
+| Bus handover, ±1 s | 2 | 1 | 16.7 ms | 245.8 ms |
+| Bus seconds 1–18 | 35 | 3 | 16.7 ms | 250.0 ms |
+| Remaining bus before the cut | 0 | 24 | 20.8 ms | 666.6 ms |
+| Bike handover, ±1 s | 0 | 0 | 33.3 ms | 37.5 ms |
+| Remaining Bangkok ride | 0 | 1 | 25.0 ms | 58.3 ms |
+| Entire speedrun | 81 | 65 | 20.8 ms | 666.6 ms |
+
+The final speedrun averaged 58.36 fps over 34,376 game intervals. It had zero loading frames, the same recorded inputs and splits, and no three stalls in any one-second window. **Cold Firefox still has long individual stalls.** Most of the improvement in the openings came from moving work later. The slowest background request took 680 ms. A warm replay cannot establish the cold result.
+
+In a fresh Chrome profile on the M5, the final Low speedrun started immediately with sound and music enabled, a 1920 × 1080 viewport and the shader disk cache disabled. Keyboard transitions reproduced the 09:40.592 finish, all 69,671 ticks, every bus and district split, 110 close passes and zero impacts. **34,832 frames averaged 59.99 fps** with 16.7 / 16.7 / 16.8 / 33.4 ms median, p95, p99 and maximum. Both handovers had zero loading frames. The first train window from 0:28 to 0:42 of the ride peaked at 16.8 ms.
 
 ### Keeping the field responsive on older laptops
 

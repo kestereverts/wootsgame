@@ -2,6 +2,7 @@ import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type Texture } from 'playc
 import type { BusView } from '../simulation/bus.ts'
 import { streets } from '../simulation/streets.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
+import type { CompilationBudget } from '../world/compilation.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { blocks } from './blocks.ts'
 import { type BusCamera, type Direction, viewpoints } from './cameras.ts'
@@ -34,7 +35,7 @@ export async function buildCity(
   sky: Texture,
   shared: Surfaces,
   service: BusView,
-  preheat: boolean,
+  preheat: CompilationBudget | undefined,
   hdr: boolean,
 ) {
   const abort = new AbortController()
@@ -69,7 +70,7 @@ export async function buildCity(
     }
     const next = () => {
       stage()
-      return sceneStep(app, abort.signal, preheat)
+      return sceneStep(app, abort.signal, !!preheat)
     }
     // Keep the first field frames free of long construction tasks. In
     // practice the clock is stopped, so finish the same batches immediately.
@@ -121,7 +122,9 @@ export async function buildCity(
     const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)
-    if (preheat) warm(app, root, hdr, { rear })
+    if (!light.sun.light) throw new Error('Missing city light')
+    if (preheat)
+      warm(app, root, hdr, { rear, detail, sun: light.sun.light.light, reflected: reflect.layer }, preheat)
     const view = viewpoints(app, camera)
     function update(
       run: BusView,
@@ -152,7 +155,7 @@ export async function buildCity(
       rail(mode === 'high')
       signals(run)
       light.update(run, q)
-      reflect(mode, q)
+      reflect.update(mode, q)
       return mode
     }
     return { root, update, sun: light.sun, atlas }

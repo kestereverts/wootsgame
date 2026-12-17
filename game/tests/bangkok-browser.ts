@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type { Entity } from 'playcanvas'
+import type { Entity, WebgpuGraphicsDevice } from 'playcanvas'
 import previous from '../src/bangkok/night-v4.json'
 import forward from '../src/bangkok/night-v5.json'
 import { recordKey, time } from '../src/records.ts'
@@ -12,6 +12,56 @@ import weave from './fixtures/bangkok-return-v5.json'
 import { keyboard } from './keyboard.ts'
 import { inspect, retryMemory, sceneReady } from './preview.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
+
+function crossingQuality() {
+  const app = window.landscape
+  const device = app.graphicsDevice as WebgpuGraphicsDevice
+  const scene = [...device.targets].find((t) => t.colorBuffer?.name === 'SceneColor')
+  const storefront = [...device.textures].find((t) => t.name === 'West frontage')
+  // Engine VRAM misses native allocations from rebuilding the same mip bindings each frame.
+  const mips = device.mipmapRenderer
+  const generate = mips.generate
+  const create = GPUDevice.prototype.createBindGroup
+  let chains = 0,
+    groups = 0
+  mips.generate = function (texture, layer, filter) {
+    if (layer === undefined) return generate.call(this, texture, layer, filter)
+    chains++
+    GPUDevice.prototype.createBindGroup = function (descriptor) {
+      groups++
+      return create.call(this, descriptor)
+    }
+    try {
+      generate.call(this, texture, layer, filter)
+    } finally {
+      GPUDevice.prototype.createBindGroup = create
+    }
+  }
+  try {
+    app.render()
+  } finally {
+    mips.generate = generate
+  }
+  if (chains < 3 || groups) throw new Error(`${chains} warm mip chains created ${groups} bind groups`)
+  let close = 0,
+    total = 0
+  const rows = app.root.findByName('Bangkok')?.children ?? []
+  for (const row of rows) {
+    if (!/^Traffic · \w+( · (close|distant))?$/.test(row.name)) continue
+    const count = (row as Entity).render?.meshInstances[0]?.instancingCount ?? 0
+    if (row.name.endsWith(' · close')) close += count
+    total += count
+  }
+  const taxi = app.root.findByName('Traffic · taxi') as Entity
+  return {
+    close,
+    total,
+    simple: taxi.render?.meshInstances[0]?.material?.getDefine('LOW_LIGHTING'),
+    storefront: storefront?.width,
+    samples: (scene ?? device.backBuffer)?.samples,
+    pixels: device.width * device.height,
+  }
+}
 
 const key = recordKey(night.mode, night.seed)
 await inspect(
@@ -339,6 +389,35 @@ await inspect(
     await drive(5 * hz)
     await capture('crossing')
     assert.match((await text('tip')) ?? '', /gates/)
+    for (let i = 0; i < 4; i++) await press('c')
+    await press('Escape')
+    await click('settings')
+    const traffic = async () => {
+      await frame()
+      return page.evaluate(crossingQuality)
+    }
+    const high = await traffic()
+    assert.ok(high.total > 0 && high.close > 0 && high.samples === 4 && !high.simple)
+    assert.equal(high.storefront, 672)
+    await click('quality')
+    const medium = await traffic()
+    assert.equal(medium.samples, 4)
+    assert.equal(medium.simple, false)
+    assert.equal(medium.storefront, 672)
+    assert.equal(medium.total, high.total)
+    await click('quality')
+    const low = await traffic()
+    assert.equal(low.samples, 1)
+    assert.equal(low.simple, true)
+    assert.equal(low.storefront, 384)
+    assert.ok(low.pixels <= 737_280)
+    assert.ok(low.close < high.close)
+    assert.equal(low.total, high.total)
+    await click('quality')
+    assert.deepEqual(await traffic(), high)
+    await click('back')
+    await click('resume')
+    assert.equal(await text('clock'), time(36 * hz))
     await drive(night.ticks - 36 * hz)
     assert.equal(await text('resultTitle'), 'Replay complete')
     await click('home')

@@ -8,7 +8,7 @@ import {
   Texture,
 } from 'playcanvas'
 import { hz } from '../simulation/harvest.ts'
-import { kernel } from './compute.ts'
+import type { Kernel } from './compute.ts'
 import { history, slots } from './wake.ts'
 
 const spacing = 6
@@ -95,9 +95,9 @@ fn wheelWaves(p: vec2f) -> vec4f {
 }
 `
 
-export async function ripples(app: AppBase, root: Entity, contacts: Texture, signal: AbortSignal) {
-  const scatterWaves = await kernel(app, signal, 'Tyre wave fronts', scatter)
-  const gradient = await kernel(app, signal, 'Water normals', resolve)
+export async function ripples(app: AppBase, root: Entity, contacts: Texture, kernel: Kernel) {
+  const scatterWaves = await kernel('Tyre wave fronts', scatter)
+  const gradient = await kernel('Water normals', resolve)
   const device = app.graphicsDevice
   const crest = new StorageBuffer(device, size * rows * 4, BUFFERUSAGE_COPY_DST)
   const waves = new Texture(device, {

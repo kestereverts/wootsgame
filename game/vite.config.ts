@@ -20,6 +20,7 @@ const shared = defineConfig({
               const text = (compact[i] ?? q.value.raw)
                 .replace(/^[ \t]+/gm, '')
                 .replace(/ *([,;=()*{}+<>|&]) */g, '$1')
+                .replace(/(?<=[\s(,=+*/<>-])0\.(?=\d)/g, '.')
               if (text !== q.value.raw)
                 parts.push({ start: q.start + 1, end: q.end - (q.tail ? 1 : 2), text })
             }

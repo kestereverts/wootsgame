@@ -3,6 +3,7 @@ import { recordKey, time } from '../src/records.ts'
 import { dischargeTime, hz } from '../src/simulation/harvest.ts'
 import { night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
+import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, sceneReady } from './preview.ts'
 import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
@@ -62,6 +63,7 @@ const city = process.argv.includes('bus') || bike
 const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
+const checkPace = checkLowPace(settings)
 await inspect(async (page) => {
   await page.evaluate(
     ({ record, key, quality }) => {
@@ -138,7 +140,9 @@ await inspect(async (page) => {
         return [0.5, 0.95, 0.99, 1].map((q) => Number(v[Math.ceil(v.length * q) - 1]?.toFixed(2)))
       }
       let textures = 0,
-        memory = 0
+        memory = 0,
+        elapsedMs = 0
+      const stalls: number[] = []
       const scene = Array.from(app.graphicsDevice.textures).find((texture) => texture.name === 'SceneColor')
       const sceneSizes = new Map<number, { width: number; height: number; frames: number }>()
       window.submitted = 0
@@ -152,6 +156,7 @@ await inspect(async (page) => {
         draws: number[]
         triangles: number[]
         over50ms: number
+        stalls: number[]
         engineMiB: number
         textureMiB: number
         sceneSizes: { width: number; height: number; frames: number }[]
@@ -160,6 +165,8 @@ await inspect(async (page) => {
         const timer = setTimeout(() => reject(new Error('Replay timeout')), 350000)
         function sample() {
           const ms = app.stats.frameTime
+          elapsedMs += ms
+          if (ms > 50) stalls.push(elapsedMs)
           const target = scene ?? app.graphicsDevice
           const size = sceneSizes.get(target.width)
           if (size) size.frames++
@@ -200,11 +207,12 @@ await inspect(async (page) => {
             width,
             height,
             frames: frames.length,
-            fps: (frames.length * 1000) / frames.reduce((a, b) => a + b, 0),
+            fps: (frames.length * 1000) / elapsedMs,
             frameMs: metrics(frames),
             draws: metrics(draws),
             triangles: metrics(triangles),
-            over50ms: frames.filter((t) => t > 50).length,
+            over50ms: stalls.length,
+            stalls,
             engineMiB: memory / 1048576,
             textureMiB: textures / 1048576,
             sceneSizes: Array.from(sceneSizes.values()),
@@ -248,7 +256,13 @@ await inspect(async (page) => {
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
   assert.ok((result.triangles[0] ?? 0) > 0)
-  if ((result.frameMs[1] ?? Infinity) > 16.7 || result.over50ms) {
+  const p95 = result.frameMs[1] ?? Infinity
+  if (checkPace) {
+    checkStalls(result.stalls)
+    assert.ok(result.fps >= 30, `Low averaged ${result.fps.toFixed(1)} fps`)
+    assert.ok(p95 <= 33.5, `Low p95 was ${p95} ms`)
+  }
+  if (p95 > (settings === 'low' ? 33.5 : 16.7) || result.over50ms) {
     console.warn('Check p95 and hitches against a run on the same hardware.')
   }
   if (

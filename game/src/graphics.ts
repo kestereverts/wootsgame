@@ -20,7 +20,8 @@ class Graphics extends WebgpuGraphicsDevice {
   private readonly fail: Failure
 
   constructor(canvas: HTMLCanvasElement, fail: Failure) {
-    super(canvas, { antialias: true, alpha: false })
+    // Medium and High resolve MSAA in CameraFrame. Low draws straight to this canvas.
+    super(canvas, { antialias: false, alpha: false })
     this.fail = fail
     this.on('devicelost', this.detach, this)
     this.on('devicerestorefailed', fail)

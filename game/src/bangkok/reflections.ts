@@ -66,7 +66,7 @@ export function reflections(app: AppBase, root: Entity) {
       target.destroy()
       map.destroy()
     })
-    return { map, camera }
+    return { map, camera, target }
   }
   const rail = strip(0)
   rail.camera.enabled = false
@@ -106,7 +106,12 @@ export function reflections(app: AppBase, root: Entity) {
       rail.camera.setLocalPosition(0, 2.5, zTrack + 5 * side[0])
       rail.camera.setLocalEulerAngles(0, distance >= 0 ? 0 : 180, 0)
     }
-    const step = pixels / (halfWidth * 2)
+    const width = detailed ? pixels : 384
+    if (left.map.width !== width) {
+      left.target.resize(width, width / 3)
+      right.target.resize(width, width / 3)
+    }
+    const step = width / (halfWidth * 2)
     const z = -Math.round(s * step) / step
     centre[0] = z
     centre[1] = Math.min(1, Math.max(0, Math.min((s - 6145) / 32, (6700 - s) / 32)))

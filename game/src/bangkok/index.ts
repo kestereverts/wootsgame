@@ -12,11 +12,13 @@ import { warm } from '../city/warm.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
+import type { CompilationBudget } from '../world/compilation.ts'
 import { readHead } from '../world/faces.ts'
 import type { Quality } from '../world/light.ts'
 import { carriageway } from './asphalt.ts'
 import { roofs } from './canopies.ts'
 import { cockpit } from './cockpit.ts'
+import { kernels } from './compute.ts'
 import { director, ducatij, replayAngle } from './ducatij.ts'
 import { interchanges, viaducts } from './expressway.ts'
 import { Streetscape } from './geometry.ts'
@@ -51,14 +53,14 @@ export async function buildBangkok(
   root: Entity,
   detail: number,
   rear: number,
-  preheat: boolean,
+  preheat: CompilationBudget | undefined,
   quality: Quality,
   frame: CameraFrame | null,
 ) {
   const controller = new AbortController()
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
-  const next = () => sceneStep(app, controller.signal, preheat)
+  const next = () => sceneStep(app, controller.signal, !!preheat)
   try {
     function image(name: string) {
       return new Asset(`Bangkok · ${name}`, 'texture', { url: `./textures/${name}.webp` }, { srgb: false })
@@ -113,10 +115,11 @@ export async function buildBangkok(
     await next()
     const street = reflections(app, root)
     const atlas = await printAtlas(app, next)
+    const kernel = kernels(app, controller.signal, preheat)
     const light = await lights(
       app,
       root,
-      controller.signal,
+      kernel,
       {
         sky: texture(sky),
         flats: texture(flats),
@@ -136,13 +139,14 @@ export async function buildBangkok(
         signs: atlas.texture,
       },
       street,
+      quality === 'low',
     )
     await next()
     const reflected = new Layer({ name: 'Reflected traffic' })
     app.scene.layers.insert(reflected, 1)
     const rider = await ducatij(light, root, vehicle.resource, detail, reflected.id, next)
     await next()
-    const water = await rain(light, root, detail, camera, controller.signal)
+    const water = await rain(light, root, detail, camera, kernel)
     await next()
     const air = scattering(root, light.beam.node)
     const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
@@ -184,7 +188,7 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, !preheat)
+    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, preheat)
     if (!preheat) {
       await prepared
       controller.signal.throwIfAborted()
@@ -206,7 +210,7 @@ export async function buildBangkok(
       const seconds = run.ticks / hz
       if (run.ticks === 0) idle += elapsed
       if (direction === 'replay' || run.ticks > 0) idle = 0
-      light.update(run, seconds + idle)
+      light.update(run, seconds + idle, q === 'low')
       lens(run, mode === 'cab', seconds + idle)
       const eye = rider.update(run, mode === 'cab')
       light.beam.update()
@@ -214,7 +218,7 @@ export async function buildBangkok(
       view(run, eye, mode, look, direction, pan, tilt, zoom)
       city.update(run.s)
       nearCrossing = street.update(run.s, light.track, q !== 'low')
-      vehicles(run, mode === 'cab')
+      vehicles(run, mode === 'cab', q === 'low')
       trains(run)
       metro(run.s, seconds)
       ferris(seconds)

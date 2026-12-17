@@ -200,9 +200,11 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     panel += edgeStain(tex.y, 1.0, 0.003, 0.009) * 0.19;
     let groundColor = vec3f(0.127, 0.109, 0.089);
     if (kind ==${finish.tile}) {
-      let e = abs(fract(tex * vec2f(1.72, 2.29)) - 0.5);
-      panel = 0.64 * smoothstep(0.464, 0.497, max(e.x, e.y));
-      panel += 0.12 * hash(floor(tex * vec2f(1.72, 2.29)));
+      let tiles = vec2f(1.72,2.29);
+      let e = abs(fract(tex * tiles) - 0.5);
+      let span = clamp((abs(texDx) + abs(texDy)) * tiles, vec2f(0.039), vec2f(1.0));
+      let grout = smoothstep(vec2f(0.5) - span, vec2f(0.5), e) / span;
+      panel = 0.025 * max(grout.x, grout.y) + 0.12 * hash(floor(tex * tiles));
     } else if (kind ==${finish.kerb}) {
       let crown = select(0.228,0.403,abs(p.x)<2.0);
       let edge = 1.0-smoothstep(0.0,0.065,crown-p.y);

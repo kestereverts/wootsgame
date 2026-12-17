@@ -85,7 +85,7 @@ await inspect(async (page) => {
   await page.waitForFunction(() => window.peak() > 0.001)
   await click('settings')
   await capture('settings')
-  for (const pixels of [1_800_000, 1_000_000, 2_700_000]) {
+  for (const pixels of [1_800_000, 737_280, 2_700_000]) {
     await click('quality')
     await frame()
     const area = await page.evaluate(
