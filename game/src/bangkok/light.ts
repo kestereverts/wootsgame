@@ -14,6 +14,7 @@ import { coverWGSL } from './canopies.ts'
 import { clusters, gridWGSL, volumeWGSL } from './clusters.ts'
 import type { Kernel } from './compute.ts'
 import { elevated } from './guideway.ts'
+import { nightWGSL } from './night.generated.ts'
 import { practicals } from './practicals.ts'
 import { beamWGSL, projector } from './projector.ts'
 import type { reflections } from './reflections.ts'
@@ -107,32 +108,21 @@ const ice: vec3f = vec3f(0.098, 0.638, 0.89);
 const orchid: vec3f = vec3f(0.952, 0.053, 0.27);
 const amber: vec3f = vec3f(1.0, 0.417, 0.12);
 const midnight: vec3f = vec3f(0.004, 0.01, 0.024);
-fn noise2d(p: vec2f) -> f32 {
+${nightWGSL}fn noise2d(p: vec2f) -> f32 {
   let a = floor(p);
   var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(a), hash(a + vec2f(1.0, 0.0)), f.x), mix(hash(a + vec2f(0.0, 1.0)), hash(a + 1.0), f.x), f.y);
 }
 fn sky(d: vec3f) -> vec3f {
-  let u = atan2(d.x, -d.z) * 0.15915494 + 0.57;
-  let v = clamp(0.957 - 1.11 * asin(clamp(d.y, -1.0, 1.0)), 0.015, 0.993);
-  var c = textureSampleLevel(monsoon, monsoonSampler, vec2f(u, v), 0.0).rgb;
-  c = c * c * vec3f(0.335, 0.339, 0.396);
-  return mix(c, midnight, smoothstep(0.86, 1.0, d.y));
+  return monsoonSkyColour(textureSampleLevel(monsoon, monsoonSampler, monsoonSkyCoordinates(d), 0.0).rgb, d, midnight);
 }
 fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
-  let air = 1.0 - exp2(-max(0.0, distanceToEye - 3.0) * (0.0079 - 0.0043 * smoothstep(12.0, 97.0, p.y)));
-  let low = 1.0 - smoothstep(0.2, 15.0, p.y);
-  let veil = exp2(-distanceToEye * 0.012);
-  let red = smoothstep(4610.0, 4820.0, -p.z) * (1.0 - smoothstep(5740.0, 6050.0, -p.z));
-  let gold = viaductCover(-p.z);
-  var fog = mix(vec3f(0.021, 0.048, 0.077), vec3f(0.019, 0.032, 0.056), smoothstep(10.0, 62.0, p.y));
-  fog += low * (0.67 + 0.33 * sin(p.z * 0.039 + p.x * 0.082)) * mix(vec3f(0.014, 0.019, 0.023), vec3f(0.067, 0.009, 0.005), red);
-  fog = mix(fog, vec3f(0.085, 0.044, 0.026), gold);
+  let air = nightAir(p, distanceToEye, viaductCover(-p.z));
   var scatter = vec3f(0);
   if (uniform.view_position.y > 0.0 && distanceToEye > 0.5 && min(uniform.view_position.y, p.y) < 5.1) {
-    let count = min(distanceToEye,26.0);
-    let march = (p-uniform.view_position) * (count / (3.0*distanceToEye));
+    let walk = scatterStep(p, uniform.view_position, distanceToEye);
+    let march = walk.xyz;
 #ifdef LOW_LIGHTING
     scatter = 3.0 * glowAt(uniform.view_position + march * 1.5);
 #else
@@ -140,21 +130,15 @@ fn haze(c: vec3f, p: vec3f, distanceToEye: f32) -> vec3f {
       scatter += glowAt(uniform.view_position + march*(0.5+f32(i)));
     }
 #endif
-    scatter *= 0.0018*count;
+    scatter *= 0.0018*walk.w;
   }
-  return scatter + mix(max(c, vec3f(0)), fog, air) + vec3f(0.012, 0.021, 0.022) * low * (1.0 - veil) * veil;
+  return nightHaze(c, air, scatter);
 }
 fn centre(x: f32, period: f32) -> f32 {
   return x - period * floor(x / period + 0.5);
 }
 fn neon(p: vec3f) -> vec3f {
-  let k = sin(p.z * 0.066 + sin(p.z * 0.117) * 1.3 + p.x * 0.15);
-  let old = smoothstep(4650.0, 4920.0, -p.z) * (1.0 - smoothstep(5770.0, 6160.0, -p.z));
-  let sign = mix(orchid, ice, smoothstep(-0.4, 0.4, k));
-  let fashion = smoothstep(3550.0, 3820.0, -p.z) * (1.0 - smoothstep(4320.0, 4540.0, -p.z));
-  var tone = mix(sign, mix(amber, orchid, 0.34 + 0.21 * k), old);
-  tone = mix(tone, mix(vec3f(0.29, 0.094, 1.0), orchid, 0.5 + 0.31 * k), fashion);
-  return mix(tone, vec3f(1.0, 0.303, 0.086), viaductCover(-p.z));
+  return neonTone(p, viaductCover(-p.z), orchid, ice, amber);
 }
 fn overhead(p: vec3f) -> vec3f {
   let pole = floor(-p.z / 30.0 + 0.5);

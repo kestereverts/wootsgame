@@ -7,12 +7,12 @@ import {
   Mesh,
   MeshInstance,
   SHADERLANGUAGE_WGSL,
-  ShaderChunks,
   StandardMaterial,
   Vec3,
 } from 'playcanvas'
 import type { View } from '../simulation/harvest.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
+import { displaceWorldPosition } from './extensions.ts'
 
 export function chaff(app: AppBase, layer: number) {
   const mesh = new Mesh(app.graphicsDevice)
@@ -40,23 +40,22 @@ export function chaff(app: AppBase, layer: number) {
   material.twoSidedLighting = false
   material.shaderChunksVersion = '2.24'
   const chunks = material.getShaderChunks(SHADERLANGUAGE_WGSL)
-  const transform = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_WGSL).get('transformVS')
-  if (!transform?.includes('return posW;')) throw new Error('Unsupported chaff transform')
   const varyings = 'varying particleUV: vec2f;\nvarying opacity: f32;\nvarying straw: f32;\n'
-  chunks.set(
-    'transformVS',
+  displaceWorldPosition(
+    material,
     varyings +
       `
       var<private> particleUV: vec2f;
       var<private> opacity: f32;
       var<private> straw: f32;
+      #ifndef VIEWMATRIX
+      #define VIEWMATRIX
       uniform matrix_view: mat4x4f;
+      #endif
       uniform dawnTime: f32;
       uniform amount: f32;
-` +
-      transform.replace(
-        'return posW;',
-        `
+`,
+    `
         let phase = localPos.z * 6.283;
         straw = step(0.24, fract(localPos.x * 23.0));
         let age = fract(localPos.y + uniform.dawnTime * (0.43 + 0.17 * localPos.z + straw * 0.48));
@@ -71,8 +70,7 @@ export function chaff(app: AppBase, layer: number) {
         posW = modelMatrix * vec4f(p, 1.0);
         posW = vec4f(posW.xyz + (vec3f(offset, 0.0) * mat3x3f(uniform.matrix_view[0].xyz, uniform.matrix_view[1].xyz, uniform.matrix_view[2].xyz)), posW.w);
         opacity = uniform.amount * smoothstep(0.0, 0.11, age) * (1.0 - smoothstep(0.24, 1.0, age)) * mix(0.054, 0.87, straw);
-        return posW;`,
-      ),
+`,
   )
   chunks.set(
     'litUserMainEndVS',

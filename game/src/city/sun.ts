@@ -10,15 +10,18 @@ import {
   LAYERID_WORLD,
   SEMANTIC_POSITION,
   SHADERLANGUAGE_WGSL,
-  ShaderChunks,
   ShaderMaterial,
   StandardMaterial,
   type Texture,
   Vec3,
 } from 'playcanvas'
+import { lines } from '../shaders/filtering.ts'
+import { painted } from '../shaders/numerics.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { elevation, offset, stops } from '../simulation/streets.ts'
+import { cityAirWGSL } from '../world/daylight.generated.ts'
 import { enabled, output } from '../world/exposure.ts'
+import { attenuateShadows } from '../world/extensions.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
@@ -43,16 +46,11 @@ fn contact(delta: vec2f, direction: vec2f, sectionLength: f32) -> f32 {
 `
 
 const atmosphere = `
-let depth = max(0.0, rangeToEye - 8.0);
-let intoSun = pow(max(0.0, dot(ray, uniform.sunVector)), 6.0);
 let pier = uniform.archStone;
-let layers = smoothstep(56.0, 305.0, depth);
-let mist = (1.0 - exp(-depth * (0.00076 + layers * 0.00093 + 0.00029 * intoSun))) * (1.0 - 0.62 * pier);
-let low = 1.0 - smoothstep(-66.0, -21.0, world.y);
-let pool = low * (1.0 - exp(-depth * 0.009)) * (1.0 - 0.49 * pier);
-var veil = mix(vec3f(0.128, 0.182, 0.276), vec3f(0.475, 0.358, 0.269), intoSun);
-veil += vec3f(0.13, 0.135, 0.17) * pool;
-color = mix(color, veil, clamp(mist + 0.49 * pool, 0.0, 0.94));
+let haze = cityHaze(color, rangeToEye, ray, uniform.sunVector, world.y, pier);
+let depth = haze.depth;
+let intoSun = haze.intoSun;
+color = haze.color;
 if (uniform.luxMist > 0.5 && world.y < 6.0 && ray.y< -0.01 && world.x > 5.0 && world.x < 440.0 && world.z < 108.0) {
  // Integrate until the bank or bridge cuts off the sight line. The sun picks out the top of the vapour.
  let begin = max(0.0, (uniform.view_position.y - 4.0)/-ray.y);
@@ -73,7 +71,6 @@ if (uniform.luxMist > 0.5 && world.y < 6.0 && ray.y< -0.01 && world.x > 5.0 && w
  let opacity = 1.0 - exp(-mistDepth * 0.0064 * (1.0 - 0.61 * pier));
  color = mix(color, vec3f(0.427, 0.495, 0.623) + vec3f(0.621, 0.354, 0.143) * intoSun * scatter / (0.65 + mistDepth), opacity);
 }
-let glow = pow(max(0.0, dot(ray, uniform.sunVector)), 49.0);
 let shafts = rays(ray);
 var sunPath = 0.48;
 #if defined(LIGHT0CASTSHADOW) && defined(LIGHT0SHADOW_PCF)
@@ -88,8 +85,7 @@ var sunPath = 0.48;
   sunPath = 0.14 + 0.86 * sum / 7.0;
  }
 #endif
-color += vec3f(1.0, 0.51, 0.224) * (0.06 * intoSun + glow * 0.113 + intoSun * 0.176 * shafts) * smoothstep(1.0, 92.0, depth) * sunPath * (1.0 - 0.62 * pier);
-color += vec3f(0.002, 0.003, 0.006);`
+color = citySunlight(color, ray, uniform.sunVector, intoSun, shafts, depth, sunPath, pier);`
 
 // WebGPU validates every bound texture, even in an unused branch. Only the bus
 // can bind these targets. Materials drawn into the reflections must omit them.
@@ -112,8 +108,9 @@ function sampledTexture(name: string) {
 
 const stone = `
 var uv = vec2f(dot(world.xz, normalize(dVertexNormalW.zx * vec2f(1.0, -1.0) + 0.00001)), world.y);
+let uvSpan = fwidth(uv);
 let distanceFade = 1.0 - smoothstep(47.0, 216.0, rangeToEye);
-let paint = vVertexColor.rgb;
+let paint = painted3(vVertexColor.rgb);
 let plaster = textureSample(masonry, masonrySampler, uv * 0.238).rgb;
 if (abs(normal.y) < 0.45 && paint.r>paint.b * 0.98 && paint.r > 0.072) {
  color *= mix(vec3f(1.0), 0.31 + plaster * vec3f(1.07, 1.255, 1.42), distanceFade);
@@ -123,8 +120,7 @@ if (abs(normal.y) < 0.45 && paint.r>paint.b * 0.98 && paint.r > 0.072) {
  if (paint.r < 0.51 || world.y< -0.5) {
    var courses = uv * vec2f(1.18, 2.4);
    courses.x += fract(floor(courses.y) * 0.5);
-   let seam = abs(fract(courses) - 0.5);
-   color *= 1.0 - 0.33 * distanceFade * smoothstep(0.454, 0.498, max(seam.x, seam.y));
+   color *= 1.0 - 0.33 * distanceFade * gridCoverage(courses, vec2f(0.05), uvSpan * vec2f(1.18, 2.4));
    color *= 0.85 + 0.28 * speckle(floor(courses));
  }
 } else if (paint.b>paint.r * 1.65 && paint.r < 0.058 && abs(normal.y) < 0.3) {
@@ -140,11 +136,11 @@ if (abs(normal.y) < 0.45 && paint.r>paint.b * 0.98 && paint.r > 0.072) {
 } else if (abs(normal.y) > 0.30 && abs(normal.y) < 0.95) {
  var slate = uv * vec2f(3.9, 5.6);
  slate.x += 0.5 * floor(slate.y);
- let seam = smoothstep(0.41, 0.499, max(abs(fract(slate.x) - 0.5), abs(fract(slate.y) - 0.5)));
+ let seam = gridCoverage(slate, vec2f(0.09), uvSpan * vec2f(3.9, 5.6));
  color *= 1.0 - distanceFade * (0.29 * seam - 0.25 * speckle(floor(slate)) + 0.089);
 }
 if (vVertexColor.a < 0.99) {
-  let above = vVertexColor.a * 30.0 - 4.0;
+  let above = painted(vVertexColor.a) * 30.0 - 4.0;
   let base = 1.0 - smoothstep(0.0, 0.92, above);
   let lip = exp(-abs(above - 4.09) * 5.4);
   let windowEdge = abs(fract((above - 6.097) / 3.36 + 0.5) - 0.5) * 3.36;
@@ -374,9 +370,6 @@ ${skyFunctions}
   dome.setLocalScale(1700, 1700, 1700)
   app.root.addChild(dome)
   motes(app, sunVector, true, layer, output)
-  const dir = ShaderChunks.get(app.graphicsDevice, SHADERLANGUAGE_WGSL).get('lightFunctionLightPS')
-  if (!dir?.includes('dAtten = dAtten * shadow;')) throw new Error('Unsupported lighting chunks')
-  const lights = dir.replace('dAtten = dAtten * shadow;', 'visibility = shadow; dAtten = dAtten * shadow;')
   const pivot = new Float32Array(4),
     tail = new Float32Array(2)
   const bakery = new Float32Array(3)
@@ -407,6 +400,9 @@ ${skyFunctions}
     chunks.set(
       'litUserDeclarationPS',
       declarations +
+        cityAirWGSL +
+        painted +
+        lines +
         `
   varying vLocal: vec3f;
   ${finish === body || finish === glass ? busReflections : ''}
@@ -430,7 +426,7 @@ ${skyFunctions}
     dDiffuseLight += mix(vec3f(0.157, 0.11, 0.087), vec3f(0.362, 0.445, 0.618), sky) + vec3f(0.028, 0.029, 0.035);
    }`,
     )
-    chunks.set('lightFunctionLightPS', lights)
+    attenuateShadows(mat, 'visibility = shadow;')
     chunks.set(
       'endPS',
       `
@@ -480,7 +476,10 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
   })
   for (const m of [asphalt, sidewalk]) {
     m.diffuseMap = m === asphalt ? maps.asphalt : maps.limestone
-    m.getShaderChunks(SHADERLANGUAGE_WGSL).set('diffusePS', 'fn getAlbedo() {dAlbedo=vVertexColor.rgb;}')
+    m.getShaderChunks(SHADERLANGUAGE_WGSL).set(
+      'diffusePS',
+      `${painted}fn getAlbedo() {dAlbedo=painted3(vVertexColor.rgb);}`,
+    )
   }
   asphalt.getShaderChunks(SHADERLANGUAGE_WGSL).set(
     'normalMapPS',
@@ -535,7 +534,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     'Morning service',
     reflectedStreet +
       `
-  let pigment = vVertexColor.rgb;
+  let pigment = painted3(vVertexColor.rgb);
   if (pigment.b > 0.049 && pigment.b>pigment.r * 3.1 && pigment.g > 0.026 && pigment.r < 0.025) {
     color = env * (0.323 + rim * 0.621) + vec3f(0.014, 0.029, 0.042);
   } else if (pigment.r > 0.827 && pigment.g > 0.246 && pigment.b < 0.57) {

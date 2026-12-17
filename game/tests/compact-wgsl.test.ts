@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { compactLocals } from '../compact-wgsl.ts'
+import { compactLocals, compactTemplate } from '../compact-wgsl.ts'
 
 test('Minified rain locals preserve PlayCanvas bindings, fields and template boundaries', () => {
   const source = `uniform color: vec3f;
@@ -61,4 +61,43 @@ test('Leave an outer reference untouched after its local namesake goes out of sc
   return intensity;
 }`
   expect(compactLocals(source)).toBe(source)
+})
+
+test('Template compaction removes safe operator whitespace without forming new operators', () => {
+  const [code = ''] = compactTemplate([
+    `fn f(a: f32, b: f32, p: ptr<function, f32>) -> f32 {
+  let ratio = a / b - 1.0;
+  let negated = a - -b;
+  let deref = a / *p;
+  let halved = a / /*keep*/ b;
+  let next = a - 0.5; // a - b / c stays in the comment
+  return ratio + negated + deref + halved + next;
+}`,
+  ])
+  expect(code).toContain('=a/b-1.0;')
+  expect(code).toContain('a - -b;')
+  expect(code).toContain('a / *p;')
+  expect(code).toContain('a / /*keep*/')
+  expect(code).toContain('a-.5;// a - b / c stays in the comment')
+  expect(code).not.toMatch(/--|[^ ]\/\*p/)
+})
+
+test('Template compaction keeps preprocessor lines, declarations and interpolation edges', () => {
+  const [head = '', tail = ''] = compactTemplate([
+    `uniform view_position: vec3f;
+fn f() -> f32 {
+#ifdef LOW_LIGHTING
+  // a comment line that goes away
+  let total = base - `,
+    ` / 2.0;
+#endif
+  return total;
+}
+`,
+  ])
+  expect(head).toContain('uniform view_position: vec3f;\nfn f()->f32{\n#ifdef LOW_LIGHTING\n\n')
+  // An interpolated value may start with '-' or '/': the whitespace beside it stays.
+  expect(head.endsWith('base- ')).toBe(true)
+  expect(tail.startsWith(' /2.0;')).toBe(true)
+  expect(tail).toContain('\n#endif\n')
 })

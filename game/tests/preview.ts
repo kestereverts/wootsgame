@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { AppBase } from 'playcanvas'
-import { chromium, type Page } from 'playwright-core'
+import { chromium, firefox, type Page } from 'playwright-core'
 import { preview } from 'vite'
 
 declare global {
@@ -92,12 +92,28 @@ export async function withBrowser(run: (page: Page, url: string) => Promise<void
   try {
     const url = server.resolvedUrls?.local[0]
     if (!url) throw new Error('No preview URL')
-    const browser = await chromium.launch({
-      channel: 'chrome',
-      args: software
-        ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu']
-        : ['--disable-gpu-shader-disk-cache'],
-    })
+    // Stock Firefox exposes no WebGPU adapter when headless, so it runs in a window.
+    const browser =
+      process.env.WEBGPU_BROWSER === 'firefox'
+        ? await firefox.launch({
+            channel: 'moz-firefox',
+            headless: false,
+            ...(process.env.WEBGPU_FIREFOX ? { executablePath: process.env.WEBGPU_FIREFOX } : {}),
+          })
+        : await chromium.launch({
+            ...(process.env.WEBGPU_CHROME
+              ? { executablePath: process.env.WEBGPU_CHROME }
+              : { channel: 'chrome' }),
+            args: software
+              ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu']
+              : [
+                  '--disable-gpu-shader-disk-cache',
+                  // Exposes the adapter description for the hardware matrix. Changes no rendering.
+                  ...(process.env.WEBGPU_ADAPTER_DETAILS === '1'
+                    ? ['--enable-webgpu-developer-features']
+                    : []),
+                ],
+          })
     try {
       const page = await browser.newPage({
         viewport: software ? { width: 480, height: 270 } : { width: 1920, height: 1080 },

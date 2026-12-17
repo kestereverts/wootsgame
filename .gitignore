@@ -10,3 +10,6 @@ coverage/
 
 /game/assets/blender/*.blend[0-9]*
 __pycache__/
+
+/game/.shader-corpus/
+/game/.shader-reports/

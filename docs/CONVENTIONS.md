@@ -48,6 +48,7 @@ Always verify changes empirically before handover. Run the [affected project's c
 | Check | Coverage |
 | --- | --- |
 | Root `bun run lint:conventions` | Prototype boundaries, explicit `any`, casts through `unknown`, direct clock and random sources, explicit `new` in named tick functions and inline frame handlers, object/array literals and arrow functions in simulation ticks, Stryker dependencies and commands |
+| Main game `bun tests/shaders/lint.ts` | WGSL authoring rules for painted attributes, raw varyings in domain functions and FP64 literal selections. See [shader reliability](SHADERS.md). |
 | Root `bun run verify` | Lint, tooling types, rule tests and a separate simulation type check with only ECMAScript globals |
 | Main game `bun run verify` | Asset manifest, types, simulation, replay, production build budgets, unsupported browser checks, WebGPU recovery and Chrome playthrough |
 | Both prototype builds | Strict TypeScript and compressed build budgets |

@@ -1,6 +1,9 @@
-import { trainLength, type Vehicle } from '../simulation/avenue.ts'
+import type { Vehicle } from '../simulation/avenue.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { armLength, gateAngle, tipOffset, warningPhase } from './crossing.ts'
+import * as sign from './sign-light.generated.ts'
+import * as pane from './train-pane.generated.ts'
+import * as vehicle from './vehicle-light.generated.ts'
 
 export const coachLength = 20
 export const windowsPerCoach = 13
@@ -8,18 +11,19 @@ export const windowStart = 1.24
 export const pitch = 1.46
 export const glassZ = 1.428
 export const windowY = 2.49
-export const windows = (trainLength / coachLength) * windowsPerCoach
+export const windows = pane.count
 export const isDoor = (index: number) => index === 1 || index === 6 || index === 11
 export const paneWidth = (index: number) => (isDoor(index) ? 0.97 : 1.162)
 
 export type ShopLight = { x: number; y: number; z: number; width: number; height: number; color: number }
 
-// One pair of 32-bit masks per family. Slots are local to the current frame.
-// The vehicle id, frontage index and carriage/window numbers survive compaction.
-export const capacity = 64
-export const signBase = capacity * 3
-export const windowBase = signBase + capacity * 3
-export const vectors = windowBase + windows
+// The record layouts come from gpu/emitters.ts. One pair of 32-bit masks per family.
+// Slots are local to the current frame. The vehicle id, frontage index and
+// carriage/window numbers survive compaction.
+export const capacity = vehicle.count
+export const signBase = sign.start
+export const windowBase = pane.start
+export const vectors = vehicle.bufferVectors
 const carriagePower = [1, 0.74, 0.94, 1.08]
 
 const taxi = [
@@ -55,11 +59,11 @@ export class Emitters {
       const power = carriagePower[car] ?? 1
       const warm = door || (car + Math.floor(column / 3)) % 3 === 0
       const level = power * (door ? 1.32 : column % 4 === 3 ? 0.47 : 1)
-      const offset = (windowBase + i) * 4
-      this.data[offset] = level * (warm ? 1 : 0.39)
-      this.data[offset + 1] = level * (warm ? 0.53 : 0.81)
-      this.data[offset + 2] = level * (warm ? 0.19 : 1)
-      this.data[offset + 3] = paneWidth(column) / 2
+      const offset = 4 * pane.start + pane.floats * i
+      this.data[offset + pane.paneRadianceXIndex] = level * (warm ? 1 : 0.39)
+      this.data[offset + pane.paneRadianceYIndex] = level * (warm ? 0.53 : 0.81)
+      this.data[offset + pane.paneRadianceZIndex] = level * (warm ? 0.19 : 1)
+      this.data[offset + pane.paneHalfWidthIndex] = paneWidth(column) / 2
     }
   }
 
@@ -92,20 +96,21 @@ export class Emitters {
         if (range >= (this.ranges[slot] ?? 0)) continue
       } else count++
       this.ranges[slot] = range
-      const j = 12 * slot
+      const j = 4 * vehicle.start + vehicle.floats * slot
       const small = v.shape === 'scooter'
-      data[j] = v.x
-      data[j + 1] = -v.s
-      data[j + 2] = Math.sin(v.h) * v.direction
-      data[j + 3] = Math.cos(v.h) * v.direction
-      data[j + 4] = v.half
-      data[j + 5] = small ? 0 : v.width * 0.71
-      data[j + 6] = v.brake ? 1 : 0.24
-      data[j + 7] = Math.min(1, (96 - range) / 14)
-      data[j + 8] = v.width
-      data[j + 9] = v.shape === 'van' ? 2.35 : v.shape === 'pickup' ? 1.83 : small ? 1.39 : 1.47
-      data[j + 10] = v.id
-      data[j + 11] = vehiclePaint(v)
+      data[j + vehicle.placeXIndex] = v.x
+      data[j + vehicle.placeZIndex] = -v.s
+      data[j + vehicle.placeHeadingXIndex] = Math.sin(v.h) * v.direction
+      data[j + vehicle.placeHeadingSIndex] = Math.cos(v.h) * v.direction
+      data[j + vehicle.lampsHalfLengthIndex] = v.half
+      data[j + vehicle.lampsOffsetIndex] = small ? 0 : v.width * 0.71
+      data[j + vehicle.lampsBrakeIndex] = v.brake ? 1 : 0.24
+      data[j + vehicle.lampsPowerIndex] = Math.min(1, (96 - range) / 14)
+      data[j + vehicle.bodyWidthIndex] = v.width
+      data[j + vehicle.bodyHeightIndex] =
+        v.shape === 'van' ? 2.35 : v.shape === 'pickup' ? 1.83 : small ? 1.39 : 1.47
+      data[j + vehicle.bodyIdIndex] = v.id
+      data[j + vehicle.bodyPaintIndex] = vehiclePaint(v)
     }
     grid[1] = count
     count = 0
@@ -113,17 +118,17 @@ export class Emitters {
       const light = this.shops[i]
       if (!light || Math.abs(light.z + run.s + 12) >= 88) continue
       const fade = Math.min(1, (88 - Math.abs(light.z + run.s + 12)) / 14)
-      const j = signBase * 4 + 12 * count++
-      data[j] = light.x
-      data[j + 1] = light.y
-      data[j + 2] = light.z
-      data[j + 3] = light.width / 2
-      data[j + 4] = ((light.color >> 16) / 255) ** 2 * fade
-      data[j + 5] = (((light.color >> 8) & 255) / 255) ** 2 * fade
-      data[j + 6] = ((light.color & 255) / 255) ** 2 * fade
-      data[j + 7] = light.height / 2
-      data[j + 8] = i
-      if (count === capacity) break
+      const j = 4 * sign.start + sign.floats * count++
+      data[j + sign.panelPositionXIndex] = light.x
+      data[j + sign.panelPositionYIndex] = light.y
+      data[j + sign.panelPositionZIndex] = light.z
+      data[j + sign.panelHalfWidthIndex] = light.width / 2
+      data[j + sign.glowRadianceXIndex] = ((light.color >> 16) / 255) ** 2 * fade
+      data[j + sign.glowRadianceYIndex] = (((light.color >> 8) & 255) / 255) ** 2 * fade
+      data[j + sign.glowRadianceZIndex] = ((light.color & 255) / 255) ** 2 * fade
+      data[j + sign.glowHalfHeightIndex] = light.height / 2
+      data[j + sign.sourceFrontageIndex] = i
+      if (count === sign.count) break
     }
     grid[2] = count
   }

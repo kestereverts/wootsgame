@@ -7,7 +7,16 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!!dist", "!!node_modules", "!!assets/manifest.json", "!**/*.md"]
+    "includes": [
+      "**",
+      "!!dist",
+      "!!node_modules",
+      "!!.shader-corpus",
+      "!!.shader-reports",
+      "!!src/**/*.generated.ts",
+      "!!assets/manifest.json",
+      "!**/*.md"
+    ]
   },
   "formatter": {
     "enabled": true,

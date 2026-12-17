@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "bun run --bun vite",
     "preview": "bun run --bun vite preview",
-    "lint": "bun run --bun biome check --error-on-warnings",
+    "lint": "bun run --bun biome check --error-on-warnings && bun run lint:gpu",
+    "lint:gpu": "eslint --max-warnings 0 gpu",
+    "gpu:generate": "bun --preload ./gpu/preload.ts gpu/generate.ts",
+    "gpu:check": "bun --preload ./gpu/preload.ts gpu/generate.ts --check",
     "format": "bun run --bun biome check --write",
     "typecheck": "bun run --bun tsc -p tsconfig.json && bun run --bun tsc -p tsconfig.tools.json",
-    "build": "bun run --bun vite build && bun ../tests/budget.ts --deferred-bangkok",
+    "build": "bun run gpu:check && bun run --bun vite build && bun ../tests/budget.ts --deferred-bangkok",
     "handover": "bun run tests/handover.ts",
     "startup": "bun run tests/startup.ts",
     "benchmark": "bun run tests/benchmark.ts",
@@ -30,8 +33,12 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/bun": "1.4.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-typegpu": "0.12.1",
     "playwright-core": "1.66.0",
+    "typegpu": "0.12.12",
     "typescript": "7.0.2",
+    "unplugin-typegpu": "0.12.9",
     "vite": "8.4.2"
   },
   "patchedDependencies": {

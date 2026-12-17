@@ -2,7 +2,7 @@
 
 **Renderer and roadmap · 16 December 2026 · reference build `abad1b4`**
 
-[345 technique decisions](webgpu/TECHNIQUES.md) · [Feasibility tests and sources](webgpu/FEASIBILITY.md) · [Art direction](../ART-DIRECTION.md) · [Replay rules](CONVENTIONS.md#deterministic-runs)
+[345 technique decisions](webgpu/TECHNIQUES.md) · [Feasibility tests and sources](webgpu/FEASIBILITY.md) · [Shader reliability](SHADERS.md) · [Art direction](../ART-DIRECTION.md) · [Replay rules](CONVENTIONS.md#deterministic-runs)
 
 **Watch Bangkok’s first rail crossing.** At 34 seconds the rider is braking at 14.7 m/s. Three seconds later the bike is stationary while the train keeps moving. Watch a window’s reflection run along the flank of the taxi. Its light catches the pickup and the puddle between them. Turn your head and the light still comes from the window.
 
@@ -20,7 +20,7 @@ On `04f559e`, two Bangkok pipelines could fail in `Device::create_render_pipelin
 
 The [spray vertex shader](../game/src/bangkok/spray.ts) picked wheel radius and width using nested selections of scalar constants. Firefox’s translation through HLSL could introduce double-precision instructions, as in [wgpu issue 10925](https://github.com/gfx-rs/wgpu/issues/10925). Pairing the values as `vec2f` keeps those selections in single precision. The [browser regression](../game/tests/lighting-browser.ts) checks both compiled spray variants for the original pattern.
 
-To check the backend, capture the WGSL passed to `createShaderModule` for the suspended spray and tyre spray pipelines. Translate with Naga 30.0.0 targeting shader model 6.0 and compile the vertex entry with `dxc -HV 2018 -Ges -E vertexMain -T vs_6_0`. Inspect the DXIL for a double-precision requirement. The original build required doubles in two of the 45 distinct vertex and fragment stages captured during warm-up. The revised build required none.
+[Shader reliability](SHADERS.md) now automates these checks on every job and preset. To check the backend by hand, capture the WGSL passed to `createShaderModule` for the suspended spray and tyre spray pipelines. Translate with Naga 30.0.0 targeting shader model 6.0 and compile the vertex entry with `dxc -HV 2018 -Ges -E vertexMain -T vs_6_0`. Inspect the DXIL for a double-precision requirement. The original build required doubles in two of the 45 distinct vertex and fragment stages captured during warm-up. The revised build required none.
 
 A direct D3D12 test compiled both shader pairs using Firefox 162.0.1’s DXC library. The Intel UHD 770 rejected both original pipelines and accepted both revised ones, including with 4× MSAA and RGBA16F blending. The RTX 5080 accepted both versions. Firefox itself ran both builds on the dual-GPU desktop and did not identify which adapter it selected. Six matched Firefox captures on Apple M5 were pixel-identical.
 
