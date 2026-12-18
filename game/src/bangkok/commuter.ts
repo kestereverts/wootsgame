@@ -274,7 +274,8 @@ ${projection}
         let edge = smoothstep(2.68,2.994,uv.y);
         let condensation = (0.036 + 0.29 * edge + 0.075 * abs(rain.x)) * panel;
         let colour = condensation + 0.041 * vec3f(0.29, 0.69, 0.74) + 0.34 * street + 0.038 * overhead(world);
-        let opacity = 0.29 + 0.5 * pow(1.0 - vn, 3.0) + rain.y * 0.36;
+        let glance = max(1.0 - vn, 0.0);
+        let opacity = 0.29 + 0.5 * glance * glance * glance + rain.y * 0.36;
         output.color = vec4f(displayLight(haze(colour, world, d)), opacity);
         return output;
       }`,

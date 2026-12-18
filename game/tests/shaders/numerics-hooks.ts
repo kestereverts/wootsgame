@@ -41,6 +41,8 @@ declare global {
       stats: (frame: Frame) => ImageStats
       flicker: (frames: Frame[]) => { lower: number; whole: number }
       sceneSize: () => [number, number] | null
+      /** FNV-1a of each render target scanTargets checks, to locate a frozen-frame difference. */
+      targetHashes: () => Promise<Record<string, string>>
     }
   }
 }
@@ -257,5 +259,27 @@ function installNumerics(stats: typeof imageStats, flicker: typeof flickerScore)
     return null
   }
 
-  window.shaderNumerics = { scanTargets, capture, captureSmall, stats, flicker, sceneSize }
+  async function targetHashes() {
+    const hashes: Record<string, string> = {}
+    // The render targets scanTargets checks; reading every map is far too slow on Windows Firefox.
+    for (const texture of window.landscape.graphicsDevice.textures) {
+      const name = texture.name
+      if (!texture.impl || !(radiance.test(name) || depth.test(name))) continue
+      if (!halfFormats.has(texture.format) && !floatFormats.has(texture.format)) continue
+      let data: unknown
+      try {
+        data = await texture.read(0, 0, texture.width, texture.height, { immediate: true })
+      } catch {
+        continue
+      }
+      if (!ArrayBuffer.isView(data)) continue
+      const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      let hash = 2166136261
+      for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ (bytes[i] ?? 0), 16777619)
+      hashes[`${texture.name}:${texture.width}x${texture.height}`] = (hash >>> 0).toString(16)
+    }
+    return hashes
+  }
+
+  window.shaderNumerics = { scanTargets, capture, captureSmall, stats, flicker, sceneSize, targetHashes }
 }
