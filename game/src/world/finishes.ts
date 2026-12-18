@@ -85,6 +85,7 @@ var deposits: texture_2d<f32>;
 var depositsSampler: sampler;
 var horizonMap: texture_2d<f32>;
 var horizonMapSampler: sampler;
+uniform harvestDust: f32;
 var<private> panel: vec2f;
 var<private> variation: vec3f;
 var<private> fleck: vec3f;
@@ -125,6 +126,7 @@ fn getNormal() {
   dust = clamp(0.17 + 0.49 * variation.r + 0.36 * streak.g + noise * 0.22 - fleck.r * 0.19, 0.0, 1.0);
   wear = smoothstep(0.63, 0.91, variation.r * 0.62 + fleck.g * 0.31 + noise * 0.25);
   var chips = wear * (0.016 + 0.63 * exposed);
+  var powder = 0.0;
   var residue = dust * (0.023 + 0.18 * spray + 0.19 * up + 0.15 * pocket + 0.083 * runoff);
   var polish = 0.41 + 0.28 * smoothstep(0.06, 0.3, litArgs_albedo.r) + 0.09 * exposed;
   steel = clamp(0.095 + 0.48 * dark + chips, 0.0, 0.77);
@@ -142,11 +144,12 @@ ${
       let edge = textureSample(mouldMap, mouldMapSampler, uv + vec2f(0.001, 0.043)).a;
       litArgs_albedo += vec3f(0.039, 0.035, 0.027) * sidewall * max(0.0, 1.61 * relief - edge);
     }
-    let tooth = step(vWorkshop.z, -3.84) * step(0.15, litArgs_albedo.r);
+    let tooth = smoothstep(3.82,3.98,-vWorkshop.z) * step(0.15,litArgs_albedo.r) * (1.0-step(0.5,uniform.wheelRadius));
     residue = dark * (0.053 + 0.26 * lug) * dust * dust;
     polish = mix(0.69, 0.21 + 0.16 * lug, dark);
     steel = 0.49 * (1.0 - dark) + 0.38 * tooth;
-    polish += 0.2 * tooth;
+    polish += 0.25 * tooth;
+    litArgs_albedo = mix(litArgs_albedo,vec3f(0.58,0.54,0.44),tooth*0.68);
     chips = 0.0;`
     : glazing
       ? `
@@ -169,17 +172,33 @@ ${
     let grille = back * inset * (1.0 - smoothstep(0.073, 0.135, part.z - 5.599 + (part.y - 1.689) * 0.178));
     litArgs_albedo *= 1.0 - back * 0.4 * seam;
     litArgs_albedo *= 1.0 - 0.71 * grille;
-    residue += back * (runoff * 0.094 + 0.075 * seam);
+    let drift = smoothstep(0.13,0.84,0.61*variation.r+0.29*streak.g+0.23*fleck.g);
+    let lip = back*(1.0-smoothstep(0.015,0.17,abs(part.y-2.03)));
+    let ledge = 0.78*up*up + 0.52*seam + 0.53*back + 0.42*lip + 0.17*spray;
+    powder = min(0.93,uniform.harvestDust*(0.21+ledge)*(0.23+1.09*drift+0.21*dust));
+    powder *= (1.0-0.8*grille)*(1.0-0.62*dark);
+    residue += back*(runoff*0.094+0.075*seam);
+    let edge = exposed*smoothstep(0.45,0.74,variation.g+0.22*noise);
+    chips += edge*(0.42+0.55*wear);
+    let metal = (1.0-dark)*(1.0-smoothstep(0.018,0.13,abs(litArgs_albedo.r-litArgs_albedo.b)));
+    let brush = textureSample(deposits,depositsSampler,panel*vec2f(0.14,3.9)).g-0.5;
+    polish += metal*(0.17+brush*0.22);
+    steel = max(steel,0.81*metal+0.1*brush);
+    litArgs_albedo *= 1.0+metal*brush*0.21;
     polish = mix(polish, 0.21, grille);
     steel *= 1.0 - grille;
     let pane = step(litArgs_albedo.r * 1.72, litArgs_albedo.b) * step(0.039, litArgs_albedo.b);
     polish = mix(polish, 0.912, pane);
-    residue *= 1.0 - pane;`
+    residue *= 1.0 - pane;
+    powder *= 1.0 - pane;`
 }
-  surfaceGloss = clamp(polish - 0.57 * residue + 0.069 * (fleck.g - 0.5) + 0.086 * chips, 0.11, 0.95);
+  surfaceGloss = clamp(polish - 0.57 * residue - 0.49 * powder + 0.069 * (fleck.g - 0.5) + 0.086 * chips, 0.11, 0.95);
   litArgs_albedo *= 0.937 + 0.11 * variation.r + 0.16 * noise + 0.074 * (streak.g - 0.5);
   litArgs_albedo = mix(litArgs_albedo, vec3f(0.39, 0.335, 0.261), chips);
   litArgs_albedo = mix(litArgs_albedo, vec3f(0.366, 0.217, 0.087), residue);
+  let powderTint = vec3f(0.61,0.416,0.203)*(0.65+0.63*fleck.g+0.23*noise);
+  litArgs_albedo = mix(litArgs_albedo,powderTint,powder);
+  steel *= 1.0-powder;
   let rough = vec3f(fleck.g - 0.5, variation.g - 0.5, streak.g - 0.5);
   dNormalW = normalize(dVertexNormalW + rough * (0.018 + 0.12 * residue + 0.13 * chips));
 }

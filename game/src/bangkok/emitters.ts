@@ -15,7 +15,19 @@ export const windows = pane.count
 export const isDoor = (index: number) => index === 1 || index === 6 || index === 11
 export const paneWidth = (index: number) => (isDoor(index) ? 0.97 : 1.162)
 
-export type ShopLight = { x: number; y: number; z: number; width: number; height: number; color: number }
+export type ShopLight = {
+  x: number
+  y: number
+  z: number
+  width: number
+  height: number
+  color: number
+  reach?: number
+  hem?: number
+  halfSpan?: number
+  range?: number
+  gel?: number
+}
 
 // The record layouts come from gpu/emitters.ts. One pair of 32-bit masks per family.
 // Slots are local to the current frame. The vehicle id, frontage index and
@@ -49,7 +61,7 @@ export class Emitters {
   readonly grid = new Float32Array(4)
   readonly curve = new Float32Array(2)
   readonly railway = new Float32Array([3000, 0, 1, 0])
-  private readonly ranges = new Float32Array(capacity)
+  private readonly ranges = new Float32Array(Math.max(capacity, sign.count))
 
   constructor() {
     for (let i = 0; i < windows; i++) {
@@ -65,6 +77,19 @@ export class Emitters {
       this.data[offset + pane.paneRadianceZIndex] = level * (warm ? 0.19 : 1)
       this.data[offset + pane.paneHalfWidthIndex] = paneWidth(column) / 2
     }
+  }
+
+  // Cars and signs each get a separate mask. Reuse the scratch distances after
+  // completing each family, keeping the nearest sources when a queue fills it.
+  private nearest(count: number, range: number, limit: number) {
+    let slot = count
+    if (count === limit) {
+      slot = 0
+      for (let i = 1; i < limit; i++) if ((this.ranges[i] ?? 0) > (this.ranges[slot] ?? 0)) slot = i
+      if (range >= (this.ranges[slot] ?? 0)) return -1
+    }
+    this.ranges[slot] = range
+    return slot
   }
 
   update(run: RideView) {
@@ -87,15 +112,9 @@ export class Emitters {
     for (const v of run.traffic) {
       const range = Math.abs(v.s - run.s - 12)
       if (range >= 96) continue
-      let slot = count
-      if (count === capacity) {
-        // A queue can outgrow the recorded one. Keep the nearest traffic
-        // independently of the order in which the simulation visits lanes.
-        slot = 0
-        for (let i = 1; i < capacity; i++) if ((this.ranges[i] ?? 0) > (this.ranges[slot] ?? 0)) slot = i
-        if (range >= (this.ranges[slot] ?? 0)) continue
-      } else count++
-      this.ranges[slot] = range
+      const slot = this.nearest(count, range, capacity)
+      if (slot < 0) continue
+      if (slot === count) count++
       const j = 4 * vehicle.start + vehicle.floats * slot
       const small = v.shape === 'scooter'
       data[j + vehicle.placeXIndex] = v.x
@@ -116,19 +135,30 @@ export class Emitters {
     count = 0
     for (let i = 0; i < this.shops.length; i++) {
       const light = this.shops[i]
-      if (!light || Math.abs(light.z + run.s + 12) >= 88) continue
-      const fade = Math.min(1, (88 - Math.abs(light.z + run.s + 12)) / 14)
-      const j = 4 * sign.start + sign.floats * count++
+      if (!light) continue
+      const distance = Math.abs(light.z + run.s + 12)
+      const remaining = (light.range ?? 88) - distance
+      if (remaining <= 0) continue
+      const fade = Math.min(1, remaining / 14)
+      const slot = this.nearest(count, distance, sign.count)
+      if (slot < 0) continue
+      if (slot === count) count++
+      const j = 4 * sign.start + sign.floats * slot
       data[j + sign.panelPositionXIndex] = light.x
       data[j + sign.panelPositionYIndex] = light.y
       data[j + sign.panelPositionZIndex] = light.z
       data[j + sign.panelHalfWidthIndex] = light.width / 2
-      data[j + sign.glowRadianceXIndex] = ((light.color >> 16) / 255) ** 2 * fade
-      data[j + sign.glowRadianceYIndex] = (((light.color >> 8) & 255) / 255) ** 2 * fade
-      data[j + sign.glowRadianceZIndex] = ((light.color & 255) / 255) ** 2 * fade
+      const gel = light.gel ?? 0xffffff
+      for (let channel = 0; channel < 3; channel++) {
+        const shift = 16 - 8 * channel
+        const hue = ((light.color >> shift) & 255) / 255
+        data[j + sign.glowRadianceIndex + channel] = (hue * hue * fade * ((gel >> shift) & 255)) / 255
+      }
       data[j + sign.glowHalfHeightIndex] = light.height / 2
       data[j + sign.sourceFrontageIndex] = i
-      if (count === sign.count) break
+      data[j + sign.sourceReachIndex] = light.reach ?? 0
+      data[j + sign.sourceHemIndex] = light.hem ?? 0
+      data[j + sign.sourceHalfSpanIndex] = light.halfSpan ?? 0
     }
     grid[2] = count
   }

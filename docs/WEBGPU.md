@@ -1,12 +1,12 @@
 # WebGPU only for woot’s game
 
-**Renderer and roadmap · 16 December 2026 · reference build `abad1b4`**
+**Renderer and roadmap · 18 December 2026 · reference build `abad1b4`**
 
 [345 technique decisions](webgpu/TECHNIQUES.md) · [Feasibility tests and sources](webgpu/FEASIBILITY.md) · [Shader reliability](SHADERS.md) · [Art direction](../ART-DIRECTION.md) · [Replay rules](CONVENTIONS.md#deterministic-runs)
 
 **Watch Bangkok’s first rail crossing.** At 34 seconds the rider is braking at 14.7 m/s. Three seconds later the bike is stationary while the train keeps moving. Watch a window’s reflection run along the flank of the taxi. Its light catches the pickup and the puddle between them. Turn your head and the light still comes from the window.
 
-**Implemented.** All three jobs in the main game use the [WebGPU device](../game/src/graphics.ts) and native WGSL with PlayCanvas 2.24.4. The 120 Hz simulation, saved input traces and standalone prototypes are unchanged. See [migration measurements](PERFORMANCE.md#webgpu-migration), [crossing checks](PERFORMANCE.md#bangkok-moving-light-and-water) and [verification commands](../game/README.md#verification).
+**Implemented.** All three jobs in the main game use the [WebGPU device](../game/src/graphics.ts) and native WGSL with PlayCanvas 2.24.4. The 120 Hz simulation, saved input traces and standalone prototypes are unchanged. See [local lighting costs](PERFORMANCE.md#local-lighting-and-atmosphere), [migration measurements](PERFORMANCE.md#webgpu-migration), [crossing checks](PERFORMANCE.md#bangkok-moving-light-and-water) and [verification commands](../game/README.md#verification).
 
 **What worked in isolation.** PlayCanvas ran a combined depth, fog, reflection and lighting test with Bangkok High’s settings on Chrome, Firefox and WebKit on one Apple M5. The field mask drove an indirect draw with zero incorrect cells. A software ray tracer agreed with the CPU on all 12,288 building visibility tests. The GPU’s water-depth estimate stayed within 0.007 mm of the simulation throughout the reference ride. These results justify the next experiments. [Test conditions and limits](webgpu/FEASIBILITY.md) matter before drawing any conclusions about frame rate.
 
@@ -46,19 +46,23 @@ The [compute passes](../game/src/bangkok/clusters.ts) use world-space cells so t
 
 **Proof.** Replay 28–40 seconds in helmet, tracking and chase views. Disable one window in a diagnostic run. Its contribution must disappear from the emitter, nearby paint, road and spray. Move a blocker between source and receiver, then look away from the train. Occlusion should change the light. Crossing the screen edge alone should leave the light in place. Repeat at the expressway exit and the bridge’s gold-to-cyan transition around 2:44. The signal, barrier and two consecutive traffic gaps must remain readable.
 
+**Shopfronts and market.** The [light volume](../game/src/bangkok/clusters.ts) projects sign colour past each lit shop’s awning. It tests passing traffic before applying spill near the road. Paper lanterns form rows of light across the street. At the market, counter lamps pick out the people and stalls. The two sides of the street, rain and road all use the same volume. See [the in-game checks](LEVEL-4.md#shopfronts-and-lanterns).
+
 ### 2. Gutland · Read the last pass in the light
 
 The existing [wheat](../game/src/world/wheat.ts) bends into the header and leaves real gaps. The [lighting](../game/src/world/daylight.ts) already uses cut coverage for indirect colour. A [previous probe experiment](VISUAL-PLAN.md#what-shipped-in-the-harvest-renderer) found little consistent benefit on the open field.
 
-**Next.** Use the exact 384 × 704 harvest mask to classify and compact visible crop tiles. Keep rooted stalk IDs independent of draw order. Generate bent leaves, awns, stubble and scattered straw at different distances. The same gust reaches trees, ears, chaff and dust with different delays. A passing cloud moves its shadow along the hills, across the machine and through the dust. Preserve the honey edge of backlit wheat, sage ridges and brown soil. Keep distant lighting simple until a matched comparison justifies a volume.
+**Moving air.** A cloud gap travels across the hills, crop, machine and [chaff](../game/src/world/chaff.ts) on the harvest clock. The light shafts use the same projected gap. Dust keeps the position and heading of the combine when it was released, including as the machine turns away. Dust settles on the combine’s vents and ledges in proportion to the square root of the cut fraction. This makes the first pass visible and keeps the parked truck clean. Check the first turn and the last pass against the same saved commands.
+
+**Next.** Use the exact 384 × 704 harvest mask to classify and compact visible crop tiles. Keep rooted stalk IDs independent of draw order. Generate bent leaves, awns, stubble and scattered straw at different distances. The same gust reaches trees, ears, chaff and dust with different delays. Preserve the honey edge of backlit wheat, sage ridges and brown soil. Keep distant lighting simple until a matched comparison justifies a volume.
 
 **Proof.** At 10 seconds inspect the tyre contact, shaded grille and church. During the first turn at 27–35 seconds the warm transmission should leave one side of the crop as the sun moves behind the driver. Intentionally miss a narrow strip. It must remain visible in both mirrors, the cab and the high view. Compare the cut edge against the exact CPU mask, including after a retry. The [reference harvest](../game/tests/fixtures/harvest-v1.json) still finishes at tick 20,215 with 267,209 cells cut.
 
 ### 3. Luxembourg · Carry the street light into the saloon
 
-The [street bake](../game/assets/README.md#luxembourg-and-fleet-317) estimates sky visibility and one warm bounce. A second volume follows the saloon in two coordinate systems. This is a useful starting point for global illumination.
+The [street bake](../game/assets/README.md#luxembourg-and-fleet-317) records sky visibility, RGB light from two diffuse bounces and its horizontal direction. The front and rear coaches sample that field through their windows and open doors. Compare the cream stripe under the plane trees with the same paint on the bridge. Inside, watch the light reach the seats as the driver opens a door at the bakery.
 
-**Next.** Bake several diffuse bounces into static façades, shelter recesses and the bakery. Fit directional RGB probes near the route and compare them with the current packed channels. Blend the outside contribution into each coach section through its windows and opening doors. Test a small dynamically updated probe field only where moving light changes the result. Add visibility weights at floors, partitions and the joint. Carry the wall colour over the cream stripe, chrome pole, jacket and shaded pavement.
+**Next.** Test a local dynamic probe field only where a moving light makes a visible difference. Check the effect on the shaded pavement, the cream stripe and a pole inside the coach at fixed exposure.
 
 Give a night-shift worker a recognisable apron. Plant a foot on the kneeling step, grip a rail and shift weight as the rear swings. The passenger state drives the threshold crossing, footstep and change of surface sound. Closing the doors muffles the street. The camera can follow this person without changing the timetable.
 
@@ -68,7 +72,7 @@ Give a night-shift worker a recognisable apron. Plant a foot on the kneeling ste
 
 Extend the [existing photo camera](../game/src/photo.ts) so a shot can be revisited. [Today](../game/src/main.ts) it opens in Line 10 and Bangkok. Add field camera controls and an export name before promising harvest photographs. Store an optional shot separately from the input trace, with a tick, camera transform, sensor, lens, focus, aperture, exposure and sample sequence. Freeze geometry, lighting, particles, material animation and random state. Render the same instant more accurately without moving the clock.
 
-First address the [field clock](../game/src/world/index.ts), [chaff smoothing](../game/src/world/chaff.ts) and [night idle time](../game/src/bangkok/index.ts). They depend on frame time. Anchor race visuals to job ticks, record any pre-start phase and reconstruct stateful effects from a checkpoint plus fixed visual steps. A finite particle lifetime permits a bounded replay window. A persistent ripple field needs its own checkpoint or a specified reset and pre-roll. Store the visual model version alongside the shot. Compare reopened images at different frame cadences.
+During a run the cloud projection and [chaff](../game/src/world/chaff.ts) follow harvest ticks. Reconstruct the last 64 discharge samples at four ticks per sample. The [wind clock](../game/src/world/index.ts) and [night idle time](../game/src/bangkok/index.ts) still depend on frame time. Anchor race visuals to job ticks, record any pre-start phase and reconstruct stateful effects from a checkpoint plus fixed visual steps. A finite particle lifetime permits a bounded replay window. A persistent ripple field needs its own checkpoint or a specified reset and pre-roll. Store the visual model version alongside the shot. Compare reopened images at different frame cadences.
 
 Start with linear HDR accumulation, subpixel jitter and a matched lens. Then test a software BVH over selected opaque triangles, sky and local lights with importance sampling, soft shadows and one indirect bounce. Add glass, rolling wheels sampled from replay time and complex materials only after the simple scene agrees with an offline reference. A full path-traced street is a research goal. The [measured ray test](webgpu/FEASIBILITY.md#luxembourg) covers proxy visibility only.
 

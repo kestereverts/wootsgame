@@ -99,7 +99,9 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let f2 = facing*facing;
   let warm = mix(vec3f(1,0.48,0.135),vec3f(0.24,0.71,1),2.0*fract(pole*0.5));
   let beam = headlight(p);
-  let local = glowAt(p);
+  let air = irradiance(p,2.0);
+  fade *= air.w;
+  let local = air.rgb;
   let rose = 0.5 + 0.5*sin(p.z*0.066+p.x*0.15);
   let sky = mix(vec3f(0.09,0.26,0.54),vec3f(0.56,0.116,0.275),rose);
   let cables = mix(vec3f(1,0.51,0.12),vec3f(0.08,0.78,1),smoothstep(6350.0,6503.0,-p.z));

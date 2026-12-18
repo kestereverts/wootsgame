@@ -5,7 +5,7 @@ type Geometry = {
   positions: Float32Array
   normals: Float32Array
   colors: Float32Array
-  uv: Float32Array
+  uv: Float32Array | null
   indices: Uint32Array
 }
 
@@ -26,13 +26,13 @@ export function cluster(
   const points = new Float32Array(count * 3),
     normals = new Float32Array(count * 3),
     colors = new Float32Array(count * 4),
-    uv = new Float32Array(count * 2)
+    uv = new Float32Array(source.uv ? count * 2 : 0)
   const peakRadial = axle ? new Float32Array(count) : null
   const wheelGroup = axle ? new Uint8Array(count) : null
   const grounded = axle ? new Uint8Array(count) : null
   const wheelRadius = axle?.[0] ?? 0
   for (let i = 0; i < count; i++) {
-    const tag = Math.round((source.colors[4 * i + 3] ?? 0) * 255)
+    const tag = source.uv ? Math.round((source.colors[4 * i + 3] ?? 0) * 255) : 0
     const finish = tag % 32
     const group = tag >> 5
     const lens = finish >= 3 && finish <= 5
@@ -62,9 +62,14 @@ export function cluster(
       normals[j * 3 + k] = (normals[j * 3 + k] ?? 0) + (source.normals[i * 3 + k] ?? 0)
       colors[j * 4 + k] = (colors[j * 4 + k] ?? 0) + (source.colors[i * 4 + k] ?? 0)
     }
-    colors[j * 4 + 3] = tag / 255
-    uv[j * 2] = source.uv[i * 2] ?? 0
-    uv[j * 2 + 1] = source.uv[i * 2 + 1] ?? 0
+    if (source.uv) {
+      colors[j * 4 + 3] = tag / 255
+      uv[j * 2] = source.uv[i * 2] ?? 0
+      uv[j * 2 + 1] = source.uv[i * 2 + 1] ?? 0
+    } else {
+      // The bike is split by joint and finish already. Its alpha carries ambient occlusion.
+      colors[j * 4 + 3] = (colors[j * 4 + 3] ?? 0) + (source.colors[i * 4 + 3] ?? 0)
+    }
   }
   for (let j = 0; j < hash.size; j++) {
     const weight = weights[j] ?? 1
@@ -74,6 +79,7 @@ export function cluster(
       colors[4 * j + k] = (colors[4 * j + k] ?? 0) / weight
       normals[3 * j + k] = length > 0.001 ? (normals[3 * j + k] ?? 0) / length : Number(k === 1)
     }
+    if (!source.uv) colors[j * 4 + 3] = (colors[j * 4 + 3] ?? 0) / weight
     if (peakRadial && wheelGroup && grounded) {
       const group = wheelGroup[j] ?? 0
       if (group === 1 || group === 2) {
@@ -119,17 +125,17 @@ export function cluster(
   }
 }
 
-function readGeometry(mesh: Mesh): Geometry {
+export function readGeometry(mesh: Mesh, traffic = true): Geometry {
   const count = mesh.vertexBuffer.numVertices
   const positions = new Float32Array(count * 3),
     normals = new Float32Array(count * 3),
     colors = new Float32Array(count * 4),
-    uv = new Float32Array(count * 2)
+    uv = traffic ? new Float32Array(count * 2) : null
   const indices = new Uint32Array(mesh.primitive[0]?.count ?? 0)
   mesh.getPositions(positions)
   mesh.getNormals(normals)
   mesh.getColors(colors)
-  mesh.getUvs(0, uv)
+  if (uv) mesh.getUvs(0, uv)
   mesh.getIndices(indices)
   const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
   const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1

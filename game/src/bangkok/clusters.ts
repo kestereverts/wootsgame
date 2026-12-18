@@ -76,6 +76,14 @@ fn toBeacon(p: vec3f) -> vec3f {
 }
 const paneZ = ${glassZ};
 const paneY = ${windowY};
+fn underAwning(p:vec3f, lamp:vec3f, edge:vec4f) -> f32 {
+  // A stall lamp hangs below its cover. Confine it to the counter and pavement.
+  if(lamp.y<edge.${sign.sourceHem}) { return 1.0-smoothstep(2.5,7.0,distance(lamp.xz,p.xz)); }
+  let t = min(1.0,edge.${sign.sourceReach}/max(0.01,abs(p.x-lamp.x)));
+  let hem=mix(lamp.y,p.y,t)-edge.${sign.sourceHem};
+  let ends=abs(p.z-lamp.z)*t-edge.${sign.sourceHalfSpan};
+  return smoothstep(-0.25,0.25,max(hem,ends));
+}
 fn paneX(i: i32) -> f32 {
   return uniform.railway.y - uniform.railway.z * (f32(i / ${windowsPerCoach}) * ${coachLength}.0 + ${windowStart} + f32(i % ${windowsPerCoach}) * ${pitch});
 }
@@ -157,6 +165,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let masks = cellLights(p);
   var spill = vec3f(0);
   var weight = 0.0;
+  var rain = 1.0;
   for (var k = 0u; k < 2u; k++) {
     var bits = masks[k+2u];
     while(bits != 0u) {
@@ -165,9 +174,27 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let a = emitters[j+${sign.panel}u];
       let b = emitters[j+${sign.glow}u];
       let delta = p - a.${sign.panelPosition};
+      // A suspended row has no wall normal. Evaluate the nearest paper globe on the sagging cable.
+      if(a.${sign.panelPositionX}==0.0) {
+        let x=clamp(round(p.x/2.56)*2.56,-a.${sign.panelHalfWidth},a.${sign.panelHalfWidth});
+        let d=delta-vec3f(x,2.245*x*x/196.0,0);
+        spill+=b.${sign.glowRadiance}*(12.4/(8.0+dot(d,d)))*(1.0-smoothstep(0.0,7.0,abs(d.z)));
+        continue;
+      }
+      let edge = emitters[j+${sign.source}u];
+      let across = -sign(a.${sign.panelPositionX})*delta.x;
       let outside = max(0.0,abs(delta.z)-a.${sign.panelHalfWidth});
       let radius = dot(delta.xy,delta.xy) + outside * outside;
-      let power = smoothstep(0.0,1.4,-sign(a.${sign.panelPositionX})*delta.x) * (1.0-smoothstep(121.0,225.0,radius));
+      var power = smoothstep(-0.62,1.1,across)*(1.0-smoothstep(121.0,225.0,radius));
+      if(edge.${sign.sourceReach}>0.0) {
+        let covered = max(across-edge.${sign.sourceReach},abs(delta.z)-edge.${sign.sourceHalfSpan});
+        rain=min(rain,smoothstep(-0.13,0.13,max(covered,p.y-edge.${sign.sourceHem})));
+        power*=underAwning(p,a.${sign.panelPosition},edge);
+      }
+      if(power<=0.0 || b.${sign.glowHalfHeight}==0.0){continue;}
+      if(p.y<1.6 && outside<5.0 && across>1.0) {
+        power*=mix(1.0,trafficShade(p,a.${sign.panelPosition},masks.xy),1.0-smoothstep(3.0,5.0,outside));
+      }
       let energy = power * (4.8 * b.${sign.glowHalfHeight} * a.${sign.panelHalfWidth}) / (5.0 + radius);
       spill += b.${sign.glowRadiance} * energy;
       weight += energy * sign(a.${sign.panelPositionX});
@@ -200,7 +227,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   textureStore(lightVolume,texel+vec2i(160,0),vec4f(light,exposed));
 
-  var fog = spill * 1.14 + light;
+  var fog = spill*1.14+light;
+  var wake=0.0;
   let beacon = toBeacon(p);
   fog += vec3f(1,0.008,0.002) * abs(uniform.railway.w) * (4.8 / (1.0+dot(beacon,beacon)));
   for (var k = 0u; k<2u; k++) {
@@ -214,6 +242,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let f = dot(d,vec2f(a.${vehicle.placeHeadingX},-a.${vehicle.placeHeadingS}));
       let q = vec3f(abs(dot(d,a.${vehicle.placeHeadingS}${vehicle.placeHeadingX}))-b.${vehicle.lampsOffset},p.y-select(0.91,0.69,b.${vehicle.lampsOffset}>0.1),abs(f)-b.${vehicle.lampsHalfLength});
       let range = dot(q,q);
+      let eddy = max(abs(q.x),abs(f+3.1));
+      wake = max(wake,1.0-smoothstep(0.1,2.8,eddy));
       if (range > 36.0 || q.z < -0.5) { continue; }
       let cone = dot(q.xy,q.xy) / (0.32 + 0.16 * q.z * q.z);
       let hue = select(vec3f(1.0,0.013,0.002)*b.${vehicle.lampsBrake},vec3f(0.37,0.62,0.87),f>0.0);
@@ -221,7 +251,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
              ((1.0+cone)*(1.0+0.12*range));
     }
   }
-  textureStore(lightVolume,texel+vec2i(320,0),vec4f(fog,0.0));
+  fog*=1.0+0.38*wake*(1.0-smoothstep(0.35,2.0,p.y));
+  textureStore(lightVolume,texel+vec2i(320,0),vec4f(fog,rain));
 }
 `
 
@@ -230,7 +261,8 @@ var streetFlux: texture_2d<f32>;
 var streetFluxSampler: sampler;
 fn irradiance(p: vec3f, side: f32) -> vec4f {
   let reach = abs(uniform.ridePose.y-p.z-12.0);
-  if (abs(p.x) >= 19.5 || reach >= 35.0 || p.y >= 5.1) { return vec4f(0.0,0.0,0.0,side); }
+  let outside=vec4f(0,0,0,min(side,1.0));
+  if (abs(p.x) >= 19.5 || reach >= 35.0 || p.y >= 5.1) { return outside; }
   let q = vec2f(p.x+20.0, uniform.lightGrid.x+28.0-p.z) * 4.0;
   let fade = (1.0-smoothstep(12.0,19.5,abs(p.x))) * (1.0-smoothstep(24.0,35.0,reach)) * (1.0-smoothstep(3.2,5.1,p.y));
   let y = clamp(p.y/1.3,0.0,2.999);
@@ -238,7 +270,9 @@ fn irradiance(p: vec3f, side: f32) -> vec4f {
   let uv = (q + vec2f(160.0*side,320.0*floor(y)) + 0.5) / vec2f(480,1280);
   var s = textureSampleLevel(streetFlux,streetFluxSampler,uv,0.0);
   if (fy > 0.0) { s = mix(s, textureSampleLevel(streetFlux,streetFluxSampler,uv+vec2f(0.0,0.25),0.0), fy); }
-  return mix(vec4f(0,0,0,side),s,fade);
+  var result=mix(outside,s,fade);
+  if(side>1.5) { result.a=mix(s.a,1.0,max(smoothstep(18.5,19.5,abs(p.x)),smoothstep(24.0,35.0,reach))); }
+  return result;
 }
 fn glowAt(p: vec3f) -> vec3f {
   return irradiance(p,2.0).rgb;

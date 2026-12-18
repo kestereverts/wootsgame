@@ -44,9 +44,12 @@ export const records = {
       glowRadianceZ: 24,
       glowHalfHeight: 28,
       sourceFrontage: 32,
+      sourceReach: 36,
+      sourceHem: 40,
+      sourceHalfSpan: 44,
     },
     vectors: { panelPosition: 'xyz', glowRadiance: 'xyz' },
-    padding: [36, 40, 44],
+    padding: [],
   },
   pane: {
     start: 6144,
@@ -95,6 +98,7 @@ export function fullRig() {
       z: -ride.s - 12 + (k % 2 ? 1 : -1) * 1.1 * k,
       width: 1.4 + 0.017 * k,
       height: 0.6 + 0.009 * k,
+      ...(k % 2 ? { reach: 0.65 + 0.009 * k, hem: 2.73 + 0.003 * k, halfSpan: 2.5 + 0.005 * k } : {}),
       color: (0x30 + 2 * k) * 0x10000 + (0xf0 - 3 * k) * 0x100 + 0x51 + k,
     })
   rig.update(ride)

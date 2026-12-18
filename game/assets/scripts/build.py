@@ -299,7 +299,7 @@ def manifest(directory):
     files.append(dict(
         source="assets/scripts/crossing.ts", sourceSha256=digest(SCRIPTS / "crossing.ts"),
         inputs={name: digest(GAME / name) for name in [
-            layout, "src/bangkok/crossing.ts", "src/bangkok/geometry.ts",
+            layout, "src/bangkok/crossing.ts", "src/bangkok/geometry.ts", "src/bangkok/finishes.ts",
             "src/world/mesh.ts", "src/simulation/avenue.ts",
         ]},
         origin="Procedural Bangkok crossing hardware", usage="Project-owned artwork",
@@ -318,7 +318,7 @@ def manifest(directory):
         source="assets/scripts/street/bake.ts", sourceSha256=digest(SCRIPTS / "street/bake.ts"),
         inputs={name: digest(GAME / name) for name in [
             "assets/scripts/street/palms.ts", "assets/scripts/street/tuk-tuk.ts",
-            "assets/scripts/street/utility.ts", "src/bangkok/geometry.ts",
+            "assets/scripts/street/utility.ts", "src/bangkok/geometry.ts", "src/bangkok/finishes.ts",
             "src/world/mesh.ts", "src/simulation/avenue.ts", "src/simulation/random.ts",
         ]},
         origin="Procedural Bangkok street furniture, tuk-tuk and planting",
@@ -354,10 +354,11 @@ def manifest(directory):
         )
     )
     for name, script, size, inputs in [
-        ("luxembourg", "luxembourg.ts", 288 * 288 * 7 * 4,
-         ["src/city/daylight.ts", "src/city/blocks.ts", "src/simulation/streets.ts",
+        ("luxembourg", "luxembourg.ts", 288 * 288 * 8 * 8,
+         ["src/city/daylight.ts", "src/city/blocks.ts", "src/city/valley.ts",
+          "src/city/timetable.ts", "src/simulation/streets.ts",
           "src/simulation/articulation.ts", "src/simulation/random.ts"]),
-        ("saloon", "bus/lighting.py", 16 * 108 * 16 * 2, ["assets/blender/bus.blend"]),
+        ("saloon", "bus/lighting.py", 16 * 108 * 16 * 4, ["assets/blender/bus.blend"]),
     ]:
         path = directory / f"{name}.bin.gz"
         if len(gzip.decompress(path.read_bytes())) != size:

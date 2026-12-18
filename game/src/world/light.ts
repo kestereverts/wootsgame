@@ -19,7 +19,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import { painted } from '../shaders/numerics.ts'
-import { columns, length, rows, width } from '../simulation/field.ts'
+import { cells, columns, length, rows, width } from '../simulation/field.ts'
 import { headerTime, type View } from '../simulation/harvest.ts'
 import type { Maps } from './assets.ts'
 import { air, ambient, declarations } from './daylight.ts'
@@ -201,6 +201,8 @@ ${skyFunctions}
   })
   const pose = new Float32Array(4)
   const time = app.graphicsDevice.scope.resolve('dawnTime')
+  const cloudClock = app.graphicsDevice.scope.resolve('cloudClock')
+  const dusty: StandardMaterial[] = []
   const detail = app.graphicsDevice.scope.resolve('stalkReach')
   function surface(name: string) {
     const material = new StandardMaterial()
@@ -300,6 +302,7 @@ ${skyFunctions}
   )
   const touched = new Set<StandardMaterial>()
   function finish() {
+    const combine = app.root.findByName('Combine')
     for (const render of app.root.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances) {
         const mat = instance.material
@@ -317,6 +320,10 @@ ${skyFunctions}
         if (ambient) chunks.set('ambientPS', ambient)
         attenuateShadows(mat, cloudShadow)
         let response = finishPart(mat)
+        if (response) {
+          mat.setParameter('harvestDust', 0)
+          if (combine && render.entity.isDescendantOf(combine)) dusty.push(mat)
+        }
         if (mat === verge)
           response = `color += vec3f(0.39, 0.21, 0.045) * sunlight * pow(sunward, 6.0) * painted(vVertexColor.r);`
         if (mat === grain || mat === cards) {
@@ -433,7 +440,7 @@ ${response}
   }
   let last = -1
   let mask: View['mask'] | undefined
-  function update(run: View, elapsed: number, q: Quality) {
+  function update(run: View, elapsed: number, q: Quality, weatherTime: number) {
     if (run.cutCells !== last || mask !== run.mask) {
       mask = run.mask
       const pixels = simMap.lock() as Uint8Array
@@ -449,6 +456,8 @@ ${response}
     pose[3] = Math.sin(run.heading)
     detail.setValue(profiles[q].detail)
     time.setValue(elapsed)
+    cloudClock.setValue(weatherTime)
+    for (const mat of dusty) mat.setParameter('harvestDust', Math.sqrt(run.cutCells / cells))
     sky.setPosition(camera.getPosition())
   }
   app.on('destroy', () => {
@@ -458,6 +467,7 @@ ${response}
     for (const mat of touched) mat.destroy()
   })
   return {
+    sunVector,
     turf: maps.grass,
     ground,
     reflection,

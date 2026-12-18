@@ -214,6 +214,10 @@ await inspect(async (page) => {
       if (!param || !('data' in param)) throw new Error(`Missing ${name} ${key}`)
       return param.data
     }
+    const clouds = parameter('Sage hills', 'cloudLight')
+    for (const name of ['Chaff', 'Wheat canopy', 'Engine panels']) {
+      if (clouds !== parameter(name, 'cloudLight')) throw new Error(`Different sun exposure on ${name}`)
+    }
     const crop = parameter('Sage hills', 'cropMap')
     for (const name of ['Reflected wheat', 'Wheat canopy', 'Engine panels']) {
       if (crop !== parameter(name, 'cropMap')) throw new Error(`Stale crop mask on ${name}`)
@@ -235,6 +239,16 @@ await inspect(async (page) => {
     () => Number.parseInt(document.getElementById('percent')?.textContent ?? '0', 10) > 0,
   )
   await capture('cab')
+  const residue = await page.evaluate(() => {
+    function dust(name: string) {
+      const body = window.landscape.root.findByName(name) as Entity
+      const value = body.render?.meshInstances[0]?.material?.getParameter('harvestDust')
+      if (!value || !('data' in value) || typeof value.data !== 'number') throw new Error(name)
+      return value.data
+    }
+    return { combine: dust('Engine panels'), truck: dust('Trailer') }
+  })
+  assert.ok(residue.combine > 0 && residue.truck === 0)
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await page.locator('#pause').waitFor()
   const frozen = await page.locator('#clock').textContent()

@@ -2,44 +2,14 @@ import { type AppBase, Entity, LAYERID_WORLD, type Material, type Mesh, MeshInst
 import { Batch, type Point } from '../world/mesh.ts'
 import { type Quad, rectangle, signCase } from '../world/signs.ts'
 
-export const finish = {
-  matte: 0,
-  cement: 1,
-  metal: 2,
-  glass: 3,
-  windows: 4,
-  lamp: 5,
-  tube: 6,
-  print: 7,
-  shop: 8,
-  home: 9,
-  roadSign: 10,
-  beacon: 11,
-  tile: 12,
-  curtain: 13,
-  placard: 14,
-  train: 15,
-  poster: 16,
-  lantern: 17,
-  kerb: 18,
-  enamel: 19,
-  canvas: 20,
-  shrub: 21,
-  interior: 22,
-  rail: 23,
-  crossing: 24,
-  leftLens: 25,
-  rightLens: 26,
-  trunk: 27,
-  frond: 28,
-  pinna: 29,
-  wire: 30,
-}
+import * as finish from './finishes.ts'
+
+export { finish }
 
 export type Rect = readonly [number, number, number, number]
 
 export class Fabric extends Batch {
-  private kind = finish.matte
+  private kind: number = finish.matte
   readonly uv: number[] = []
   use(kind: number) {
     this.kind = kind

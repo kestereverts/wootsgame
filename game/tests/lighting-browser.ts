@@ -226,6 +226,39 @@ await inspect(
         fixture.set([-8.5, -1345, 0, 1, 2.49, 0.65, 0.24, 1, 0.923, 2.35], 0)
         draw()
         const blocked = await transmittance()
+
+        // Isolate one sign. Read the ground and airborne slices under the fabric,
+        // beyond its shadow, and across the path of a van in the kerb lane.
+        fixture.fill(0)
+        const panel = signBase * 4
+        fixture.set([-17, 4, origin, 2.7, 1, 0.5, 0.25, 0.49], panel)
+        async function frontage() {
+          draw()
+          if (!flux) throw new Error('Missing shop light')
+          const row = await flux.read(0, 112, flux.width, 1, { immediate: true })
+          if (!(row instanceof Uint16Array)) throw new Error('Expected half float light')
+          const sample = (x: number) => (20 + x) * 16
+          return {
+            kerb: row[sample(-16)] ?? 0,
+            lane: row[sample(-9)] ?? 0,
+            rain: row[320 * 4 + sample(-16) + 3] ?? 0,
+            outside: row[320 * 4 + sample(-9) + 3] ?? 0,
+          }
+        }
+        const bare = await frontage()
+        fixture.set([1.51, 2.87, 2.89], panel + 9)
+        const awning = await frontage()
+        fixture.set([-12, origin, 0, 1, 2.49, 0.65, 0.24, 1, 0.923, 2.35], 0)
+        const behindVan = await frontage()
+        // The lamp at a food counter hangs below the roof. It can reach the counter
+        // without lighting the lane or letting rain fall through the roof.
+        fixture.fill(0)
+        fixture.set([-17, 2.81, origin, 1.76, 1, 0.5, 0.25, 0.455, 0, 1.5, 3.11, 2.42], panel)
+        const stall = await frontage()
+        fixture.set([0, 6.58, origin, 12.8, 1, 0.1, 0.03, 0.325, 0, 0, 0, 0], panel)
+        const row = await frontage()
+        fixture[panel + 2] = origin - 5
+        const between = await frontage()
         input.write = write
         const restored = picture()
         if (restored.some((v, i) => v !== original[i]))
@@ -341,6 +374,12 @@ await inspect(
           taxi: changes(942, 352, 498, 308),
           clear,
           blocked,
+          bare,
+          awning,
+          behindVan,
+          stall,
+          lantern: row.lane,
+          gap: between.lane,
         }
         app.destroy()
         return res
@@ -381,6 +420,13 @@ await inspect(
     assert.equal(result.missed, 0)
     assert.ok(result.window > 0 && result.road > 0 && result.taxi > 0)
     assert.ok(result.clear > result.blocked)
+    assert.ok(result.bare.kerb > 0 && result.awning.kerb === 0)
+    assert.ok(result.bare.rain > 0 && result.awning.rain === 0)
+    assert.equal(result.awning.outside, result.bare.outside)
+    assert.equal(result.awning.lane, result.bare.lane)
+    assert.ok(result.awning.lane > result.behindVan.lane)
+    assert.ok(result.stall.kerb > 0 && result.stall.rain === 0 && result.stall.lane === 0)
+    assert.ok(result.lantern > result.gap && result.gap > 0)
     assert.ok(result.disturbed > 0 && result.stopped < result.disturbed && result.movingAgain)
   },
   async (page) => {

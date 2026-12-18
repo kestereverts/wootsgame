@@ -146,12 +146,31 @@ export class Branches {
   }
 }
 
-export function tree(tall: boolean, close: boolean) {
+export function tree(tall: boolean, close: boolean, rootDrop = 0) {
   const form = new Branches()
   const rng = stream(speedrunSeed, tall ? 'avenue' : 'oak')
   const height = tall ? 11.2 : 7.85
-  let root = new Vec3(0, -0.24, 0)
-  let radius = tall ? 0.303 : 0.442
+  const base = tall ? 0.303 : 0.442
+  const sides = close ? 11 : 6
+  let root = new Vec3(0, -0.24 - rootDrop, 0)
+  let radius = base
+  // Raised crowns need a continuous tapered stem down to pavement level.
+  function ring(p: Vec3, r: number) {
+    for (let i = 0; i <= sides; i++) {
+      const angle = (i / sides) * Math.PI * 2
+      const v = form.wood.point([p.x + r * Math.cos(angle), p.y, p.z - r * Math.sin(angle)], 0xf3e3bc)
+      form.bark.push((2 * i) / sides, p.y * 0.51)
+      if (i && v > sides) {
+        const lower = v - sides - 1
+        form.wood.indices.push(lower - 1, lower, v, lower - 1, v, v - 1)
+      }
+    }
+  }
+  if (rootDrop) {
+    ring(root, base * 1.25)
+    ring(new Vec3(0, 0.39 - rootDrop, 0), base * 0.91)
+    ring(new Vec3(-0.034, 1.35 - rootDrop, 0), base * 0.78)
+  }
   for (const [fraction, next] of [
     [0.027, 0.69],
     [0.185, 0.565],
@@ -162,9 +181,10 @@ export function tree(tall: boolean, close: boolean) {
     [0.976, 0.021],
   ] as const) {
     const top = new Vec3(0.22 * Math.sin(3.8 * fraction), height * fraction, 0.163 * Math.sin(5.5 * fraction))
-    form.limb(root, top, radius, next * (tall ? 0.303 : 0.442), close ? 11 : 6)
+    if (rootDrop) ring(top, next * base)
+    else form.limb(root, top, radius, next * base, sides)
     root = top
-    radius = next * (tall ? 0.303 : 0.442)
+    radius = next * base
   }
   const n = close ? 23 : 12
   for (let i = 0; i < n; i++) {

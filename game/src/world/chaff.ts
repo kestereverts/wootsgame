@@ -8,13 +8,55 @@ import {
   MeshInstance,
   SHADERLANGUAGE_WGSL,
   StandardMaterial,
+  type Texture,
   Vec3,
 } from 'playcanvas'
-import type { View } from '../simulation/harvest.ts'
+import { hz, type View } from '../simulation/harvest.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
+import { cloudField } from './daylight.ts'
 import { displaceWorldPosition } from './extensions.ts'
 
-export function chaff(app: AppBase, layer: number) {
+const step = 4,
+  samples = 64
+
+// A puff must keep the position of its release when the driver steers away.
+export class DischargeTrail {
+  readonly poses = new Float32Array(samples * 4)
+  private recovery = 0
+  private resetTick = 0
+  private last = -Infinity
+
+  clear() {
+    this.poses.fill(0)
+    this.last = -Infinity
+    this.resetTick = this.recovery = 0
+  }
+
+  trace(run: View) {
+    if (run.recoveries !== this.recovery) {
+      this.clear()
+      this.recovery = run.recoveries
+      this.resetTick = run.ticks
+    }
+    if (!run.ticks || run.ticks % step) return
+    const slot = ((run.ticks / step) % samples) * 4
+    if (run.lastCut <= this.resetTick || run.ticks - run.lastCut >= 20) {
+      this.poses[slot + 3] = 0
+      return
+    }
+    this.last = run.ticks
+    this.poses[slot] = run.x
+    this.poses[slot + 1] = run.z
+    this.poses[slot + 2] = run.heading
+    this.poses[slot + 3] = 1 + run.suspension.lift - 3.7 * run.suspension.pitch
+  }
+
+  active(ticks: number) {
+    return ticks - this.last < samples * step
+  }
+}
+
+export function chaff(app: AppBase, layer: number, clouds: Texture, sun: Float32Array) {
   const mesh = new Mesh(app.graphicsDevice)
   const seeds: number[] = [],
     corners: number[] = [],
@@ -52,31 +94,48 @@ export function chaff(app: AppBase, layer: number) {
       #define VIEWMATRIX
       uniform matrix_view: mat4x4f;
       #endif
-      uniform dawnTime: f32;
-      uniform amount: f32;
+      uniform dischargeTick: f32;
+      uniform discharges: array<vec4f,${samples}>;
+      uniform openingShot: f32;
 `,
     `
         let phase = localPos.z * 6.283;
         straw = step(0.24, fract(localPos.x * 23.0));
-        let age = fract(localPos.y + uniform.dawnTime * (0.43 + 0.17 * localPos.z + straw * 0.48));
-        var p = vec3f((localPos.x - 0.5) * (3.1 + 3.0 * age), 0.74, 5.48 + age * (4.0 + localPos.z));
-        p.x += sin(phase + age * 2.7) * age;
-        p.y += mix(0.26 + age * (0.13 + 1.6 * localPos.z), age * (1.9 * localPos.z - 2.95 * age), straw);
-
+        let period = mix(239.0-48.0*localPos.z,114.0-26.0*localPos.z,straw);
+        let age = fract(localPos.y+uniform.dischargeTick/period);
+        let emission = floor((uniform.dischargeTick-age*period)/${step}.0);
+        let source = uniform.discharges[u32(emission+${samples}.0)%${samples}u];
+        let time = uniform.dischargeTick/${hz}.0;
+        let s = sin(source.z);
+        let c = cos(source.z);
+        let drift = age*(1.0-straw);
+        let sweep = sin(phase+age*3.2);
+        let x = (localPos.x-0.5)*(2.91+3.3*age)+sweep*age;
+        let z = 5.48+age*(1.84+localPos.z*1.6);
+        var centre = source.xy+vec2f(c*x-s*z,s*x+c*z);
+        var lift = source.w;
+        if(uniform.openingShot>0.5) {
+          centre = modelMatrix[3].xz+vec2f(x,z+age*2.7);
+          lift = modelMatrix[3].y+1.0;
+        }
+        let spin = sin(phase+age*5.2+localPos.x*1.8);
+        centre += vec2f(1.71+0.69*spin,0.86+0.46*sweep)*drift;
+        let elevation = lift+mix(age*(0.39+1.45*localPos.z)+0.29*drift*spin,-0.26+age*(1.9*localPos.z-2.95*age),straw);
         particleUV = vertex_color.xy * 2.0 - 1.0;
-        let angle = phase + uniform.dawnTime * 3.0;
-        let halfSize = mix(vec2f(0.51 + 1.29 * age), vec2f(0.036, 0.008), straw);
+        let angle = phase+time*(2.2+4.4*straw);
+        let halfSize = mix(vec2f(0.46+1.52*age,0.31+1.25*age),vec2f(0.034,0.007),straw);
         let offset = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle)) * (particleUV * halfSize);
-        posW = modelMatrix * vec4f(p, 1.0);
+        posW = vec4f(centre.x,elevation,centre.y,1.0);
         posW = vec4f(posW.xyz + (vec3f(offset, 0.0) * mat3x3f(uniform.matrix_view[0].xyz, uniform.matrix_view[1].xyz, uniform.matrix_view[2].xyz)), posW.w);
-        opacity = uniform.amount * smoothstep(0.0, 0.11, age) * (1.0 - smoothstep(0.24, 1.0, age)) * mix(0.054, 0.87, straw);
+        opacity = step(0.001,lift)*smoothstep(0.0,0.105,age)*(1.0-smoothstep(0.22,1.0,age))*mix(0.107,0.89,straw);
+        opacity *= 1.0-0.56*uniform.openingShot;
 `,
   )
   chunks.set(
     'litUserMainEndVS',
     'output.particleUV = particleUV; output.opacity = opacity; output.straw = straw;',
   )
-  chunks.set('litUserDeclarationPS', varyings)
+  chunks.set('litUserDeclarationPS', `${varyings}uniform sunVector: vec3f;\n${cloudField}`)
   chunks.set(
     'opacityPS',
     `
@@ -87,18 +146,25 @@ export function chaff(app: AppBase, layer: number) {
   chunks.set(
     'endPS',
     `
-    let sun = clamp(dAtten * 4.24, 0.0, 1.0);
+    let sun = clamp(dAtten * 4.24, 0.0, 1.0)*(0.29+0.71*opening(vPositionW));
+    let sight = uniform.view_position-vPositionW;
+    let flash = clamp(dot(sight,uniform.sunVector)*inverseSqrt(max(0.001,dot(sight,sight))),-1.0,1.0);
     var dust = mix(vec3f(0.104, 0.069, 0.042), vec3f(0.86, 0.43, 0.115), sun);
-    dust += straw * vec3f(1.0, 0.616, 0.213) * (0.17 + sun * 1.63);
+    let grazing = pow(max(-flash,0.0),5.0);
+    dust += vec3f(1.0,0.66,0.26)*(sun*grazing*0.94 + straw*(0.17+sun*(1.72+grazing*1.68)));
     output.color = vec4f(gammaCorrectOutput(toneMap(dust)), output.color.a);`,
   )
   material.cull = CULLFACE_NONE
   material.blendType = BLEND_NORMAL
   material.depthWrite = false
+  const trail = new DischargeTrail()
+  material.setParameter('discharges[0]', trail.poses)
+  material.setParameter('cloudLight', clouds)
+  material.setParameter('sunVector', sun)
   material.update()
   const entity = new Entity('Chaff')
   const mi = new MeshInstance(mesh, material)
-  mi.setCustomAabb(new BoundingBox(new Vec3(0, 1.3, 8), new Vec3(8, 5, 6)))
+  mi.setCustomAabb(new BoundingBox(new Vec3(0, 1.3, 0), new Vec3(32, 6, 32)))
   entity.addComponent('render', {
     meshInstances: [mi],
     layers: [layer],
@@ -107,15 +173,11 @@ export function chaff(app: AppBase, layer: number) {
   })
   app.root.addChild(entity)
   app.on('destroy', () => material.destroy())
-  let amount = 0
-  return (run: View, dt: number, menu: boolean) => {
-    if (run.phase === 'ready') amount = 0
-    const emitting = run.lastCut > 0 && run.ticks - run.lastCut < 20
-    const target = menu ? 0.46 : emitting ? 1 : 0
-    amount += (target - amount) * (1 - Math.exp(-dt * 4))
-    entity.enabled = amount > 0.002
+  function update(run: View, weatherTime: number, menu: boolean) {
+    entity.enabled = menu || trail.active(run.ticks)
     entity.setPosition(run.x, run.suspension.lift - 3.7 * run.suspension.pitch, run.z)
-    entity.setEulerAngles(0, (-run.heading * 180) / Math.PI, 0)
-    material.setParameter('amount', amount)
+    material.setParameter('openingShot', Number(menu))
+    material.setParameter('dischargeTick', menu ? weatherTime * hz : run.ticks)
   }
+  return { trail, update }
 }

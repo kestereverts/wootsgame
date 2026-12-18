@@ -60,6 +60,17 @@ test('A crowded queue cannot evict the vehicle beside the rider', () => {
   expect(selected).not.toContain(0)
 })
 
+test('A nearby market lamp can replace a distant sign without retaining its awning', () => {
+  const { rig, ride } = fullRig()
+  const id =
+    rig.shops.push({ x: 0, y: 6.58, z: -ride.s - 12, width: 25.6, height: 0.65, color: 0xff5124 }) - 1
+  rig.update(ride)
+  expect(rig.grid[2]).toBe(sign.count)
+  const base = sign.start * 4 + (sign.count - 1) * sign.floats
+  expect(rig.data[base + sign.sourceFrontageIndex]).toBe(id)
+  expect(Array.from(rig.data.subarray(base + sign.sourceReachIndex, base + sign.floats))).toEqual([0, 0, 0])
+})
+
 test('Rail warnings move to the other lens every 66 ticks without a dark beat', () => {
   for (const tick of [0, 65, 66, 131, 132, 4320, 10800, 17160]) {
     const phase = warningPhase(tick)
@@ -149,7 +160,7 @@ test('Generated emitter layouts keep the hand-checked offsets, order and padding
   expect(capacity).toBe(64)
 })
 
-test('The writer packs every vehicle and sign field at its hand-checked offset and leaves padding alone', () => {
+test('The writer packs every vehicle and sign field at its hand-checked offset', () => {
   const { rig, ride } = fullRig()
   const v = records.vehicle.fields
   const quadrants = new Set<string>()
@@ -203,7 +214,12 @@ test('The writer packs every vehicle and sign field at its hand-checked offset a
       channel(8),
       channel(0),
     ])
-    for (const offset of records.sign.padding) expect(at(offset)).toBe(sentinel)
+    expect([at(s.sourceReach), at(s.sourceHem), at(s.sourceHalfSpan)]).toEqual([
+      f(light.reach ?? 0),
+      f(light.hem ?? 0),
+      f(light.halfSpan ?? 0),
+    ])
+    expect(rig.data.subarray(j, j + 12).includes(sentinel)).toBe(false)
   }
   expect([rig.grid[1], rig.grid[2]]).toEqual([64, 64])
   const last = (records.pane.start + (records.pane.count - 1) * records.pane.stride) / 4

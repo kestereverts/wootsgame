@@ -37,3 +37,18 @@ test('Distant paint, lamps, rotating axles and the courier box remain separate a
     expect(reduced.normals[index * 3 + 2]).toBe(1)
   }
 })
+
+test('Bike reflection averages painted occlusion within a panel instead of interpreting it as an axle', () => {
+  const reduced = cluster(
+    {
+      positions: Float32Array.of(0, 0, 0, 0.009, 0, 0, 0.09, 0, 0, 0, 0.09, 0),
+      normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1),
+      colors: Float32Array.of(1, 0, 0, 0.25, 0, 1, 0, 0.75, 0, 1, 0, 1, 0, 0, 1, 1),
+      indices: Uint32Array.of(0, 2, 3, 1, 2, 3, 0, 1, 2),
+      uv: null,
+    },
+    0.065,
+  )
+  expect(reduced.indices).toEqual([0, 1, 2])
+  expect([...reduced.colors.slice(0, 4)]).toEqual([0.5, 0.5, 0, 0.5])
+})

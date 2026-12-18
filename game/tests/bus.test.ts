@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import recorded from '../src/city/line-10-v2.json'
 import { instruction } from '../src/city/navigation.ts'
+import { stationApron } from '../src/city/quarters.ts'
 import { recordKey } from '../src/records.ts'
 import { angle } from '../src/simulation/articulation.ts'
 import {
@@ -21,8 +22,9 @@ import { Brake, command, Header, Horn, Pipe, Recover, validCommand } from '../sr
 import { hz } from '../src/simulation/harvest.ts'
 import { frontDoor, Passengers, rearDoor } from '../src/simulation/passengers.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
-import { roadDistance, roadLength, route, stopBox, stops } from '../src/simulation/streets.ts'
+import { halfRoad, roadDistance, roadLength, route, stopBox, stops } from '../src/simulation/streets.ts'
 import { text } from '../src/text.ts'
+import { Batch } from '../src/world/mesh.ts'
 import { busDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import { fieldRun } from './route.ts'
 
@@ -543,4 +545,16 @@ test('An oncoming vehicle stops before the crossing on red, then moves away on g
   step(b, 2 * hz)
   expect(car.speed).toBeGreaterThan(0)
   expect(car.z - car.half).toBeLessThan(signalZ + 8)
+})
+
+test('Station forecourt stays behind the inner kerb throughout the final turn', () => {
+  const slab = new Batch()
+  stationApron(slab, 2)
+  expect(slab.indices.length).toBeGreaterThan(0)
+  for (let i = 0; i < slab.p.length; i += 3) {
+    const x = slab.p[i],
+      z = slab.p[i + 2]
+    if (x === undefined || z === undefined) throw new Error('Missing forecourt vertex')
+    expect(roadDistance(x, z)).toBeGreaterThan(halfRoad + 3.5)
+  }
 })

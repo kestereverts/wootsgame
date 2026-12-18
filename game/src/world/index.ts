@@ -9,7 +9,7 @@ import {
 } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { cut } from '../simulation/field.ts'
-import { Harvest, headerTime, type View } from '../simulation/harvest.ts'
+import { Harvest, headerTime, hz, type View } from '../simulation/harvest.ts'
 import { assets, type SceneAtlas } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
@@ -52,7 +52,7 @@ export async function landscape(app: AppBase) {
   const wheat = crops(app, light, detail.id, rear.id)
   const atlases: Record<Lighting, SceneAtlas[]> = { field: wheat.atlases, city: [], night: [] }
   for (const atlas of atlases.field) atlas.show()
-  const particles = chaff(app, detail.id)
+  const particles = chaff(app, detail.id, clouds, light.sunVector)
   const machinery = vehicles(app, combine, truck, detail.id)
   light.finish()
   const shot = cameras(app, camera, detail.id, rear.id)
@@ -101,11 +101,12 @@ export async function landscape(app: AppBase) {
     elapsed += dt
     const eye = machinery(run, mode === 'cab', dt)
     shot(run, mode, elapsed, look, eye)
-    particles(run, dt, mode === 'menu')
+    const weatherTime = inMenu ? elapsed : run.ticks / hz
+    particles.update(run, weatherTime, inMenu)
     const p = camera.getPosition()
     grass(p.x, p.z, profiles[q].grass)
     wheat.update(p.x, p.z, profiles[q].detail)
-    light.update(run, elapsed, q)
+    light.update(run, elapsed, q, weatherTime)
   }
   let citySun: Entity | undefined
   const harvestSun = light.sun.light
@@ -161,8 +162,14 @@ export async function landscape(app: AppBase) {
     camera,
     quality,
     update,
-    trace: tracks.trace,
-    clearTracks: tracks.clear,
+    trace(run: View) {
+      tracks.trace(run)
+      particles.trail.trace(run)
+    },
+    clearTracks() {
+      tracks.clear()
+      particles.trail.clear()
+    },
     farm,
     prepare,
     prepareNight,

@@ -82,7 +82,10 @@ export function valleyFloor(city: District) {
   city.add('Bastions', walls, city.light.masonry, 900, false)
 }
 
-export function plant(city: District) {
+const crownLift = 3.27,
+  planeHeight = 1.24
+
+export function planting() {
   const rng = stream(speedrunSeed, 'Boulevard trees')
   const canopy = new Branches()
   for (let j = 0; j < 7; j++) {
@@ -147,21 +150,6 @@ export function plant(city: District) {
     const k = 0.48 + rng() * 0.742
     ridge.push([x, valley(x, z) - 0.175, z, k, k, rng() * Math.PI])
   }
-  const leafCluster = canopy.crown(city.app)
-  const woodland = new Map<number, Site[]>()
-  for (const list of [distance, ridge])
-    for (const site of list) {
-      const key = Math.floor((site[0] + 300) / 575) * 100 + Math.floor((site[2] + 510) / 550)
-      let group = woodland.get(key)
-      if (!group) {
-        group = []
-        woodland.set(key, group)
-      }
-      group.push(site)
-    }
-  for (const [id, sites] of woodland)
-    only(draw(city.app, `Wooded slopes ${id}`, leafCluster, city.light.foliage, false, sites), city.detail)
-  const full = tree(false, true)
   const trees = new Map<number, Site[]>()
   function plantAt(x: number, z: number, k: number) {
     const key = Math.floor(x / 217) * 100 + Math.floor(z / 217)
@@ -216,26 +204,32 @@ export function plant(city: District) {
   ] as const) {
     if (roadDistance(x, z) > 9.1) plantAt(x, z, k)
   }
-  const plane = tree(false, true)
   const shadeTree: Site[] = []
   for (const distance of [134, 151, 186]) {
     const p = pointAt(approach, distance, -8.19)
-    shadeTree.push([p.x, elevation(p.x, p.z) + 3.27, p.z, 1.16, 1.24, distance])
-    const base = city.lot(p.x, p.z)
-    const ground = elevation(p.x, p.z)
-    base.pole(0x513624, [p.x, ground - 0.04, p.z], [p.x, ground + 3.46, p.z], 0.473, 0.342, 11)
-    for (let i = 0; i < 5; i++) {
-      const h = i * Math.PI * 0.4
-      base.pole(
-        0x614532,
-        [p.x + 0.55 * Math.cos(h), ground + 0.15, p.z + 0.55 * Math.sin(h)],
-        [p.x, ground + 1.57, p.z],
-        0.116,
-        0.213,
-        6,
-      )
-    }
+    shadeTree.push([p.x, elevation(p.x, p.z) + crownLift, p.z, 1.16, planeHeight, distance])
   }
+  return { canopy, distance, ridge, trees, shadeTree }
+}
+
+export function plant(city: District) {
+  const { canopy, distance, ridge, trees, shadeTree } = planting()
+  const leafCluster = canopy.crown(city.app)
+  const woodland = new Map<number, Site[]>()
+  for (const list of [distance, ridge])
+    for (const site of list) {
+      const key = Math.floor((site[0] + 300) / 575) * 100 + Math.floor((site[2] + 510) / 550)
+      let group = woodland.get(key)
+      if (!group) {
+        group = []
+        woodland.set(key, group)
+      }
+      group.push(site)
+    }
+  for (const [id, sites] of woodland)
+    only(draw(city.app, `Wooded slopes ${id}`, leafCluster, city.light.foliage, false, sites), city.detail)
+  const full = tree(false, true)
+  const plane = tree(false, true, crownLift / planeHeight)
   only(
     draw(city.app, 'Corniche planes', plane.crown(city.app), city.light.foliage, true, shadeTree),
     city.detail,
