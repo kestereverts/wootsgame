@@ -83,10 +83,13 @@ await inspect(
           if (fov) lens.fov = fov
           app.render()
         }
-        const picture = (fov?: number) => {
-          draw(0, fov)
+        const captureFrame = () => {
           pixels.drawImage(canvas, 0, 0, 1440, 864)
           return pixels.getImageData(0, 0, 1440, 864).data
+        }
+        const picture = (fov?: number) => {
+          draw(0, fov)
+          return captureFrame()
         }
         const readWaves = async () => {
           const data = await waves.read(0, 0, waves.width, waves.height, { immediate: true })
@@ -139,6 +142,80 @@ await inspect(
         const moving = await readWaves()
         let disturbed = 0
         for (let i = 2; i < moving.length; i += 4) if (moving[i]) disturbed++
+        // The horizon clips the lower arc of distant discs. Spray keeps its full outline.
+        const cycle = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
+        for (let i = 0; i < 3; i++) cycle()
+        const chase = picture()
+        const ring = (r: number, upperOnly: boolean) => {
+          const d = Math.round(r * Math.SQRT1_2)
+          const w = capture.width
+          const offsets = [r, -r, -w * r, -(w + 1) * d, -(w - 1) * d]
+          if (!upperOnly) offsets.push(w * r, (w + 1) * d, (w - 1) * d)
+          return offsets
+        }
+        for (const [name, top, bottom] of [
+          ['Tyre spray', 690, 850],
+          ['Streetlight halos', 275, 355],
+        ] as const) {
+          const horizon = name === 'Streetlight halos'
+          const inner = ring(horizon ? 1 : 6, horizon)
+          const outer = ring(horizon ? 4 : 10, horizon)
+          const instance = (app.root.findByName(name) as Entity).render?.meshInstances[0]
+          if (!instance?.mesh) throw new Error(`Missing ${name}`)
+          const batch = instance.mesh.primitive[0]
+          if (!batch) throw new Error(`Empty ${name}`)
+          const count = batch.count
+          if (horizon) {
+            // Exclude only the synthetic quads at the end of the batch.
+            // Bulbs, brake lights and the warning signal stay in both frames.
+            const info: number[] = []
+            instance.mesh.getUvs(0, info)
+            let first = 0
+            while (first * 6 < count && info[16 * first + 2] !== 3) first++
+            batch.count = first * 6
+          } else instance.visible = false
+          app.render()
+          const background = captureFrame()
+          batch.count = count
+          instance.visible = true
+          const gain = (i: number) => (chase[i] ?? 0) - (background[i] ?? 0)
+          // A distant glint can be any palette colour. At this preset its
+          // visible arc is only a few pixels high, even at full resolution.
+          const light = (i: number) =>
+            horizon ? Math.max(gain(4 * i), gain(4 * i + 1), gain(4 * i + 2)) : gain(4 * i)
+          const contrast = horizon ? 24 : 40
+          if (horizon) {
+            // Project two points at eye height to account for camera pitch and roll.
+            const p = eye.getPosition().clone()
+            p.z -= 100
+            const left = lens.worldToScreen(p)
+            p.x += 30
+            const right = lens.worldToScreen(p)
+            const slope = (right.y - left.y) / (right.x - left.x)
+            let above = 0,
+              below = 0
+            for (let x = 0; x < capture.width; x++) {
+              const line = left.y + slope * (x - left.x)
+              for (let y = 0; y < capture.height; y++) {
+                if (light(y * capture.width + x) <= contrast) continue
+                if (y > line + 2) below++
+                else above++
+              }
+            }
+            if (!above || below) throw new Error(`Distant highlights: ${above} above horizon, ${below} below`)
+          }
+          let found = false
+          for (let y = top; y < bottom && !found; y++) {
+            for (let x = 520; x < 920 && !found; x++) {
+              const center = y * capture.width + x
+              found = inner.every(
+                (offset, k) => light(center + offset) - light(center + (outer[k] ?? 0)) > contrast,
+              )
+            }
+          }
+          if (!found) throw new Error(`Missing round highlight in ${name}`)
+        }
+        cycle()
         draw(26)
         if (!coach.enabled) throw new Error('Missing train view')
         const stopped = await readWaves()

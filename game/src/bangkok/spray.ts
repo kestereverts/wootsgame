@@ -4,6 +4,18 @@ import { coverWGSL } from './canopies.ts'
 import { volumeWGSL } from './clusters.ts'
 import { history, slots } from './wake.ts'
 
+export const particleVaryings = `
+varying particle: vec2f;
+varying tint: vec4f;
+#ifdef RAIN
+  varying glints: vec4f;
+#elif defined(MIST)
+  varying curl: vec2f;
+#else
+  varying defocus: f32;
+#endif
+`
+
 export const streaks = `
 attribute seed: vec4f;
 attribute corner: vec3f;
@@ -13,12 +25,12 @@ uniform railway: vec4f;
 ${volumeWGSL}
 uniform ridePose: vec4f;
 uniform weather: vec4f;
-varying particle: vec2f;
-varying tint: vec4f;
-fn streak(ray: vec3f, vector: vec3f, thickness: f32) -> vec4f {
-  let crosswise = normalize(cross(ray, vector) + vec3f(0.00001));
-  let q = ray + crosswise * corner.x * thickness + corner.y * vector;
-  return projectRelative(q);
+${particleVaryings}
+fn expose(view: vec3f, slip: vec2f, width: f32, travel: f32) -> vec4f {
+  let speed = length(slip);
+  let axis = select(vec2f(0.0,-1.0),slip/max(speed,0.0001),speed>0.0001);
+  let strip = vec2f(-axis.y,axis.x)*corner.x*width + axis*corner.y*(travel+width);
+  return uniform.matrix_projection*vec4f(view.xy+strip, view.z, 1);
 }
 `
 
@@ -27,8 +39,6 @@ export const thrown =
   coverWGSL +
   `
 var contacts: texture_2d<uff>;
-varying curl: vec2f;
-uniform emissionTick: f32;
 fn backlight(p: vec3f, ray: vec3f, fine: f32) -> vec3f {
   let dz = p.z - 30.0 * floor((p.z + 15.0) / 30.0);
   let toward = vec3f(sign(p.x) * 9.56 - p.x, 8.35 - p.y, -dz);
@@ -56,12 +66,12 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     mist = 1.0;
   #endif
   let period = mix(16.0 + seed.y * 23.0, 51.0 + seed.y * 55.0, mist);
-  let time = uniform.emissionTick + seed.x * period;
+  let time = uniform.weather.w + seed.x * period;
   let cycle = floor(time / period);
   let ageTicks = time - period * cycle;
   let age = ageTicks/${hz}.0;
   let phase = ageTicks / period;
-  let born = uniform.emissionTick - ceil(ageTicks);
+  let born = uniform.weather.w - ceil(ageTicks);
   let i = i32(born - ${history}.0 * floor(born / ${history}.0));
   let j = i32(3.0 * slot);
   let patchPose = textureLoad(contacts, vec2i(i, j), 0);
@@ -82,11 +92,9 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   #ifdef MIST
     wet *= breakup;
   #endif
-  output.tint = vec4f(0.0);
+  output.position = vec4f(2,2,2,1);
   output.particle = corner.xy;
-  output.curl = vec2f(0.0);
-  if (speed < 0.76 || wet < 0.002 || abs(patchPose.y - uniform.view_position.z) > 53.0) {
-    output.position = vec4f(2.0, 2.0, 2.0, 1.0);
+  if (wet < 0.002 || abs(patchPose.y - uniform.view_position.z) > 53.0) {
     return output;
   }
   let f = patchPose.zw / speed;
@@ -128,9 +136,13 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   p = vec3f(p.xz + (side * (vortices * (signX * 0.47 + 0.61 * sin(14.0 * age + seed.x * 22.0)))), p.y).xzy;
   p.y += vortices * (0.46 + 0.47 * sin(11.0 * age + 21.0 * b));
   let toDrop = p - uniform.view_position;
+  let view = uniform.matrix_view3 * toDrop;
   let distanceToEye = length(toDrop);
-  let ray = toDrop / max(0.01, distanceToEye);
   let fade = smoothstep(0.55, 1.84, distanceToEye) * (1.0 - smoothstep(23.0, 49.0, distanceToEye));
+  if (fade <= 0.0 || view.z > -0.14) {
+    return output;
+  }
+  let ray = toDrop / distanceToEye;
   var light = backlight(p, ray, mist) + glowAt(p) * (1.7 + 1.9 * abs(ray.z));
   if (!player) {
     let now = centre + f * (age * speed);
@@ -141,8 +153,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   #ifdef MIST
     let scale = mix(0.41, 1.0, breakup);
     let size = min(0.057 * distanceToEye, (0.031 + 0.138 * c + age * (0.88 + 0.996 * c)) * scale);
-    if (fade < 0.03 || phase > 0.91 || (uniform.matrix_view3 * toDrop).z>-0.14) {
-      output.position = vec4f(2.0, 2.0, 2.0, 1.0);
+    if (fade < 0.03 || phase > 0.91) {
       return output;
     }
     var opacity = smoothstep(0.0, 0.028, age) * (1.0 - smoothstep(0.13, 0.96, phase));
@@ -160,15 +171,19 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     v = vec3f(v.xz - (carry), v.y).xzy;
     let widthInWorld = 0.00073 + 0.00206 * seed.x * seed.x + 0.00068 * amount;
     let w = max(widthInWorld, distanceToEye * 0.00062);
-    let area = min(1.0, widthInWorld / w);
     let shine = fract(seed.x * 484.0 + seed.y * 277.0);
     let radiance = light * (1.13 + 2.13 * shine * shine + 7.0 * smoothstep(0.93, 1.0, shine));
-    var opacity = wet * fade * area * (1.0 - smoothstep(0.29, 0.97, phase));
+    var opacity = wet * fade * (widthInWorld / w) * (1.0 - smoothstep(0.29, 0.97, phase));
     opacity *= smoothstep(0.0, 0.026, p.y) * (select(1.88, 1.47, player));
     output.tint = vec4f(radiance, min(0.84, opacity));
-    var shutter = v * (0.00022 + 0.000398 * c);
-    if (length(shutter)<w) { shutter = normalize(shutter + vec3f(0.0, 0.0001, 0.0)) * w; }
-    output.position = streak(toDrop, shutter, w);
+    let motion = uniform.matrix_view3 * v;
+    let slip = motion.xy - view.xy * (motion.z / view.z);
+    let blur = smoothstep(0.947, 1.0, shine) * smoothstep(0.0, 2.0, 4.4 + view.z);
+    let spread = w + min(-view.z * 0.016, 0.031 * blur);
+    output.defocus = blur;
+    output.tint.a *= w / spread;
+    let streakLength = max(0.0, length(slip) * (0.00022 + 0.000398 * c) - spread);
+    output.position = expose(view, slip, spread, streakLength);
   #endif
   return output;
 }

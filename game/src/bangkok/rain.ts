@@ -17,11 +17,12 @@ import type { Quality } from '../world/light.ts'
 import { coverWGSL } from './canopies.ts'
 import type { Kernel } from './compute.ts'
 import { instance } from './geometry.ts'
+import { aperture } from './lamps.ts'
 import { common, type Lights, rainPattern } from './light.ts'
 import { beamWGSL } from './projector.ts'
 import { RainMotion } from './rain-motion.ts'
 import { ripples } from './ripples.ts'
-import { streaks, thrown } from './spray.ts'
+import { particleVaryings, streaks, thrown } from './spray.ts'
 import { slots, Wake } from './wake.ts'
 
 const drops =
@@ -33,7 +34,6 @@ const drops =
 uniform rainOrigin: vec2f;
 uniform eyeVelocity: vec3f;
 uniform eyeTurn: vec4f;
-varying glints: vec4f;
 @vertex
 fn vertexMain(input: VertexInput) -> VertexOutput {
   var output: VertexOutput;
@@ -109,15 +109,12 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     + vec3f(0.47,0.75,1)*beam*1.35 + local*(0.52+1.25*abs(ray.z));
   let motion = uniform.matrix_view3 * (fall-uniform.eyeVelocity-cross(uniform.eyeTurn.xyz,delta));
   let slip = motion.xy + view.xy * (motion.z/depth);
-  let slipLen = length(slip);
-  let axis = select(vec2f(0.0,-1.0),slip/max(slipLen,0.0001),slipLen>0.0001);
   let pixel = depth * uniform.eyeTurn.w / py;
   let radius = diameter*0.00063;
   let blur = 0.0071*(1.0-smoothstep(0.4,4.2,d));
   let width = radius + blur + 1.02*pixel;
-  let travel = min(depth*0.046,slipLen*mix(0.0118,0.0029,smoothstep(0.0,40.0,abs(uniform.weather.y))));
-  let strip = vec2f(-axis.y,axis.x)*corner.x*width + axis*corner.y*(travel+width);
-  output.position = uniform.matrix_projection*vec4f(view.xy+strip, view.z, 1);
+  let travel = min(depth*0.046,length(slip)*mix(0.0118,0.0029,smoothstep(0.0,40.0,abs(uniform.weather.y))));
+  output.position = expose(view,slip,width,travel);
   output.particle = corner.xy;
   let phase = fract(seed.z*49.7 + size*31.4);
   let stretch = travel/(width+travel);
@@ -129,15 +126,9 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 
 const fragment =
   common +
+  aperture +
   `
-varying particle: vec2f;
-varying tint: vec4f;
-#ifdef RAIN
-  varying glints: vec4f;
-#endif
-#ifdef MIST
-  varying curl: vec2f;
-#endif
+${particleVaryings}
 #ifdef SCENE_DEPTHMAP_LINEAR
   #include "screenDepthPS"
 #endif
@@ -162,9 +153,9 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let sparks = exp2(-spike*spike)+0.4*exp2(-echo*echo);
     var power = envelope * (core*(0.32+glints.y*sparks) + 0.11*(1.0-q.x));
   #else
-    let q = abs(particle);
-    if (max(q.x, q.y) >= 1.0) { discard; }
-    var power = (1.0 - smoothstep(0.08, 1.0, q.x)) * (1.0 - smoothstep(0.2, 1.0, q.y));
+    let r = dot(particle, particle);
+    if (r >= 1.0) { discard; }
+    var power = mix(1.0 - smoothstep(0.0, 0.84, r), aperture(r), defocus);
   #endif
   #ifdef SCENE_DEPTHMAP_LINEAR
     let gap = getLinearScreenDepthFrag() - 1.0 / pcPosition.w;
@@ -209,16 +200,13 @@ function particles(
   mesh.setPositions(mist ? [0, 2, 0, -1.7320508, -1, 0, 1.7320508, -1, 0] : [-1, -1, 0, 3, -1, 0, -1, 3, 0])
   mesh.setIndices([0, 1, 2])
   mesh.update()
+  const define = mist ? '#define MIST\n' : kind === 'rain' ? '#define RAIN\n' : ''
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: name,
       attributes: { corner: SEMANTIC_POSITION, seed: SEMANTIC_ATTR12 },
-      vertexWGSL: mist ? `#define MIST\n${vertexWGSL}` : vertexWGSL,
-      fragmentWGSL: mist
-        ? `#define MIST\n${fragment}`
-        : kind === 'rain'
-          ? `#define RAIN\n${fragment}`
-          : fragment,
+      vertexWGSL: define + vertexWGSL,
+      fragmentWGSL: define + fragment,
     }),
   )
   mat.depthWrite = false
@@ -252,10 +240,7 @@ export async function rain(lights: Lights, root: Entity, detail: number, camera:
   const wake = new Wake()
   const { map, wiped } = wake.texture(lights)
   const waves = await ripples(lights.app, root, map, kernel)
-  for (const { mat } of [spray, mist]) {
-    mat.setParameter('contacts', map)
-    mat.setParameter('emissionTick', 0)
-  }
+  for (const { mat } of [spray, mist]) mat.setParameter('contacts', map)
   function update(run: RideView, q: Quality, mode: BusCamera, time: number, scale: number) {
     const eye = camera.getPosition()
     motion.sample(
@@ -273,8 +258,6 @@ export async function rain(lights: Lights, root: Entity, detail: number, camera:
     wake.upload(map, wiped, run)
     waves.update(run.s, run.ticks, q !== 'low')
     shower.density(q === 'high' ? 1 : q === 'low' ? 0.38 : 0.66)
-    spray.mat.setParameter('emissionTick', run.ticks)
-    mist.mat.setParameter('emissionTick', run.ticks)
     // Keep an empty instance at rest to warm the first moving frame.
     spray.density(!run.ticks ? 0 : q === 'low' ? 0.32 : q === 'medium' ? 0.61 : 1)
     mist.density(!run.ticks ? 0 : q === 'low' ? 0.51 : 1)

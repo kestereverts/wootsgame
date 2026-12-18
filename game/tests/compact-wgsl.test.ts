@@ -101,3 +101,25 @@ fn f() -> f32 {
   expect(tail.startsWith(' /2.0;')).toBe(true)
   expect(tail).toContain('\n#endif\n')
 })
+
+test('Packing joins function statements without hiding bindings or directives from PlayCanvas', () => {
+  const [code = ''] = compactTemplate([
+    `var<storage, read_write> cells: array<vec4u>;
+@compute @workgroup_size(8, 8, 1)
+fn main() {
+  let a = 1;
+  let b = a;
+  // skip
+  #ifdef TEST
+  let c = b; // keep;
+  let d = c;
+  #endif
+}
+var image: texture_2d<f32>;`,
+  ])
+  expect(code).toContain('array<vec4u>;\n@compute')
+  expect(code).toContain('{let a=1;let b=a;')
+  expect(code).toContain('\n#ifdef TEST\n')
+  expect(code).toContain('// keep;\nlet d=c;\n#endif\n')
+  expect(code).toContain('}\nvar image: texture_2d<f32>;')
+})
