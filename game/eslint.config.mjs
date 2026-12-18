@@ -6,7 +6,7 @@ import typegpu from 'eslint-plugin-typegpu'
 export default [
   {
     files: ['gpu/**/*.ts'],
-    ignores: ['gpu/generate.ts', 'gpu/layout.ts', 'gpu/preload.ts'],
+    ignores: ['gpu/generate.ts', 'gpu/fresh.ts', 'gpu/layout.ts', 'gpu/preload.ts'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     plugins: { typegpu },
     rules: typegpu.configs.recommended.rules,

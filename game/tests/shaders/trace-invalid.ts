@@ -3,7 +3,7 @@
 // Hides halves of the visible mesh instances until each invalid pixel has a culprit.
 import type { MeshInstance } from 'playcanvas'
 import { inspect } from '../preview.ts'
-import { installNumerics } from './numerics-hooks.ts'
+import { numericsScript } from './numerics-hooks.ts'
 
 const [action = 'harvest', seconds = '10', presses = '0', quality = 'high'] = process.argv.slice(2)
 const roots: Record<string, string> = {
@@ -81,7 +81,7 @@ await inspect(
     console.log(JSON.stringify(report, null, 1))
   },
   async (page) => {
-    await page.addInitScript(installNumerics)
+    await page.addInitScript({ content: numericsScript() })
     await page.addInitScript(
       (q) =>
         isSecureContext &&

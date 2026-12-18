@@ -3,8 +3,7 @@
 //   bun tests/shaders/daylight-browser.ts   (WEBGPU_SOFTWARE=1 for SwiftShader)
 import assert from 'node:assert/strict'
 import { cityAirWGSL, fieldAirWGSL, skyWGSL } from '../../src/world/daylight.generated.ts'
-import { withBrowser } from '../preview.ts'
-import { openBlank } from './library.ts'
+import { linear, runKernels } from './gpu-harness.ts'
 
 // Test-only references: the expressions from world/sky.ts, world/daylight.ts and city/sun.ts
 // before the migration, with uniforms passed as parameters. Texture samples and marches are inputs.
@@ -209,117 +208,71 @@ add(unit(0.3, 0.5, -0.8), [0, 1, 0], true)
 add([0, 1, 0], [0, 1, 0], true)
 guarded += 2
 
-await withBrowser(async (page, url) => {
-  await openBlank(page, url)
-  const result = await page.evaluate(
-    async ({ modules, data, seamCases }) => {
-      const adapter = await navigator.gpu.requestAdapter()
-      if (!adapter) throw new Error('No WebGPU adapter')
-      const device = await adapter.requestDevice()
-      device.pushErrorScope('validation')
-      const count = data.length / 16
-      const input = device.createBuffer({ size: data.length * 4, usage: 0x80 | 0x08 })
-      device.queue.writeBuffer(input, 0, new Float32Array(data))
-      const report: Record<
-        string,
-        { compared: number; differing: number; guardedFinite: boolean; seamFull: number[] }
-      > = {}
-      let nonFinite = 0
-      for (const [name, code] of Object.entries(modules)) {
-        const module = device.createShaderModule({ code })
-        const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-        if (errors.length) throw new Error(errors.map((m) => `${name} ${m.lineNum}: ${m.message}`).join('\n'))
-        const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } })
-        const size = count * 4 * 16
-        const output = device.createBuffer({ size, usage: 0x80 | 0x04 })
-        const read = device.createBuffer({ size, usage: 0x01 | 0x08 })
-        const group = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: { buffer: input } },
-            { binding: 1, resource: { buffer: output } },
-          ],
-        })
-        const encoder = device.createCommandEncoder()
-        const pass = encoder.beginComputePass()
-        pass.setPipeline(pipeline)
-        pass.setBindGroup(0, group)
-        pass.dispatchWorkgroups(Math.ceil(count / 64))
-        pass.end()
-        encoder.copyBufferToBuffer(output, 0, read, 0, size)
-        device.queue.submit([encoder.finish()])
-        await read.mapAsync(1)
-        const buffer = read.getMappedRange().slice(0)
-        const bits = new Uint32Array(buffer)
-        const values = new Float32Array(buffer)
-        let compared = 0,
-          differing = 0,
-          guardedFinite = true
-        for (let i = 0; i < count; i++) {
-          const flagged = (data[i * 16 + 3] ?? 0) > 0.5
-          for (const row of [1, 3])
-            for (let c = 0; c < 4; c++) {
-              const v = values[(i * 4 + row) * 4 + c] ?? Number.NaN
-              if (!Number.isFinite(v)) {
-                nonFinite++
-                if (flagged) guardedFinite = false
-              }
-            }
-          if (flagged) continue
-          compared++
-          for (const row of [0, 2])
-            for (let c = 0; c < 4; c++)
-              if (bits[(i * 4 + row) * 4 + c] !== bits[(i * 4 + row + 1) * 4 + c]) differing++
+const count = cases.length / 16
+const { adapter, output } = await runKernels(
+  new Float32Array(cases),
+  Object.entries(kernels).map(([name, parts]) => ({
+    name,
+    code: kernel(parts),
+    workgroups: linear(count),
+    output: { bytes: count * 4 * 16 },
+  })),
+)
+const report: Record<
+  string,
+  { compared: number; differing: number; guardedFinite: boolean; seamFull: number[] }
+> = {}
+let nonFinite = 0
+for (const name of Object.keys(kernels)) {
+  const bits = output(name).u32
+  const values = output(name).f32
+  let compared = 0,
+    differing = 0,
+    guardedFinite = true
+  for (let i = 0; i < count; i++) {
+    const flagged = (cases[i * 16 + 3] ?? 0) > 0.5
+    for (const row of [1, 3])
+      for (let c = 0; c < 4; c++) {
+        const v = values[(i * 4 + row) * 4 + c] ?? Number.NaN
+        if (!Number.isFinite(v)) {
+          nonFinite++
+          if (flagged) guardedFinite = false
         }
-        let seamFull = [0, 0]
-        if (name === 'sky')
-          for (const { index, side } of seamCases) {
-            const edge = values[(index * 4 + 3) * 4 + 2] ?? 0
-            const u = values[(index * 4 + 3) * 4] ?? 0
-            if (edge > 0.999)
-              seamFull =
-                side > 0
-                  ? [seamFull[0] ?? 0, (seamFull[1] ?? 0) + Number(u > 0.5)]
-                  : [(seamFull[0] ?? 0) + Number(u < 0.5), seamFull[1] ?? 0]
-          }
-        report[name] = { compared, differing, guardedFinite, seamFull }
       }
-      const error = await device.popErrorScope()
-      if (error) throw new Error(error.message)
-      device.destroy()
-      return {
-        count,
-        report,
-        nonFinite,
-        adapter: {
-          vendor: adapter.info.vendor,
-          architecture: adapter.info.architecture,
-          fallback: adapter.info.isFallbackAdapter,
-        },
-      }
-    },
-    {
-      modules: Object.fromEntries(Object.entries(kernels).map(([name, parts]) => [name, kernel(parts)])),
-      data: cases,
-      seamCases: seam,
-    },
-  )
-  assert.equal(result.nonFinite, 0, 'non-finite daylight output')
-  for (const [name, entry] of Object.entries(result.report)) {
-    assert.equal(entry.differing, 0, `${name} differs from the previous expressions`)
-    assert.ok(entry.guardedFinite, `${name} is not finite where the old angles were undefined`)
+    if (flagged) continue
+    compared++
+    for (const row of [0, 2])
+      for (let c = 0; c < 4; c++)
+        if (bits[(i * 4 + row) * 4 + c] !== bits[(i * 4 + row + 1) * 4 + c]) differing++
   }
-  // Both sides of the back seam reach the full blend (edge = 1), on their own side of the panorama.
-  const [negative = 0, positive = 0] = result.report.sky?.seamFull ?? []
-  assert.ok(
-    negative > 0 && positive > 0,
+  let seamFull = [0, 0]
+  if (name === 'sky')
+    for (const { index, side } of seam) {
+      const edge = values[(index * 4 + 3) * 4 + 2] ?? 0
+      const u = values[(index * 4 + 3) * 4] ?? 0
+      if (edge > 0.999)
+        seamFull =
+          side > 0
+            ? [seamFull[0] ?? 0, (seamFull[1] ?? 0) + Number(u > 0.5)]
+            : [(seamFull[0] ?? 0) + Number(u < 0.5), seamFull[1] ?? 0]
+    }
+  report[name] = { compared, differing, guardedFinite, seamFull }
+}
+assert.equal(nonFinite, 0, 'non-finite daylight output')
+for (const [name, entry] of Object.entries(report)) {
+  assert.equal(entry.differing, 0, `${name} differs from the previous expressions`)
+  assert.ok(entry.guardedFinite, `${name} is not finite where the old angles were undefined`)
+}
+// Both sides of the back seam reach the full blend (edge = 1), on their own side of the panorama.
+const [negative = 0, positive = 0] = report.sky?.seamFull ?? []
+assert.ok(
+  negative > 0 && positive > 0,
+  `back seam fully blended on ${negative} and ${positive} samples per side`,
+)
+const summary = Object.entries(report)
+  .map(([name, entry]) => `${name} ${entry.compared} compared`)
+  .join(', ')
+console.log(
+  `Daylight on ${JSON.stringify(adapter)}: ${summary}, all bit-identical; ${guarded} undefined-angle cases finite; ` +
     `back seam fully blended on ${negative} and ${positive} samples per side`,
-  )
-  const summary = Object.entries(result.report)
-    .map(([name, entry]) => `${name} ${entry.compared} compared`)
-    .join(', ')
-  console.log(
-    `Daylight on ${JSON.stringify(result.adapter)}: ${summary}, all bit-identical; ${guarded} undefined-angle cases finite; ` +
-      `back seam fully blended on ${negative} and ${positive} samples per side`,
-  )
-})
+)

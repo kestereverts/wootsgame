@@ -307,16 +307,20 @@ export async function compileCorpus(corpus: Corpus, options: CompileOptions) {
     else
       await pool(uses, options.jobs, async (use) => {
         const input = join(work, `${use.module}.wgsl`)
+        // Tint prints the reflection, then writes the module. '--format none' exits 1 after
+        // printing, so emit WGSL to a scratch file and require success.
         const reflected = await exec([
           ...cmd('tint'),
           '--dump-inspector-bindings',
           '--format',
-          'none',
+          'wgsl',
           '--entry-point',
           use.entryPoint,
           input,
+          '-o',
+          join(work, `${use.module}.${use.stage}.${use.entryPoint}.reflected.wgsl`),
         ])
-        const bindings = parseTintBindings(reflected.output).get(use.entryPoint)
+        const bindings = reflected.ok ? parseTintBindings(reflected.output).get(use.entryPoint) : undefined
         const result: Result = {
           gate: 'bindings',
           status: 'pass',
@@ -330,17 +334,30 @@ export async function compileCorpus(corpus: Corpus, options: CompileOptions) {
         results.push(result)
         if (!bindings) {
           result.status = 'fail'
-          result.messages.push(`no reflection for ${use.entryPoint}: ${reflected.output.slice(0, 400)}`)
+          result.messages.push(
+            `${reflected.ok ? 'no reflection' : 'reflection failed'} for ${use.entryPoint}: ${reflected.output.slice(0, 400)}`,
+          )
           return
         }
         for (const problem of stageResourceProblems(bindings)) result.messages.push(problem)
         for (const id of use.pipelines) {
           const pipeline = pipelines.get(id)
           const layout = isRecord(pipeline?.descriptor) ? pipeline.descriptor.layout : undefined
-          if (!Array.isArray(layout)) continue
+          // An 'auto' layout is derived from this very shader, so it cannot disagree with it.
+          if (layout === 'auto') continue
+          if (!Array.isArray(layout)) {
+            result.messages.push(`pipeline ${id} has no recorded layout (${JSON.stringify(layout)})`)
+            continue
+          }
           for (const binding of bindings) {
             const group = layout[binding.group]
             const entries = typeof group === 'string' ? corpus.bindGroupLayouts[group] : undefined
+            if (group !== undefined && !Array.isArray(entries)) {
+              result.messages.push(
+                `pipeline ${id} @group(${binding.group}) has no recorded bind group layout`,
+              )
+              continue
+            }
             const entry = Array.isArray(entries)
               ? entries.find((e) => isRecord(e) && e.binding === binding.binding)
               : undefined
@@ -400,6 +417,77 @@ export async function compileCorpus(corpus: Corpus, options: CompileOptions) {
   return results
 }
 
+/**
+ * A corpus that cannot be evidence: nothing captured, no device, a pipeline the browser failed
+ * to create, or a pipeline stage the gates cannot read.
+ */
+export function captureProblems(corpus: Corpus) {
+  const problems: string[] = []
+  if (!Object.keys(corpus.modules).length) problems.push('the corpus has no modules')
+  if (!corpus.pipelines.length) problems.push('the corpus has no pipelines')
+  if (!corpus.device) problems.push('the capture never observed device creation')
+  for (const pipeline of corpus.pipelines) {
+    if (pipeline.failure) problems.push(`pipeline ${pipeline.id} failed in the browser: ${pipeline.failure}`)
+    const d = pipeline.descriptor
+    const stages = pipeline.kind === 'compute' ? ['compute'] : ['vertex']
+    for (const stage of stages) {
+      const value = isRecord(d) ? d[stage] : undefined
+      const module = isRecord(value) ? value.module : undefined
+      if (typeof module !== 'string' || !corpus.modules[module])
+        problems.push(`pipeline ${pipeline.id} has no recorded ${stage} module`)
+    }
+    const fragment = isRecord(d) ? d.fragment : undefined
+    if (fragment !== undefined && fragment !== null) {
+      const module = isRecord(fragment) ? fragment.module : undefined
+      if (typeof module !== 'string' || !corpus.modules[module])
+        problems.push(`pipeline ${pipeline.id} has no recorded fragment module`)
+    }
+  }
+  return problems
+}
+
+/** The subjects each gate must report on, one result each, so a skipped gate cannot pass. */
+export function expectedSubjects(corpus: Corpus, gate: string) {
+  const modules = Object.keys(corpus.modules)
+  const uses = stageUses(corpus).map((u) => `${u.module}:${u.stage}:${u.entryPoint}`)
+  if (gate === 'naga' || gate === 'tint' || gate === 'features') return modules
+  if (gate === 'limits') return [...uses, ...corpus.pipelines.map((p) => `pipeline:${p.id}`)]
+  return uses
+}
+
+const subjectKey = (result: Result) =>
+  result.stage
+    ? `${result.module}:${result.stage}:${result.entryPoint}`
+    : (result.module ?? `pipeline:${result.pipelines?.[0] ?? ''}`)
+
+/** Gates whose results do not cover exactly their expected subjects. */
+export function coverageProblems(corpus: Corpus, gates: string[], results: Result[]) {
+  const problems: string[] = []
+  for (const gate of gates) {
+    const own = results.filter((r) => r.gate === gate)
+    if (own.some((r) => r.status === 'unavailable')) {
+      if (own.length !== 1) problems.push(`${gate}: unavailable but reported ${own.length} results`)
+      continue
+    }
+    const expected = expectedSubjects(corpus, gate)
+    if (!expected.length) {
+      problems.push(`${gate}: nothing to check`)
+      continue
+    }
+    const seen = own.map(subjectKey)
+    const unique = new Set(seen)
+    const missing = expected.filter((key) => !unique.has(key))
+    if (seen.length !== expected.length || unique.size !== seen.length || missing.length)
+      problems.push(
+        `${gate}: ${seen.length} results for ${expected.length} subjects` +
+          (missing.length
+            ? `, missing ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', …' : ''}`
+            : ''),
+      )
+  }
+  return problems
+}
+
 export function summarize(results: Result[]) {
   const summary: Record<string, { pass: number; fail: number; unavailable: number }> = {}
   for (const result of results) {
@@ -444,9 +532,11 @@ export function resolveTools(names: ToolName[]) {
 }
 
 export function parseRequire(value: string | undefined): ToolName[] {
-  if (!value) return []
+  if (value === undefined) return []
   if (value === 'all') return [...toolNames]
-  return value.split(',').map((name) => {
+  const names = value.split(',').filter(Boolean)
+  if (!names.length) throw new Error('--require needs all or a list of tools')
+  return names.map((name) => {
     const tool = toolNames.find((t) => t === name)
     if (!tool) throw new Error(`Unknown tool ${name}`)
     return tool
@@ -454,11 +544,19 @@ export function parseRequire(value: string | undefined): ToolName[] {
 }
 
 export function parseGates(value: string | undefined) {
-  if (!value) return gateNames
+  if (value === undefined) return gateNames
   const gates = value.split(',').filter(Boolean)
   for (const gate of gates) if (!gateNames.includes(gate)) throw new Error(`Unknown gate ${gate}`)
   if (!gates.length) throw new Error('No gates selected')
   return gates
+}
+
+/** Parallel compiler processes: a positive integer, or the machine's parallelism by default. */
+export function parseJobs(value: string | undefined) {
+  if (value === undefined) return availableParallelism()
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 1024)
+    throw new Error(`--jobs must be a whole number from 1 to 1024, not ${JSON.stringify(value)}`)
+  return Number(value)
 }
 
 export function freshDirectory(path: string) {
@@ -506,6 +604,7 @@ if (import.meta.main) {
   })
   const gates = parseGates(values.gates)
   const required = parseRequire(values.require)
+  const jobs = parseJobs(values.jobs)
   const { tools, missing } = resolveTools(toolNames)
   for (const name of toolNames) {
     const tool = tools.get(name)
@@ -523,7 +622,6 @@ if (import.meta.main) {
         .filter((d) => d.isDirectory())
         .map((d) => join(corpusRoot, d.name))
   if (!dirs.length) throw new Error('No captured corpus. Run bun run shaders:capture first.')
-  const jobs = Number(values.jobs ?? availableParallelism())
   let failed = 0
   const unverified = new Set<string>()
   for (const dir of dirs) {
@@ -533,6 +631,10 @@ if (import.meta.main) {
       : reportDirectory(corpus.profile)
     const started = performance.now()
     const results = await compileCorpus(corpus, { gates, tools, out, jobs })
+    // Not a gate: these make every gate's evidence void, so they always fail the corpus.
+    const incomplete = [...captureProblems(corpus), ...coverageProblems(corpus, gates, results)]
+    for (const message of incomplete)
+      results.push({ gate: 'evidence', status: 'fail', subject: corpus.profile, messages: [message] })
     printResults(
       `${corpus.profile}: ${Object.keys(corpus.modules).length} modules, ${corpus.pipelines.length} pipelines, ` +
         `build ${corpus.build.commit.slice(0, 8)}${corpus.build.dirty ? '+dirty' : ''} ` +

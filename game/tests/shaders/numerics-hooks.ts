@@ -24,19 +24,116 @@ export interface ImageStats {
   hash: string
 }
 
+export interface Frame {
+  pixels: Uint8ClampedArray
+  width: number
+  height: number
+}
+
 declare global {
   interface Window {
     shaderNumerics?: {
       scanTargets: (filter?: string) => Promise<TargetScan[]>
-      capture: () => Uint8ClampedArray
-      stats: (pixels: Uint8ClampedArray) => ImageStats
-      flicker: (frames: Uint8ClampedArray[]) => { lower: number; whole: number }
+      /** The canvas at its own resolution: specks, determinism and hashes need every pixel. */
+      capture: () => Frame
+      /** The canvas scaled to 960 × 540, the resolution of the committed flicker baseline. */
+      captureSmall: () => Frame
+      stats: (frame: Frame) => ImageStats
+      flicker: (frames: Frame[]) => { lower: number; whole: number }
       sceneSize: () => [number, number] | null
     }
   }
 }
 
-export function installNumerics() {
+// imageStats and flickerScore run in the page, serialized into the init script. They must not
+// refer to anything outside their own bodies.
+
+/**
+ * A NaN or negative value reaches the display as pure black. Count black pixels whose eight
+ * neighbours are bright: the flickering dots seen at MSAA edges on Intel UHD 770.
+ */
+export function imageStats({ pixels, width, height }: Frame): ImageStats {
+  const luma = (i: number) =>
+    0.2126 * (pixels[i] ?? 0) + 0.7152 * (pixels[i + 1] ?? 0) + 0.0722 * (pixels[i + 2] ?? 0)
+  let specks = 0,
+    black = 0,
+    lower = 0,
+    hash = 2166136261
+  for (let i = 0; i < pixels.length; i += 4)
+    hash = Math.imul(
+      hash ^ (pixels[i] ?? 0) ^ ((pixels[i + 1] ?? 0) << 8) ^ ((pixels[i + 2] ?? 0) << 16),
+      16777619,
+    )
+  const row = width * 4
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4
+      if (y >= height / 2) lower += luma(i)
+      if ((pixels[i] ?? 0) + (pixels[i + 1] ?? 0) + (pixels[i + 2] ?? 0) !== 0) continue
+      black++
+      const sum =
+        luma(i - row - 4) +
+        luma(i - row) +
+        luma(i - row + 4) +
+        luma(i - 4) +
+        luma(i + 4) +
+        luma(i + row - 4) +
+        luma(i + row) +
+        luma(i + row + 4)
+      if (sum / 8 > 40) specks++
+    }
+  }
+  return {
+    width,
+    height,
+    specks,
+    black,
+    lowerMean: lower / Math.max(1, (width - 2) * (height - 1 - Math.ceil(height / 2))),
+    hash: (hash >>> 0).toString(16),
+  }
+}
+
+/**
+ * Mean absolute second difference of luminance over a sequence with a constant sub-pixel step,
+ * on every second pixel. Smoothly filtered content moves linearly; aliased detail sparkles.
+ */
+export function flickerScore(frames: Frame[]) {
+  let lower = 0,
+    whole = 0,
+    count = 0,
+    lowerCount = 0
+  for (let f = 1; f < frames.length - 1; f++) {
+    const a = frames[f - 1],
+      b = frames[f],
+      c = frames[f + 1]
+    if (!a || !b || !c) continue
+    if (a.width !== b.width || b.width !== c.width || a.height !== b.height || b.height !== c.height)
+      throw new Error('Flicker frames differ in size')
+    const { width, height } = b
+    const luma = (p: Uint8ClampedArray, i: number) =>
+      0.2126 * (p[i] ?? 0) + 0.7152 * (p[i + 1] ?? 0) + 0.0722 * (p[i + 2] ?? 0)
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        const i = (y * width + x) * 4
+        const d = Math.abs(luma(a.pixels, i) - 2 * luma(b.pixels, i) + luma(c.pixels, i))
+        whole += d
+        count++
+        if (y >= height / 2) {
+          lower += d
+          lowerCount++
+        }
+      }
+    }
+  }
+  return { lower: lower / Math.max(1, lowerCount), whole: whole / Math.max(1, count) }
+}
+
+/** The init script: installNumerics with the pure helpers passed in. */
+export function numericsScript() {
+  return `(${installNumerics.toString()})(${imageStats.toString()}, ${flickerScore.toString()})`
+}
+
+function installNumerics(stats: typeof imageStats, flicker: typeof flickerScore) {
   if (!isSecureContext) return
   const radiance =
     /^(SceneColor|SceneColorHalf|BloomTexture\d|VolumetricFogTexture|Carriage elevation|West frontage|East frontage|Bangkok light volume)$|PlanarRenderer$/
@@ -44,12 +141,22 @@ export function installNumerics() {
   // PlayCanvas PIXELFORMAT ids: RGBA16F 12, RGBA32F 14, R32F 15, R16F 50, RG16F 51.
   const halfFormats = new Set([12, 50, 51])
   const floatFormats = new Set([14, 15])
-  const width = 960,
-    height = 540
-  const surface = document.createElement('canvas')
-  surface.width = width
-  surface.height = height
-  const context = surface.getContext('2d', { willReadFrequently: true })
+  // Scratch 2D surfaces, one per size, reused across captures.
+  const surfaces = new Map<string, CanvasRenderingContext2D>()
+  const surface = (width: number, height: number) => {
+    const key = `${width}x${height}`
+    let context = surfaces.get(key)
+    if (!context) {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const created = canvas.getContext('2d', { willReadFrequently: true })
+      if (!created) throw new Error('No 2D context')
+      context = created
+      surfaces.set(key, context)
+    }
+    return context
+  }
 
   async function scanTargets(filter?: string) {
     const app = window.landscape
@@ -130,83 +237,19 @@ export function installNumerics() {
     return results
   }
 
+  function draw(width: number, height: number) {
+    const canvas = document.querySelector('canvas')
+    if (!canvas) throw new Error('Missing canvas')
+    const context = surface(width, height)
+    context.drawImage(canvas, 0, 0, width, height)
+    return { pixels: context.getImageData(0, 0, width, height).data, width, height }
+  }
   function capture() {
     const canvas = document.querySelector('canvas')
-    if (!canvas || !context) throw new Error('Missing canvas')
-    context.drawImage(canvas, 0, 0, width, height)
-    return context.getImageData(0, 0, width, height).data
+    if (!canvas) throw new Error('Missing canvas')
+    return draw(canvas.width, canvas.height)
   }
-
-  const luma = (p: Uint8ClampedArray, i: number) =>
-    0.2126 * (p[i] ?? 0) + 0.7152 * (p[i + 1] ?? 0) + 0.0722 * (p[i + 2] ?? 0)
-
-  // A NaN or negative value reaches the display as pure black. Count black pixels whose
-  // eight neighbours are bright: the flickering dots seen at MSAA edges on Intel UHD 770.
-  function stats(pixels: Uint8ClampedArray): ImageStats {
-    let specks = 0,
-      black = 0,
-      lower = 0,
-      hash = 2166136261
-    for (let i = 0; i < pixels.length; i += 4)
-      hash = Math.imul(hash ^ (pixels[i] ?? 0) ^ ((pixels[i + 1] ?? 0) << 8), 16777619)
-    for (let y = 1; y < height - 1; y++) {
-      for (let x = 1; x < width - 1; x++) {
-        const i = (y * width + x) * 4
-        if (y >= height / 2) lower += luma(pixels, i)
-        if ((pixels[i] ?? 0) + (pixels[i + 1] ?? 0) + (pixels[i + 2] ?? 0) !== 0) continue
-        black++
-        let sum = 0
-        for (const [dx, dy] of [
-          [-1, -1],
-          [0, -1],
-          [1, -1],
-          [-1, 0],
-          [1, 0],
-          [-1, 1],
-          [0, 1],
-          [1, 1],
-        ] as const)
-          sum += luma(pixels, ((y + dy) * width + x + dx) * 4)
-        if (sum / 8 > 40) specks++
-      }
-    }
-    return {
-      width,
-      height,
-      specks,
-      black,
-      lowerMean: lower / ((width - 2) * (height / 2 - 1)),
-      hash: (hash >>> 0).toString(16),
-    }
-  }
-
-  // Mean absolute second difference of luminance over a sequence with a constant sub-pixel
-  // step. Smoothly filtered content moves linearly; aliased detail sparkles and scores high.
-  function flicker(frames: Uint8ClampedArray[]) {
-    let lower = 0,
-      whole = 0,
-      count = 0,
-      lowerCount = 0
-    for (let f = 1; f < frames.length - 1; f++) {
-      const a = frames[f - 1],
-        b = frames[f],
-        c = frames[f + 1]
-      if (!a || !b || !c) continue
-      for (let y = 0; y < height; y += 2) {
-        for (let x = 0; x < width; x += 2) {
-          const i = (y * width + x) * 4
-          const d = Math.abs(luma(a, i) - 2 * luma(b, i) + luma(c, i))
-          whole += d
-          count++
-          if (y >= height / 2) {
-            lower += d
-            lowerCount++
-          }
-        }
-      }
-    }
-    return { lower: lower / Math.max(1, lowerCount), whole: whole / Math.max(1, count) }
-  }
+  const captureSmall = () => draw(960, 540)
 
   function sceneSize(): [number, number] | null {
     for (const texture of window.landscape.graphicsDevice.textures)
@@ -214,5 +257,5 @@ export function installNumerics() {
     return null
   }
 
-  window.shaderNumerics = { scanTargets, capture, stats, flicker, sceneSize }
+  window.shaderNumerics = { scanTargets, capture, captureSmall, stats, flicker, sceneSize }
 }

@@ -1,6 +1,6 @@
 // Write the static WGSL for the game. Run with the TypeGPU preload:
 //   bun run gpu:generate        (bun --preload ./gpu/preload.ts gpu/generate.ts)
-// --check fails if the committed file differs from a fresh generation.
+// --check fails if the committed file differs from a fresh generation (CRLF line ends aside).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tgpu } from 'typegpu'
@@ -17,6 +17,7 @@ import {
 } from './daylight.ts'
 import { EmitterRecords } from './emitters.ts'
 import { gridCoverage, lineCoverage, lineIntegral } from './filtering.ts'
+import { isCurrent } from './fresh.ts'
 import { recordLayout } from './layout.ts'
 import {
   monsoonSkyColour,
@@ -154,7 +155,9 @@ export function generate() {
 if (import.meta.main) {
   const files = generate()
   if (process.argv.includes('--check')) {
-    const stale = files.filter(({ path, text }) => !existsSync(path) || readFileSync(path, 'utf8') !== text)
+    const stale = files.filter(
+      ({ path, text }) => !isCurrent(existsSync(path) ? readFileSync(path, 'utf8') : null, text),
+    )
     for (const { path } of stale) console.error(`${path} is stale. Run bun run gpu:generate.`)
     if (stale.length) process.exit(1)
     console.log('Generated WGSL is current')

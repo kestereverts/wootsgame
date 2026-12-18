@@ -13,21 +13,28 @@ export interface LintFinding {
 }
 
 const literal = String.raw`-?(?:\d+\.\d*|\.\d+|\d+)(?:e-?\d+)?f?`
-// select(<scalar literal>, <scalar literal>, <condition without nested calls beyond one level>)
+// select(<scalar literal>, <scalar literal>, <condition with at most one level of nested calls>).
+// [^()] spans newlines, so a select split across lines still matches.
 const literalSelect = new RegExp(
-  String.raw`select\(\s*${literal}\s*,\s*${literal}\s*,[^()]*(?:\([^()]*\)[^()]*)*\)`,
+  String.raw`\bselect\s*\(\s*${literal}\s*,\s*${literal}\s*,[^()]*(?:\([^()]*\)[^()]*)*\)`,
   'g',
 )
-const token = 'LITERAL_SELECT'
+// Stands in for a reduced literal select. WGSL never contains @@.
+const token = '@@'
 // Measured with Naga 30 and DXC 1.9: a single literal select next to a literal or an f32
 // value folds to f32. Two literal selects meeting stay double.
 const hazards = [
-  new RegExp(String.raw`select\(\s*\(?\s*${token}\s*\)?\s*,\s*\(?\s*${token}\s*\)?\s*,`),
-  new RegExp(String.raw`${token}\s*\)?\s*[-+*/]\s*\(?\s*${token}`),
+  new RegExp(String.raw`\bselect\s*\(\s*\(?\s*${token}\s*\)?\s*,\s*\(?\s*${token}\s*\)?\s*,`, 'g'),
+  new RegExp(String.raw`${token}\s*\)?\s*[-+*/]\s*\(?\s*${token}`, 'g'),
 ]
 
 function lineOf(text: string, index: number) {
   return text.slice(0, index).split('\n').length
+}
+
+/** Blank line and block comments to spaces, keeping every newline, so offsets and lines still match. */
+export function maskComments(text: string) {
+  return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (comment) => comment.replace(/[^\n]/g, ' '))
 }
 
 /**
@@ -35,26 +42,33 @@ function lineOf(text: string, index: number) {
  * double in HLSL. Two such selects combined with each other stay double
  * and DXIL then requires FP64, which UHD 770 class GPUs lack (wgpu #10925). An `f` suffix
  * does not help. Pair the values in vectors or select through an f32 value.
+ * The whole file is scanned at once, so an expression may span lines; each finding names the
+ * line where the combining select or operand starts.
  */
 export function literalSelectFindings(file: string, text: string): LintFinding[] {
-  const findings: LintFinding[] = []
-  for (const [index, line] of text.split('\n').entries()) {
-    let reduced = line
-    let previous = ''
-    while (previous !== reduced) {
-      previous = reduced
-      reduced = reduced.replace(literalSelect, token)
-    }
-    if (hazards.some((hazard) => hazard.test(reduced)))
-      findings.push({
-        rule: 'fp64-literal-select',
-        file,
-        line: index + 1,
-        text: line.trim(),
-        message: 'Two scalar literal selects combined become FP64 in Naga HLSL',
-      })
+  // Each reduction keeps the original length and newlines: the token, then spaces.
+  let reduced = maskComments(text)
+  let previous = ''
+  while (previous !== reduced) {
+    previous = reduced
+    reduced = reduced.replace(
+      literalSelect,
+      (match) => token + match.slice(token.length).replace(/[^\n]/g, ' '),
+    )
   }
-  return findings
+  const lines = new Set<number>()
+  for (const hazard of hazards)
+    for (const match of reduced.matchAll(hazard)) lines.add(lineOf(reduced, match.index))
+  const source = text.split('\n')
+  return [...lines]
+    .sort((a, b) => a - b)
+    .map((line) => ({
+      rule: 'fp64-literal-select' as const,
+      file,
+      line,
+      text: source[line - 1]?.trim() ?? '',
+      message: 'Two scalar literal selects combined become FP64 in Naga HLSL',
+    }))
 }
 
 /**

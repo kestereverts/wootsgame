@@ -1,5 +1,5 @@
 // expect: tint* uniformity|non-uniform|derivative
-// expect: bindings no reflection
+// expect: bindings reflection failed[\s\S]*uniform
 // textureSample (an implicit derivative) inside control flow that depends on a varying.
 // Tint (Chrome) rejects it. Naga 30 (Firefox 162) accepts it, so only both front ends together catch it.
 @group(0) @binding(0) var map: texture_2d<f32>;

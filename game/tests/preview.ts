@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import type { AppBase } from 'playcanvas'
 import { chromium, firefox, type Page } from 'playwright-core'
 import { preview } from 'vite'
+// matrix.ts reads this one-line JSON adapter record from every suite's log.
+import { evidenceTag } from './shaders/matrix-evidence.ts'
 
 declare global {
   interface Window {
@@ -79,6 +81,39 @@ export async function trackMemory(page: Page) {
 export const software = process.env.WEBGPU_SOFTWARE === '1'
 export const browserTimeout = (ms: number) => (software ? 120000 : ms)
 
+/** The adapter that did the work, as the page reports it. Firefox leaves the strings empty. */
+export interface AdapterInfo {
+  vendor: string
+  architecture: string
+  description: string
+  /** null when the browser does not disclose it. */
+  fallback: boolean | null
+}
+export interface AdapterEvidence extends AdapterInfo {
+  /** Playwright's browser type (chromium or firefox) and its version. */
+  browser: string
+  version: string
+}
+/** matrix.ts sets this on Windows so its memory sampler sees each suite's device alive. */
+export const evidenceHoldMs = Math.max(0, Number(process.env.WEBGPU_EVIDENCE_HOLD_MS) || 0)
+let launched = { browser: 'none', version: '' }
+
+/**
+ * Print the adapter evidence line. With WEBGPU_SOFTWARE=1 or WEBGPU_HARDWARE=1 the adapter must
+ * also report the matching fallback status; an undisclosed status fails a hardware run.
+ */
+export function reportAdapter(adapter: AdapterInfo): AdapterEvidence {
+  const evidence = { ...launched, ...adapter }
+  console.log(`${evidenceTag} ${JSON.stringify(evidence)}`)
+  if (software || process.env.WEBGPU_HARDWARE === '1')
+    assert.equal(
+      evidence.fallback,
+      software,
+      `${software ? 'Software' : 'Hardware'} run, but the adapter reports fallback ${evidence.fallback}`,
+    )
+  return evidence
+}
+
 export async function sceneReady(page: Page, name = 'Bangkok') {
   await page.waitForFunction(
     (root) => window.landscape.root.findByName(root)?.enabled && document.getElementById('cityLoad')?.hidden,
@@ -114,6 +149,7 @@ export async function withBrowser(run: (page: Page, url: string) => Promise<void
                     : []),
                 ],
           })
+    launched = { browser: browser.browserType().name(), version: browser.version() }
     try {
       const page = await browser.newPage({
         viewport: software ? { width: 480, height: 270 } : { width: 1920, height: 1080 },
@@ -207,16 +243,22 @@ export async function inspect(
     if (await page.locator('#reload').isVisible())
       throw new Error([await page.locator('#loadingText').textContent(), ...errors].join('\n'))
     assert.equal(await page.evaluate(() => window.landscape.graphicsDevice.deviceType), 'webgpu')
-    if (software || process.env.WEBGPU_HARDWARE === '1') {
-      const adapter = await page.evaluate(() => {
-        const context = document.querySelector('canvas')?.getContext('webgpu')
-        if (!(context instanceof GPUCanvasContext)) throw new Error('Missing canvas')
-        const info = context.getConfiguration?.()?.device.adapterInfo
-        return [info?.isFallbackAdapter, info?.architecture]
-      })
-      assert.equal(adapter[0], software)
-      console.log('WebGPU adapter', adapter[1] || 'undisclosed', software ? 'software' : 'hardware')
-    }
+    // The adapter PlayCanvas actually created its device from.
+    reportAdapter(
+      await page.evaluate(() => {
+        // Private in the PlayCanvas types; set by WebgpuGraphicsDevice.initFromGpuDevice.
+        const adapter: unknown = Reflect.get(window.landscape.graphicsDevice, 'gpuAdapter')
+        if (!(adapter instanceof GPUAdapter)) throw new Error('PlayCanvas exposes no WebGPU adapter')
+        const info = adapter.info
+        return {
+          vendor: info.vendor,
+          architecture: info.architecture,
+          description: info.description,
+          fallback: typeof info.isFallbackAdapter === 'boolean' ? info.isFallbackAdapter : null,
+        }
+      }),
+    )
+    if (evidenceHoldMs) await page.waitForTimeout(evidenceHoldMs)
     await run(page)
     if (errors.length) throw new Error(errors.join('\n'))
   })
