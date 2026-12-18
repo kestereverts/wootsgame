@@ -1,6 +1,6 @@
 // Shorten only function-local WGSL names. PlayCanvas binds globals by name
 // and accesses vertex outputs and structure fields from injected shader chunks.
-export function compactLocals(shader: string) {
+export function compactLocals(shader: string, pack = false) {
   let text = ''
   let start = -1,
     depth = 0,
@@ -13,12 +13,22 @@ export function compactLocals(shader: string) {
     else if (token[0] === '{') depth++
     else if (token[0] === '}' && --depth === 0) {
       const end = token.index + 1
-      text += shader.slice(cursor, start) + shorten(shader.slice(start, end))
+      const fn = shorten(shader.slice(start, end))
+      text += shader.slice(cursor, start) + (pack ? joinStatements(fn) : fn)
       cursor = end
       start = -1
     }
   }
   return text + shader.slice(cursor)
+}
+
+// PlayCanvas scans global bindings line by line. Only join statements inside
+// functions, preserving comments, directives and template boundaries.
+function joinStatements(fn: string) {
+  return fn.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|^[ \t]*#.*|([;{}])\n[ \t]*(?=[^\s#/\0])/gm,
+    (match, end: string | undefined) => end ?? match,
+  )
 }
 
 function shorten(body: string) {
@@ -73,7 +83,7 @@ function shorten(body: string) {
 // colon spacing PlayCanvas compares across stages, and whitespace at an interpolation edge
 // stays as written, so an interpolated value can never join an operator into '--' or '//'.
 export function compactTemplate(quasis: string[]) {
-  const segments = compactLocals(quasis.join('\0')).split('\0')
+  const segments = compactLocals(quasis.join('\0'), true).split('\0')
   return segments.map((segment, i) => compactSegment(segment, i > 0, i < segments.length - 1))
 }
 

@@ -7,7 +7,6 @@ import {
   type Texture,
 } from 'playcanvas'
 import type { RideView } from '../simulation/bangkok.ts'
-import { hz } from '../simulation/harvest.ts'
 import { output } from '../world/exposure.ts'
 import { projection } from '../world/projection.ts'
 import { coverWGSL } from './canopies.ts'
@@ -234,7 +233,7 @@ export async function lights(
     weather[0] = time
     weather[1] = run.bike.speed
     weather[2] = Number(run.bike.braking)
-    weather[3] = run.ticks / hz
+    weather[3] = run.ticks
   }
   return { bind, update, app, maps, street, beam, shops: field.shops, track: field.track }
 }

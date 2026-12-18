@@ -210,23 +210,26 @@ export async function buildBangkok(
       const seconds = run.ticks / hz
       if (run.ticks === 0) idle += elapsed
       if (direction === 'replay' || run.ticks > 0) idle = 0
-      light.update(run, seconds + idle, q === 'low')
-      lens(run, mode === 'cab', seconds + idle)
-      const eye = rider.update(run, mode === 'cab')
+      const time = seconds + idle
+      const helmet = mode === 'cab'
+      const low = q === 'low'
+      light.update(run, time, low)
+      lens(run, helmet, time)
+      const eye = rider.update(run, helmet)
       light.beam.update()
-      instruments(run, mode === 'cab')
+      instruments(run, helmet)
       view(run, eye, mode, look, direction, pan, tilt, zoom)
       city.update(run.s)
-      nearCrossing = street.update(run.s, light.track, q !== 'low')
-      vehicles(run, mode === 'cab', q === 'low')
+      nearCrossing = street.update(run.s, light.track, !low)
+      vehicles(run, helmet, low)
       trains(run)
       metro(run.s, seconds)
       ferris(seconds)
       const scale = frame?.enabled ? frame.rendering.renderTargetScale : 1
-      water.update(run, q, mode, seconds + idle, scale)
-      halos(run)
+      water.update(run, q, mode, time, scale)
+      halos(run, time)
       air(run, q)
-      steam(seconds + idle, run.s > 7000 ? (q === 'low' ? 0.22 : 0.29) : 0)
+      steam(time, run.s > 7000 ? (low ? 0.22 : 0.29) : 0)
       road(run.s, q, scale)
       return mode
     }

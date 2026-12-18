@@ -1,0 +1,86 @@
+#horizonTools {
+  position: fixed;
+  top: calc(clamp(14px, 1.6vw, 32px) + 99px);
+  right: clamp(14px, 1.6vw, 32px);
+  color: var(--cream);
+  background: #0e1926ef;
+  border: 1px solid #ffffff30;
+  border-radius: 14px;
+  box-shadow: 0 8px 26px #0004;
+  font-size: 14px;
+  font-weight: 600;
+  max-height: calc(100dvh - 144px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+body:has(#photo:not([hidden])) #horizonTools {
+  top: 16px;
+}
+#horizonTools summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 10px;
+  padding: 11px 14px;
+}
+#horizonTools summary::-webkit-details-marker {
+  display: none;
+}
+#horizonTools summary span {
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #ff588d;
+  box-shadow:
+    7px -3px #ffc268cf,
+    12px 3px #48dbf3d9;
+}
+#horizonTools kbd {
+  margin-left: auto;
+  color: var(--wheat);
+}
+#horizonTools > div {
+  padding: 11px 15px 8px;
+  border-top: 1px solid #ffffff21;
+  width: min(250px, 80vw);
+}
+#horizonTools label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  font-size: 13px;
+}
+#horizonTools input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0 0 4px;
+  height: 24px;
+  cursor: pointer;
+  accent-color: var(--wheat);
+}
+#horizonTools output {
+  color: var(--wheat);
+}
+#horizonTools small {
+  display: block;
+  margin-bottom: 5px;
+  color: #b7c8db;
+  font-weight: 500;
+}
+#horizonTools footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #b7c8db;
+  font-size: 12px;
+}
+#horizonTools button {
+  min-height: 32px;
+  padding: 4px 12px;
+  color: var(--cream);
+  background: #ffffff17;
+  border-radius: 8px;
+}
+#horizonTools button:hover {
+  background: #ffffff32;
+}
