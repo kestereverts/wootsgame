@@ -181,6 +181,8 @@ function field(entry: SerializedValue | undefined, key: string) {
   return isRecord(entry) ? entry[key] : undefined
 }
 
+const storageFormat = (format: string) => format.toLowerCase().replace(/[^a-z0-9]/g, '')
+
 /** Check one reflected binding against its bind group layout entry, as WebGPU does at pipeline creation. */
 export function bindingProblem(binding: ReflectedBinding, entry: SerializedValue | undefined, stage: Stage) {
   if (!isRecord(entry)) return 'missing from the pipeline layout'
@@ -250,6 +252,13 @@ export function bindingProblem(binding: ReflectedBinding, entry: SerializedValue
           ? 'read-only'
           : 'read-write'
       if (access !== want) return `storage access ${want} against layout ${access}`
+      // Tint prints the WGSL texel format in Pascal case (Rgba16Float); WebGPU uses rgba16float.
+      const declared = storageFormat(binding.format)
+      const format = typeof storage.format === 'string' ? storageFormat(storage.format) : ''
+      if (!declared || declared === 'none')
+        return `storage texture format not reflected (${binding.format || 'empty'})`
+      if (!format) return 'storage texture layout entry has no format'
+      if (declared !== format) return `storage format ${declared} against layout ${format}`
       return dimension(storage.viewDimension)
     }
     default:
@@ -278,6 +287,77 @@ export function stageResourceProblems(bindings: ReflectedBinding[]) {
   for (const b of bindings)
     if (b.group >= baselineLimits.maxBindGroups) problems.push(`group ${b.group} >= 4`)
   return problems
+}
+
+type StageCounts = Record<
+  | 'maxUniformBuffersPerShaderStage'
+  | 'maxStorageBuffersPerShaderStage'
+  | 'maxSampledTexturesPerShaderStage'
+  | 'maxSamplersPerShaderStage'
+  | 'maxStorageTexturesPerShaderStage',
+  number
+>
+
+/**
+ * Per-stage resource counts of an explicit pipeline layout, as createPipelineLayout validates them:
+ * every entry visible to a stage counts, across all groups, whether or not a shader uses it.
+ */
+export function layoutStageProblems(groups: SerializedValue[], layouts: Record<string, SerializedValue>) {
+  const problems: string[] = []
+  const counts: Record<Stage, StageCounts> = {
+    vertex: emptyCounts(),
+    fragment: emptyCounts(),
+    compute: emptyCounts(),
+  }
+  groups.forEach((group, index) => {
+    const entries = typeof group === 'string' ? layouts[group] : undefined
+    if (!Array.isArray(entries)) {
+      problems.push(`bind group ${index} has no recorded layout (${JSON.stringify(group)})`)
+      return
+    }
+    for (const entry of entries) {
+      if (!isRecord(entry)) {
+        problems.push(`bind group ${index} has a malformed entry`)
+        continue
+      }
+      const slot = typeof entry.binding === 'number' ? entry.binding : -1
+      if (slot < 0 || slot >= baselineLimits.maxBindingsPerBindGroup)
+        problems.push(`bind group ${index} binding ${slot} is outside maxBindingsPerBindGroup`)
+      const visibility = typeof entry.visibility === 'number' ? entry.visibility : 0
+      const kind = isRecord(entry.buffer)
+        ? entry.buffer.type === 'storage' || entry.buffer.type === 'read-only-storage'
+          ? 'maxStorageBuffersPerShaderStage'
+          : 'maxUniformBuffersPerShaderStage'
+        : isRecord(entry.texture)
+          ? 'maxSampledTexturesPerShaderStage'
+          : isRecord(entry.sampler)
+            ? 'maxSamplersPerShaderStage'
+            : isRecord(entry.storageTexture)
+              ? 'maxStorageTexturesPerShaderStage'
+              : null
+      if (!kind) {
+        problems.push(`bind group ${index} binding ${slot} has an unreviewed resource kind`)
+        continue
+      }
+      for (const stage of ['vertex', 'fragment', 'compute'] as const)
+        if (visibility & stageBits[stage]) counts[stage][kind]++
+    }
+  })
+  for (const stage of ['vertex', 'fragment', 'compute'] as const)
+    for (const [name, value] of Object.entries(counts[stage]) as [keyof StageCounts, number][])
+      if (value > baselineLimits[name])
+        problems.push(`${value} entries visible to the ${stage} stage exceed ${name} ${baselineLimits[name]}`)
+  return problems
+}
+
+function emptyCounts(): StageCounts {
+  return {
+    maxUniformBuffersPerShaderStage: 0,
+    maxStorageBuffersPerShaderStage: 0,
+    maxSampledTexturesPerShaderStage: 0,
+    maxSamplersPerShaderStage: 0,
+    maxStorageTexturesPerShaderStage: 0,
+  }
 }
 
 function stripComments(code: string) {
@@ -409,9 +489,11 @@ export function descriptorProblems(descriptor: SerializedValue, layouts: Record<
     }
     if (attributes > baselineLimits.maxVertexAttributes) problems.push(`${attributes} vertex attributes`)
   }
+  // 'auto' derives the layout from the shader, whose own use the bindings gate counts.
   const layout = descriptor.layout
   if (Array.isArray(layout)) {
     if (layout.length > baselineLimits.maxBindGroups) problems.push(`${layout.length} bind groups`)
+    problems.push(...layoutStageProblems(layout, layouts))
     let dynamicUniform = 0,
       dynamicStorage = 0
     for (const group of layout) {
@@ -428,7 +510,8 @@ export function descriptorProblems(descriptor: SerializedValue, layouts: Record<
       problems.push(`${dynamicUniform} dynamic uniform buffers`)
     if (dynamicStorage > baselineLimits.maxDynamicStorageBuffersPerPipelineLayout)
       problems.push(`${dynamicStorage} dynamic storage buffers`)
-  }
+  } else if (layout !== 'auto')
+    problems.push(`pipeline layout ${JSON.stringify(layout)} is neither auto nor recorded`)
   return problems
 }
 

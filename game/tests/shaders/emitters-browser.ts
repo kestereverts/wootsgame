@@ -9,8 +9,7 @@ import { gridWGSL } from '../../src/bangkok/clusters.ts'
 import * as sign from '../../src/bangkok/sign-light.generated.ts'
 import * as vehicle from '../../src/bangkok/vehicle-light.generated.ts'
 import { fullRig, records, sentinel } from '../emitter-layout.ts'
-import { withBrowser } from '../preview.ts'
-import { openBlank } from './library.ts'
+import { runKernels } from './gpu-harness.ts'
 
 // First, second, last two and first two of the upper half, and the final pair.
 const slots = [0, 1, 30, 31, 32, 33, 62, 63]
@@ -109,64 +108,20 @@ assert.equal(
 )
 assert.ok(expected.every(Number.isFinite))
 
-await withBrowser(async (page, url) => {
-  await openBlank(page, url)
-  const result = await page.evaluate(
-    async ({ code, data, count }) => {
-      const adapter = await navigator.gpu.requestAdapter()
-      if (!adapter) throw new Error('No WebGPU adapter')
-      const device = await adapter.requestDevice()
-      device.pushErrorScope('validation')
-      const module = device.createShaderModule({ code })
-      const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-      if (errors.length) throw new Error(errors.map((m) => `${m.lineNum}: ${m.message}`).join('\n'))
-      const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } })
-      // STORAGE | COPY_DST, STORAGE | COPY_SRC, MAP_READ | COPY_DST
-      const input = device.createBuffer({ size: data.length * 4, usage: 0x80 | 0x08 })
-      device.queue.writeBuffer(input, 0, new Float32Array(data))
-      const output = device.createBuffer({ size: count * 4, usage: 0x80 | 0x04 })
-      const read = device.createBuffer({ size: count * 4, usage: 0x01 | 0x08 })
-      const group = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: input } },
-          { binding: 1, resource: { buffer: output } },
-        ],
-      })
-      const encoder = device.createCommandEncoder()
-      const pass = encoder.beginComputePass()
-      pass.setPipeline(pipeline)
-      pass.setBindGroup(0, group)
-      pass.dispatchWorkgroups(1)
-      pass.end()
-      encoder.copyBufferToBuffer(output, 0, read, 0, count * 4)
-      device.queue.submit([encoder.finish()])
-      await read.mapAsync(1)
-      const values = Array.from(new Float32Array(read.getMappedRange()))
-      const error = await device.popErrorScope()
-      if (error) throw new Error(error.message)
-      device.destroy()
-      return {
-        values,
-        adapter: {
-          vendor: adapter.info.vendor,
-          architecture: adapter.info.architecture,
-          fallback: adapter.info.isFallbackAdapter,
-        },
-      }
-    },
-    { code, data: Array.from(rig.data), count: expected.length },
-  )
-  const mismatches = expected
-    .map((value, i) => ({ i, expected: value, read: result.values[i] }))
-    .filter(({ expected, read }) => !Object.is(Math.fround(expected), read))
-  assert.equal(
-    mismatches.length,
-    0,
-    `${mismatches.length} values differ, first ${JSON.stringify(mismatches.slice(0, 4))}`,
-  )
-  console.log(
-    `Emitter records on ${JSON.stringify(result.adapter)}: ${expected.length} values bit-identical ` +
-      `(vehicle and sign slots ${slots.join(', ')}, sign padding, panes ${panes.join(', ')})`,
-  )
-})
+// One workgroup reads every expected value.
+const { adapter, output } = await runKernels(rig.data, [
+  { name: 'emitters', code, workgroups: [1, 1, 1], output: { bytes: expected.length * 4 } },
+])
+const values = output('emitters').f32
+const mismatches = expected
+  .map((value, i) => ({ i, expected: value, read: values[i] }))
+  .filter(({ expected, read }) => !Object.is(Math.fround(expected), read))
+assert.equal(
+  mismatches.length,
+  0,
+  `${mismatches.length} values differ, first ${JSON.stringify(mismatches.slice(0, 4))}`,
+)
+console.log(
+  `Emitter records on ${JSON.stringify(adapter)}: ${expected.length} values bit-identical ` +
+    `(vehicle and sign slots ${slots.join(', ')}, sign padding, panes ${panes.join(', ')})`,
+)

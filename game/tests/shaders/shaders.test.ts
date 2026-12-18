@@ -31,6 +31,25 @@ describe('shader lint', () => {
     expect(findings.map((f) => f.rule)).toEqual(['fp64-literal-select'])
   })
 
+  test('detects the original selection split across lines, with whitespace before (', () => {
+    const findings = lintSource(
+      'spray.ts',
+      'let a = 1.0;\nlet radius = select (\n  select\n(0.236, 0.323, car),\n  (select /* tyre */ (0.318,\n    0.302, front)),\n  player,\n);',
+    )
+    expect(findings.map((f) => [f.rule, f.line, f.text])).toEqual([
+      ['fp64-literal-select', 2, 'let radius = select ('],
+    ])
+    expect(lintSource('sum.ts', 'let e = select(1.0, 0.5, car)\n  + select(2.0, 3.0, front);')[0]?.line).toBe(
+      1,
+    )
+  })
+
+  test('ignores selects inside comments', () => {
+    const text =
+      '// let r = select(select(0.2, 0.3, a), select(0.1, 0.4, b), c);\n/* select(1.0, 2.0, a) +\n select(3.0, 4.0, b) */ let ok = 1.0;'
+    expect(lintSource('comments.ts', text)).toEqual([])
+  })
+
   test('accepts the forms DXC folds to f32', () => {
     for (const line of [
       'let a = select(select(0.236, 0.323, car), 0.302, player);',

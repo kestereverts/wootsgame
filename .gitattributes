@@ -1,0 +1,3 @@
+# Generated WGSL modules stay LF in every checkout, whatever core.autocrlf says, so
+# `bun run gpu:check` compares like with like on Windows.
+game/src/**/*.generated.ts text eol=lf

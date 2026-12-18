@@ -8,7 +8,9 @@ import { parseArgs } from 'node:util'
 import { waterNormalsMain } from '../../src/bangkok/ripples.ts'
 import { waterNormalWGSL } from '../../src/bangkok/water-normal.generated.ts'
 import {
+  captureProblems,
   compileCorpus,
+  coverageProblems,
   freshDirectory,
   gateNames,
   gateTools,
@@ -117,6 +119,7 @@ export function parseFixture(name: string, code: string) {
 export function judge(results: Result[], expectations: Expectation[]) {
   const problems: string[] = []
   const unverified: string[] = []
+  let detected = 0
   for (const expectation of expectations) {
     const relevant = results.filter((r) => expectation.gate.test(r.gate))
     if (relevant.length && relevant.every((r) => r.status === 'unavailable')) {
@@ -126,14 +129,15 @@ export function judge(results: Result[], expectations: Expectation[]) {
     const hit = relevant.some(
       (r) => r.status === 'fail' && r.messages.some((message) => expectation.message.test(message)),
     )
-    if (!hit) problems.push(`expected failure not detected: ${expectation.source}`)
+    if (hit) detected++
+    else problems.push(`expected failure not detected: ${expectation.source}`)
   }
   for (const result of results) {
     if (result.status !== 'fail') continue
     if (!expectations.some((e) => e.gate.test(result.gate)))
       problems.push(`unexpected ${result.gate} failure: ${result.messages.join(' | ').slice(0, 300)}`)
   }
-  return { problems, unverified }
+  return { problems, unverified, detected }
 }
 
 if (import.meta.main) {
@@ -170,9 +174,11 @@ ${waterNormalWGSL}${waterNormalsMain}`,
       jobs: availableParallelism(),
     })
     const verdict = judge(results, expectations)
-    const detected = expectations.length - verdict.unverified.length
+    // A fixture run must still cover every gate's subjects, or a skipped gate would look clean.
+    for (const problem of [...captureProblems(corpus), ...coverageProblems(corpus, gateNames, results)])
+      verdict.problems.push(`incomplete evidence: ${problem}`)
     const label = expectations.length
-      ? `${detected}/${expectations.length} expected failures detected`
+      ? `${verdict.detected}/${expectations.length} expected failures detected`
       : 'control'
     console.log(`${verdict.problems.length ? 'FAIL' : 'ok  '} ${name}: ${label}`)
     for (const problem of verdict.problems) console.log(`     ${problem}`)

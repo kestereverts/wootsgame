@@ -1,6 +1,6 @@
 # Shader reliability
 
-**Status · 17 December 2026 · base `8559388`, uncommitted working tree**
+**Status · 18 December 2026 · base `7e2f9d7`, uncommitted working tree**
 
 [WebGPU renderer](WEBGPU.md) · [Performance targets](PERFORMANCE.md) · [Conventions](CONVENTIONS.md) · [Shared WGSL](../game/src/shaders/) · [Tools](../game/tests/shaders/)
 
@@ -14,17 +14,17 @@ Run every command from `game/` after `bun run build`. Browser checks drive the p
 
 | Command | Verifies | Fails or skips |
 | --- | --- | --- |
-| `bun test` | Includes [shaders.test.ts](../game/tests/shaders/shaders.test.ts): the authoring lint on `src/`, the gate parsers, the corpus writer and the library sources. No GPU. | Fails on any lint finding |
+| `bun test` | Includes [shaders.test.ts](../game/tests/shaders/shaders.test.ts) (the authoring lint on `src/`, the gate parsers, the corpus writer and the library sources) and [tooling.test.ts](../game/tests/shaders/tooling.test.ts) (speck detection at full resolution, gate coverage, storage formats, layout limits, matrix evidence, the Windows batch and verdict, and generated-file freshness). No GPU, browser, compiler or SSH. | Fails on any lint finding or regression |
 | `bun tests/shaders/lint.ts` | The source-level [authoring rules](#authoring-rules) with file and line | Exit 1 on any finding |
 | `bun tests/shaders/capture.ts` | Records every WGSL module, bind group layout and pipeline descriptor the browser receives on Low, Medium and High. Covers the watched speedrun through both handovers, Bangkok at 36 s and 2:23, and Practice in each job. Visits every camera and photo view. | Fails if a job, camera pose, photo view or warm-up is not reached, a pipeline fails or the device is never observed. Refuses to write into a foreign directory. |
 | `bun tests/shaders/toolchain.ts status` | Lists the pinned compilers and whether each is installed | Shows `UNAVAILABLE` with the reason |
-| `bun tests/shaders/compile.ts` | Runs the [gates](#compiler-gates) on every captured corpus in `.shader-corpus/` | Exit 1 on a failed gate. A gate whose tool is missing is `UNAVAILABLE` and printed under `UNVERIFIED`, never passed. `--require all` or `--require naga,tint,…` makes a missing tool exit 2. |
+| `bun tests/shaders/compile.ts` | Runs the [gates](#compiler-gates) on every captured corpus in `.shader-corpus/` | Exit 1 on a failed gate or [void evidence](#evidence-checks). A gate whose tool is missing is `UNAVAILABLE` and printed under `UNVERIFIED`, never passed. `--require all` or `--require naga,tint,…` makes a missing tool exit 2. `--jobs` must be a whole number from 1 to 1024; an empty `--gates` or `--require` is refused. |
 | `bun tests/shaders/fixtures.ts --require all` | Shows that each gate detects its defect class, using [negative fixtures](../game/tests/shaders/fixtures/) plus three controls: the fixed spray, the shared library and the live Water normals kernel | Fails if an expected failure is missed or an unexpected gate fails |
-| `bun tests/shaders/library-browser.ts` | Runs [the shared WGSL](../game/src/shaders/) on the GPU against an independent CPU reference | Assertion failure. Set `WEBGPU_SOFTWARE=1` to use SwiftShader. |
-| `bun tests/shaders/numerics-browser.ts high,medium,low` | The [numerical render checks](#numerical-render-checks) on real intermediate targets in all three jobs | Fails on invalid values, specks, nondeterminism or flicker above the baseline |
+| `bun tests/shaders/library-browser.ts` | Runs [the shared WGSL](../game/src/shaders/) on the GPU against an independent CPU reference, through the [GPU harness](#gpu-harness) | Assertion failure. Set `WEBGPU_SOFTWARE=1` to use SwiftShader. |
+| `bun tests/shaders/numerics-browser.ts high,medium,low` | The [numerical render checks](#numerical-render-checks) on real intermediate targets from every manual camera in all three jobs | Fails on invalid values, specks, nondeterminism, a repeated or missing camera, or flicker above the baseline. `--update-baseline` writes nothing if any other check fails. |
 | `bun tests/shaders/trace-invalid.ts harvest 10 0 high` | Bisects visible mesh instances to find the materials that write invalid HDR values. Arguments are the job, seconds, camera presses and preset. | Diagnostic only |
-| `bun tests/shaders/matrix.ts --browser chrome` | Runs `capture`, `numerics` and `library` on this machine's GPU and records which adapter did the work | Fails if a suite fails or the hardware evidence does not match `--expect` |
-| `MATRIX_WINDOWS=user@host bun tests/shaders/matrix-windows.ts` | Runs the matrix on a Windows desktop for each browser and GPU cell | See [Windows](#windows-hardware) |
+| `bun tests/shaders/matrix.ts --browser chrome` | Runs `capture`, `numerics` and `library` on this machine's GPU and records which adapter did each suite's work | Fails if a suite fails or its own [hardware evidence](#hardware-matrix) is missing or does not match. Refuses `WEBGPU_SOFTWARE=1`, `WEBGPU_CORE=1`, a conflicting `WEBGPU_BROWSER` and inherited `WEBGPU_CHROME` or `WEBGPU_FIREFOX`. |
+| `MATRIX_WINDOWS=user@host bun tests/shaders/matrix-windows.ts` | Runs the matrix on a Windows desktop for each browser and GPU cell | Exit 1 unless every step and cell passed. See [Windows](#windows-hardware). |
 
 Generated output goes to `game/.shader-corpus/` and `game/.shader-reports/`. Both are ignored by git and Biome. Each compile report is a new timestamped directory with `report.json` and the translated HLSL, MSL, SPIR-V and DXIL disassembly. The capture writer replaces only the files listed in its own previous manifest and refuses a non-empty directory that lacks its marker.
 
@@ -38,9 +38,18 @@ A diagnostic names the module hash, the PlayCanvas shader name, the entry point,
 | `naga-hlsl`, `tint-hlsl` | HLSL, then DXC `-HV 2018 -Ges` | DXIL feature list and `double` IR. FP64 and int64 always fail. Any unreviewed DXIL feature fails. |
 | `naga-msl`, `tint-msl` | MSL, then `xcrun metal -std=macos-metal2.4 -c` | Metal compilation |
 | `naga-spirv`, `tint-spirv` | SPIR-V, then `spirv-val --target-env vulkan1.1` | Validation and `OpCapability` scan for Float64, Int64, and Float16/Int16 without `shader-f16` |
-| `bindings` | Tint reflection against the captured bind group layouts | Resource kind, sample type, dimension, multisampling, storage access and stage visibility. Per-stage counts against the WebGPU default limits. |
-| `limits` | Static analysis of modules and descriptors | Inter-stage locations, colour bytes per sample, vertex buffers and attributes, dynamic buffers and workgroup size against the **WebGPU default limits**. PlayCanvas requests the adapter's maximum, so a capture on a large GPU cannot hide an overrun. |
+| `bindings` | Tint reflection against the captured bind group layouts | Resource kind, sample type, dimension, multisampling, storage access, **storage texture format** and stage visibility. Per-stage counts of the resources each entry point uses against the WebGPU default limits. Reflection runs with `--format wgsl` and must exit 0. A pipeline with an `auto` layout is compared with nothing, because its layout is derived from the shader. A missing or unrecorded explicit layout fails. |
+| `limits` | Static analysis of modules and descriptors | Inter-stage locations, colour bytes per sample, vertex buffers and attributes, dynamic buffers and workgroup size against the **WebGPU default limits**. On each explicit pipeline layout, every entry visible to a stage counts towards that stage's uniform buffer, storage buffer, sampled texture, sampler and storage texture limits, across all groups and whether or not the shader uses it, as `createPipelineLayout` validates. An unrecorded group or an unreviewed resource kind fails. PlayCanvas requests the adapter's maximum, so a capture on a large GPU cannot hide an overrun. |
 | `features` | `enable` directives | Each enabled feature must be among the capture device's features |
+
+### Evidence checks
+
+Each corpus must be usable evidence before its gates mean anything. `compile.ts` adds a failing `evidence` result when:
+- the corpus has no modules or no pipelines, the capture never saw device creation, or a pipeline lacks a recorded vertex, fragment or compute module;
+- the browser failed to create a pipeline (`failure` in the manifest), even if the capture was written;
+- a selected gate did not report exactly once on each of its subjects: every module for `naga`, `tint` and `features`, every stage use for the translation gates and `bindings`, and every stage use and pipeline for `limits`. An unavailable gate reports once. `--jobs 0` used to leave the pooled gates with no results and pass; it is now refused, and the coverage check catches any other gap.
+
+`fixtures.ts` applies the same checks to each fixture and counts only the expectations it actually detected.
 
 The options follow the browsers:
 - **Naga, as Firefox uses it:** `Restrict` bounds checks for index, buffer and image loads, as wgpu-hal applies without robust access. SPIR-V 1.3, which wgpu emits on Vulkan 1.1. HLSL shader model 6.2 with `-enable-16bit-types` on a device with `shader-f16`, because wgpu-hal passes that flag for every shader, otherwise 6.0.
@@ -82,19 +91,29 @@ A capture is evidence about WGSL and descriptors only. It does not show that a G
 
 ## Numerical render checks
 
-[numerics-browser.ts](../game/tests/shaders/numerics-browser.ts) freezes each job at a fixed pose and checks every camera:
-- **Harvest:** 10 s.
-- **Line 10:** 20 s into its demonstration.
-- **Bangkok:** the first train at 36 s.
+[numerics-browser.ts](../game/tests/shaders/numerics-browser.ts) freezes the clock from browser startup, because the menu advances the world's sun and wind with real time. It keeps the clock frozen between jobs, advances each job to a fixed pose and checks every manual camera:
+- **Harvest:** 10 s, driving forward. Chase, cab and high: three cameras.
+- **Line 10:** 20 s into its demonstration. Cab, high, scenic, saloon and chase: five cameras.
+- **Bangkok:** the first train at 36 s. Cab, high, scenic and chase: four cameras.
 
-For each scene it checks:
-- **Determinism.** Two renders of the frozen frame must match byte for byte.
+The demonstrations start under the replay director, whose first pose duplicated a manual camera (Line 10's was scenic, Bangkok's was high) and left Line 10's saloon and both chase cameras unmeasured. One press of C now leaves the director, and the cameras are named in the order `nextCamera` in `main.ts` cycles them. Each camera must have a pose (position, rotation and field of view) unlike every other, `Player` must be the only camera drawing to the canvas, and one more press must return to the first camera.
+
+For each camera it checks:
+- **Determinism.** Each job first renders two real frames at the frozen time. Then, for each camera, two fixed settling draws precede two sampled renders of the frozen frame, which must match byte for byte at the canvas's own resolution. All four draws run in one task: awaiting the GPU queue between them let the app's own tick run `update` and made the first sampled draw differ more often. Nothing is retried, and a failure reports how many channels differ and by how much. Without this setup, the first draws after loading differed in some fresh sessions: once in four on Medium (34,037 channels, by up to 50 levels), and on Low Gutland's chase camera (about 2,800 channels, by up to 26) even with the synchronous draws.
 - **Domains.** The colour channels of HDR radiance targets (`SceneColor`, its half-size copy, bloom levels, volumetric fog, planar reflections, frontage and carriage captures, and the RGB of the Bangkok light volume) must be finite and non-negative. `SceneLinearDepthTexture` must also be finite and non-negative. Alpha is never treated as radiance: the light volume stores a signed weight there.
-- **Specks.** Pure black pixels with bright neighbours after tone mapping.
-- **MSAA edges.** Eight sub-pixel camera rotations on Medium and High, rescanning `SceneColor` each time.
-- **Temporal stability.** The mean absolute second difference of luminance over nine quarter-pixel rotations. It must stay within 1.25× + 0.3 of [the M5 baseline](../game/tests/fixtures/shader-numerics.json). `--update-baseline` records new values. `SHADER_FLICKER_BASELINE=off` only reports, which the matrix uses on other GPUs.
-- **Resolution and sharpening.** In Bangkok on Medium and High, sustained 34 ms frames drive the real controller to 90% and 80%, and the checks repeat at each size. Adaptive resolution runs only in Bangkok.
-- **Negative control.** Nearest filtering without mipmaps on every sampled map must raise flicker by at least 1.1×. Otherwise the metric could not have seen the dotted pavement.
+- **Specks.** Pure black pixels with bright neighbours after tone mapping, counted on the canvas at its own resolution. A 960 × 540 copy used to be scanned, which loses a single black pixel: a test proves one black pixel at (500, 400) on a white 1920 × 1080 frame is found.
+- **MSAA edges.** Eight sub-pixel camera rotations on Medium and High from every camera, rescanning `SceneColor` and the canvas each time.
+- **Temporal stability.** The mean absolute second difference of luminance over nine quarter-pixel rotations, on a 960 × 540 copy so its scale matches the baseline. It must stay within 1.25× + 0.3 of [the M5 baseline](../game/tests/fixtures/shader-numerics.json). `--update-baseline` replaces this renderer's entries for the measured presets, drops poses that no longer exist and prints every change. It writes nothing if any other check fails. `SHADER_FLICKER_BASELINE=off` only reports, which the matrix uses on other GPUs.
+- **Resolution and sharpening.** In Bangkok on Medium and High, from the chase camera, sustained 34 ms frames drive the real controller to 90% and 80%, and the checks repeat at each size. Adaptive resolution runs only in Bangkok.
+- **Negative control.** From Bangkok's chase camera at full scale, nearest filtering without mipmaps on every sampled map must raise flicker by at least 1.1× at the same pose, canvas and scene size. The filters are restored afterwards and checked.
+
+Low renders no float targets in Gutland or Line 10 and has no `SceneColor` anywhere, so on Low only the canvas checks (specks, determinism, flicker) and Bangkok's five float targets apply.
+
+## GPU harness
+
+The library test and the six TypeGPU parity suites (water normals, wind, BRDF, daylight, night and emitters) share [gpu-harness.ts](../game/tests/shaders/gpu-harness.ts). `runKernels(input, kernels)` opens a blank page on the preview origin and requests one adapter and device. It uploads the input once to a read-only storage buffer at `@group(0) @binding(0)`, and gives each kernel its own output at `@binding(1)`: a storage buffer, or a write-only `rgba8unorm` storage texture. It runs one dispatch per kernel and reads the bytes back. It fails on any compilation error or on any validation, out-of-memory or internal error scope, destroys every buffer, texture and the device, and prints the adapter evidence line.
+
+Each suite keeps the production helpers it tests as inputs, its own test-only reference code and its own assertions. Comparisons now run in Bun on the returned bytes instead of inside the page. Case counts and results are unchanged on the M5 and SwiftShader: 11,013 library cases, 64,256 distinct water texels, 4,096 wind cases, 2,050 BRDF cases, 3 × 3,000 daylight cases, 5 × 3,000 night cases and 216 emitter values.
 
 ## Authoring rules
 
@@ -109,7 +128,7 @@ Use [the shared WGSL](../game/src/shaders/). Each module has an include guard, s
 - **Derivatives.** Never take a derivative inside control flow that depends on a varying. Tint rejects it, but Naga 30 accepts it. Only running both front ends catches it.
 - **Bindings and limits.** Stay within the WebGPU default limits. The `limits` and `bindings` gates enforce them, even though PlayCanvas requests more.
 
-[lint.ts](../game/tests/shaders/lint.ts) enforces the painted, raw-varying and FP64 rules on `src/`. Each rule has a test built from the original defect. The compiler gates remain authoritative for everything the lint cannot see.
+[lint.ts](../game/tests/shaders/lint.ts) enforces the painted, raw-varying and FP64 rules on `src/`. Each rule has a test built from the original defect. The FP64 rule reads each file whole, with comments blanked, so a selection split across lines (or with whitespace before its parenthesis) is still found and reported at the line where the combining `select` or operand starts. The compiler gates remain authoritative for everything the lint cannot see.
 
 The library tests now run 11,013 GPU cases, measured on the M5 and SwiftShader. On the line functions they check:
 - values stay in [0, 1] for every width and footprint;
@@ -157,19 +176,26 @@ Verification on the M5 with Chrome 159, on the production build:
 
 ## Hardware matrix
 
-[matrix.ts](../game/tests/shaders/matrix.ts) runs on the machine under test. A power-preference hint never counts as evidence.
-- **Windows:** [gpu-evidence.ps1](../game/tests/shaders/windows/gpu-evidence.ps1) samples the GPU memory committed by the processes started from the browser copy, per adapter LUID. It maps each LUID to its adapter through DXGI, which also flags the software Microsoft Basic Render Driver. The adapter with the most committed memory must be hardware and match `--expect`.
-- **macOS:** it records the single GPU reported by `system_profiler`. The harness separately checks that WebGPU did not report a fallback adapter. Firefox discloses no adapter information.
+[matrix.ts](../game/tests/shaders/matrix.ts) runs on the machine under test. A power-preference hint never counts as evidence. Each suite is judged on its own evidence:
+- **Adapter line.** Every browser session prints one `GPU_EVIDENCE` JSON line from [preview.ts](../game/tests/preview.ts): the Playwright browser and version, plus the vendor, architecture, description and fallback status of the adapter that did the work. For the game, that is the adapter PlayCanvas created its device from. For the GPU harness, it is the harness's own adapter. Each suite needs at least one line. Every line must come from the requested browser, report `fallback: false` (an undisclosed status fails), and report the expected vendor whenever it discloses one.
+- **Windows:** [gpu-evidence.ps1](../game/tests/shaders/windows/gpu-evidence.ps1) samples the GPU memory committed by the processes started from the browser copy, per adapter LUID, about every second, tagged with the running suite. It maps each LUID to its adapter through DXGI, which also flags the software Microsoft Basic Render Driver. For each suite, the adapter with the most committed memory must be hardware, above 16 MiB and match `--expect`. Each suite's ranked LUIDs, descriptions and peak MiB are kept in `matrix.json`. Each browser session holds its device for six seconds so that even the short library suite is sampled.
+- **macOS:** `--expect` defaults to `apple`. `system_profiler` must list exactly one GPU from the expected vendor. Chrome discloses `apple`; Firefox 162 discloses only `isFallbackAdapter: false`, measured on the M5, so the single GPU decides the vendor.
+
+`matrix.json` records `passed`, the presets, sessions and, per suite, the exit code, problems and adapter lines.
 
 ### Windows hardware
 
 A non-interactive SSH session gets no hardware WebGPU. [matrix-windows.ts](../game/tests/shaders/matrix-windows.ts):
 - Reads the host and key from `MATRIX_WINDOWS`, `MATRIX_SSH_KEY` and `MATRIX_SSH_ARGS`, with strict host-key checking. No host details are tracked.
+- Validates every cell, suite, preset, session and timeout before anything reaches the batch file. It also refuses a work directory, Bun path or browser copy with characters `cmd.exe` treats specially, and a browser copy outside the work directory.
 - Copies the production build, tests and sources into a fresh `%TEMP%\woots-matrix-<time>` directory.
 - Downloads Bun 1.4.5 there and checks its SHA-256.
 - For each cell, copies the installed browser into that directory and sets a `UserGpuPreferences` value for the copy's path only ([setup.ps1](../game/tests/shaders/windows/setup.ps1)). The installed browsers' own preferences are never changed.
-- Runs everything through a one-off, limited, interactive scheduled task in the signed-in session. Each browser run uses a fresh Playwright profile.
-- Afterwards, [cleanup.ps1](../game/tests/shaders/windows/cleanup.ps1) removes the task, the preference values it recorded, the processes running from the work directory and the directory itself, then reports what remains. It refuses names outside the `woots-matrix-*` pattern. `--keep` skips cleanup.
+- Runs everything through a one-off, limited, interactive scheduled task in the signed-in session. Each browser run uses a fresh Playwright profile. The batch writes `install.status` and one `<cell>.status` with each step's exit code, skips the cells if the install fails, and writes `finished.txt` last.
+- Exits 0 only when the batch finished before `--timeout`, the install and every cell exited 0, and every cell's `matrix.json` passed, is internally consistent and names the requested browser, GPU, suites, presets and sessions. A missing or garbled status, a missing or malformed report, or a failed cleanup also exits 1.
+- Afterwards, [cleanup.ps1](../game/tests/shaders/windows/cleanup.ps1) removes the task, the preference values it recorded, the processes running from the work directory and the directory itself, then reports what remains. It refuses names outside the `woots-matrix-*` pattern. `--keep` skips cleanup. Cleanup also runs after a failure.
+
+[tooling.test.ts](../game/tests/shaders/tooling.test.ts) checks the selection validation, the batch file and every verdict path above without SSH. The batch file itself has not run on Windows since this change.
 
 A full four-cell run with capture on all presets takes hours. Use `--cells`, `--suites` and `--presets` to keep runs short.
 
@@ -185,15 +211,16 @@ The **corpora** below were captured at `8559388` plus the capture tooling, **bef
 | Chrome emulating Firefox 162 | 258 / 244 | All 258 module hashes are identical to real Firefox. One extra Low field pipeline appeared only in Firefox. |
 
 **Fixtures:**
-- Every expected failure is detected: FP64 nested selects, a binding mismatch (buffer type, sample type, visibility), inter-stage overflow, a workgroup over 256 invocations, 48 colour bytes per sample, `f16` without the feature, and a non-uniform derivative (Tint only).
+- Every expected failure is detected: FP64 nested selects, a binding mismatch (buffer type, sample type, visibility), a storage texture written as `rgba16float` but laid out as `rgba8unorm`, 17 fragment-visible sampled textures across two groups when the shader uses one, inter-stage overflow, a workgroup over 256 invocations, 48 colour bytes per sample, `f16` without the feature, and a non-uniform derivative (Tint only, also as a failed Tint reflection in `bindings`).
 - The fixed spray is a control and passes.
 - The FP64 fixture reproduces `select i1 … double` and *"requires Double-precision floating point"* with the pinned Naga and DXC. Tint emits `f`-suffixed literals and needs none.
 
 **Numerics on the M5, Chrome 159:**
 - Before the `painted` fixes, Gutland High had 1–7 negative `SceneColor` values per frame at MSAA edges, down to −0.125. `trace-invalid.ts` and chunk bisection traced them to the Wildflowers response's raw vertex colour, and the remainder to other unbounded vertex-colour reads.
-- After the fixes, every job, camera and sweep step passes on High, Medium and Low, with zero specks.
-- The unfiltered control raises flicker 2.11× on High, 2.17× on Medium and 1.59× on Low.
-- Bangkok's sweep reached 1728 × 972 and 1536 × 864 on High.
+- With the corrected poses (18 December), frozen from startup, all 12 manual cameras pass on High, Medium and Low, at the full canvas resolution: 1920 × 1080 on High, 1788 × 1006 on Medium and 1144 × 643 on Low. Every frame is deterministic, every MSAA sweep step is clean, and there are no specks.
+- Where an old pose matched a new camera, flicker agreed within 0.05 (largest: Low Gutland cab, 2.804 to 2.852). The old figures were Gutland's three cameras, Line 10's cab, high and scenic, and Bangkok's cab, high, scenic and its scaled chase. The old baseline's duplicate director entries and stale `scale-*` entries for Gutland and Line 10 are gone.
+- The unfiltered control, now at the same pose and scale as its filtered measurement (Bangkok chase, full scale), raises flicker 1.59× on High, 1.72× on Medium and 1.57× on Low. The earlier 2.11× and 2.17× compared a full-scale director pose with an 80% chase frame.
+- Bangkok's sweep reached 1728 × 972 and 1536 × 864 on High, 1609 × 905 and 1430 × 804 on Medium.
 - The filtering changes left flicker unchanged or slightly lower.
 
 **Images:** fixed captures of the original build against the new one:
@@ -204,7 +231,7 @@ The **corpora** below were captured at `8559388` plus the capture tooling, **bef
 - These images predate the last Line 10 `painted` changes to asphalt, pavement, window codes and traffic.
 
 **Library:**
-- An earlier version of the library test, with 10,600 cases and before the `normalizeOr` guard and the numerical edge checks, passed on M5 Metal, SwiftShader and Firefox 162 on Windows with Intel UHD 770. The current 10,608 cases pass on M5 Metal and SwiftShader only; Windows was not retested. The largest coverage error is 1.03e-3, within the reference's own sampling error.
+- An earlier version of the library test, with 10,600 cases and before the `normalizeOr` guard and the numerical edge checks, passed on M5 Metal, SwiftShader and Firefox 162 on Windows with Intel UHD 770. The current 11,013 cases pass on M5 Metal and SwiftShader only, rerun through the shared harness on 18 December; Windows was not retested. The largest coverage error is 1.03e-3, within the reference's own sampling error.
 - On Windows, Firefox's processes committed 1,020 MiB on the UHD 770 against 111 MiB on the RTX 5080.
 - The Windows run predates the `normalizeOr` guard. Only the M5 has run the current library.
 
@@ -284,10 +311,13 @@ Both sides depend on those modules. [emitters.ts](../game/src/bangkok/emitters.t
 ## Not yet verified
 
 - **Hardware matrix:**
-  - Not run: capture and numerics on Windows with either GPU, any RTX 5080 cell, Chrome on Windows, Safari, Chrome on the M1 Pro and Firefox on the M5.
+  - Not run: capture and numerics on Windows with either GPU, any RTX 5080 cell, Chrome on Windows, Safari, Chrome on the M1 Pro, and capture and numerics in Firefox on the M5. Firefox 162 on the M5 has run only the library suite through `matrix.ts` (18 December), which passed.
   - The Windows Firefox feature profile was never recorded. The committed profile is from macOS.
-- **The current WGSL** has not been recaptured or run through the gates. This includes the emitter-layout change, though that change alters only the form of the WGSL.
+- **The current WGSL** has been recaptured only partly. On 18 December the reviewer captured the final `7e2f9d7` production JS, emitter layout included: a High practice run in Chrome 159 on the M5 with Firefox 162's macOS feature profile. All eleven corrected gates passed on 183 modules, 185 stage uses and 156 pipelines, with none unavailable. The shader tooling changes left the production JS checksums unchanged. The full multi-preset corpora in [Measured results](#measured-results) are older (`8559388`) and have not been recaptured.
 - **SwiftShader** has not been shown to reproduce Firefox's WGSL under `--device-profile`.
 - **CI:** none. The tools run locally.
-- **The baseline file** still holds Gutland and Line 10 `scale-*` flicker entries from an earlier version of the test, which no longer reads them.
+- **The Windows batch file** has not run since its exit-code handling was added. Its structure and every local verdict path are tested, but not on `cmd.exe`.
+- **Firefox on macOS** discloses no adapter vendor; the matrix relies on `system_profiler` listing a single GPU. On a Mac with two GPUs it fails rather than guess.
+- **Low** has no float `SceneColor`, so its radiance-domain and MSAA checks do not apply; only the canvas checks and Bangkok's five float targets do.
+- **The settling draws** hide a first-draw difference after loading that was not traced to its cause. The two sampled draws must still match exactly.
 - **FXC** and older shader models were not checked. DXC compiles with shader model 6.0, or 6.2 for 16-bit types; a browser may choose a higher model.

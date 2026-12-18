@@ -3,8 +3,7 @@
 //   bun tests/shaders/night-browser.ts   (WEBGPU_SOFTWARE=1 for SwiftShader)
 import assert from 'node:assert/strict'
 import { nightWGSL } from '../../src/bangkok/night.generated.ts'
-import { withBrowser } from '../preview.ts'
-import { openBlank } from './library.ts'
+import { linear, runKernels } from './gpu-harness.ts'
 
 // Test-only stand-ins and references: src/bangkok/light.ts before the migration, with
 // viaductCover passed in, a deterministic HDR glowAt and the palette constants copied.
@@ -157,100 +156,53 @@ for (const y of [1, -1]) {
   add([0, y, 0], [0, 2, -4000], 10, [0, 1, -3990], 0, [0.5, 0.4, 0.3], true)
 }
 
-await withBrowser(async (page, url) => {
-  await openBlank(page, url)
-  const result = await page.evaluate(
-    async ({ modules, data, poleIndices }) => {
-      const adapter = await navigator.gpu.requestAdapter()
-      if (!adapter) throw new Error('No WebGPU adapter')
-      const device = await adapter.requestDevice()
-      device.pushErrorScope('validation')
-      const count = data.length / 20
-      const input = device.createBuffer({ size: data.length * 4, usage: 0x80 | 0x08 })
-      device.queue.writeBuffer(input, 0, new Float32Array(data))
-      const report: Record<string, { compared: number; differing: number; poleFinite: boolean }> = {}
-      let nonFinite = 0,
-        peak = 0,
-        poleU: number[] = []
-      for (const [name, code] of Object.entries(modules)) {
-        const module = device.createShaderModule({ code })
-        const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-        if (errors.length) throw new Error(errors.map((m) => `${name} ${m.lineNum}: ${m.message}`).join('\n'))
-        const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } })
-        const size = count * 2 * 16
-        const output = device.createBuffer({ size, usage: 0x80 | 0x04 })
-        const read = device.createBuffer({ size, usage: 0x01 | 0x08 })
-        const group = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: { buffer: input } },
-            { binding: 1, resource: { buffer: output } },
-          ],
-        })
-        const encoder = device.createCommandEncoder()
-        const pass = encoder.beginComputePass()
-        pass.setPipeline(pipeline)
-        pass.setBindGroup(0, group)
-        pass.dispatchWorkgroups(Math.ceil(count / 64))
-        pass.end()
-        encoder.copyBufferToBuffer(output, 0, read, 0, size)
-        device.queue.submit([encoder.finish()])
-        await read.mapAsync(1)
-        const buffer = read.getMappedRange().slice(0)
-        const bits = new Uint32Array(buffer)
-        const values = new Float32Array(buffer)
-        let compared = 0,
-          differing = 0,
-          poleFinite = true
-        for (let i = 0; i < count; i++) {
-          const pole = (data[i * 20 + 12] ?? 0) > 0.5
-          for (let c = 0; c < 4; c++) {
-            const v = values[(i * 2 + 1) * 4 + c] ?? Number.NaN
-            if (!Number.isFinite(v)) {
-              nonFinite++
-              if (pole) poleFinite = false
-            } else peak = Math.max(peak, v)
-          }
-          if (pole) continue
-          compared++
-          for (let c = 0; c < 4; c++) if (bits[i * 8 + c] !== bits[i * 8 + 4 + c]) differing++
-        }
-        if (name === 'skyCoordinates') poleU = poleIndices.map((i) => values[(i * 2 + 1) * 4] ?? Number.NaN)
-        report[name] = { compared, differing, poleFinite }
-      }
-      const error = await device.popErrorScope()
-      if (error) throw new Error(error.message)
-      device.destroy()
-      return {
-        report,
-        poleU,
-        nonFinite,
-        peak,
-        adapter: {
-          vendor: adapter.info.vendor,
-          architecture: adapter.info.architecture,
-          fallback: adapter.info.isFallbackAdapter,
-        },
-      }
-    },
-    {
-      modules: Object.fromEntries(Object.entries(kernels).map(([name, body]) => [name, kernel(body)])),
-      data: cases,
-      poleIndices: poles,
-    },
-  )
-  assert.equal(result.nonFinite, 0, 'non-finite night output')
-  for (const [name, entry] of Object.entries(result.report)) {
-    assert.equal(entry.differing, 0, `${name} differs from the previous code`)
-    assert.ok(entry.poleFinite, `${name} is not finite at a pole`)
+const count = cases.length / 20
+const { adapter, output } = await runKernels(
+  new Float32Array(cases),
+  Object.entries(kernels).map(([name, body]) => ({
+    name,
+    code: kernel(body),
+    workgroups: linear(count),
+    output: { bytes: count * 2 * 16 },
+  })),
+)
+const report: Record<string, { compared: number; differing: number; poleFinite: boolean }> = {}
+let nonFinite = 0,
+  peak = 0,
+  poleU: number[] = []
+for (const name of Object.keys(kernels)) {
+  const bits = output(name).u32
+  const values = output(name).f32
+  let compared = 0,
+    differing = 0,
+    poleFinite = true
+  for (let i = 0; i < count; i++) {
+    const pole = (cases[i * 20 + 12] ?? 0) > 0.5
+    for (let c = 0; c < 4; c++) {
+      const v = values[(i * 2 + 1) * 4 + c] ?? Number.NaN
+      if (!Number.isFinite(v)) {
+        nonFinite++
+        if (pole) poleFinite = false
+      } else peak = Math.max(peak, v)
+    }
+    if (pole) continue
+    compared++
+    for (let c = 0; c < 4; c++) if (bits[i * 8 + c] !== bits[i * 8 + 4 + c]) differing++
   }
-  // Both poles take the seam-centred column, u = 0.57.
-  assert.deepEqual(result.poleU, [Math.fround(0.57), Math.fround(0.57)], `pole u ${result.poleU}`)
-  const summary = Object.entries(result.report)
-    .map(([name, entry]) => `${name} ${entry.compared}`)
-    .join(', ')
-  console.log(
-    `Bangkok night on ${JSON.stringify(result.adapter)}: compared ${summary}, all bit-identical; ` +
-      `${poles.length} pole cases finite at u = 0.57; peak ${result.peak.toExponential(2)}`,
-  )
-})
+  if (name === 'skyCoordinates') poleU = poles.map((i) => values[(i * 2 + 1) * 4] ?? Number.NaN)
+  report[name] = { compared, differing, poleFinite }
+}
+assert.equal(nonFinite, 0, 'non-finite night output')
+for (const [name, entry] of Object.entries(report)) {
+  assert.equal(entry.differing, 0, `${name} differs from the previous code`)
+  assert.ok(entry.poleFinite, `${name} is not finite at a pole`)
+}
+// Both poles take the seam-centred column, u = 0.57.
+assert.deepEqual(poleU, [Math.fround(0.57), Math.fround(0.57)], `pole u ${poleU}`)
+const summary = Object.entries(report)
+  .map(([name, entry]) => `${name} ${entry.compared}`)
+  .join(', ')
+console.log(
+  `Bangkok night on ${JSON.stringify(adapter)}: compared ${summary}, all bit-identical; ` +
+    `${poles.length} pole cases finite at u = 0.57; peak ${peak.toExponential(2)}`,
+)

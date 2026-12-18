@@ -3,8 +3,7 @@
 // Each generated export runs unmodified beside its reference on identical inputs, bit for bit.
 import assert from 'node:assert/strict'
 import { grassSwayWGSL, vergeSwayWGSL, wheatWindWGSL } from '../../src/world/sway.generated.ts'
-import { withBrowser } from '../preview.ts'
-import { openBlank } from './library.ts'
+import { linear, runKernels } from './gpu-harness.ts'
 
 // Test-only references: the inline expressions from the Gutland chunks before the shared
 // helpers. Each generated export runs unmodified in its own kernel beside its reference.
@@ -110,78 +109,30 @@ for (let i = 0; i < 4096; i++) {
   )
 }
 
-await withBrowser(async (page, url) => {
-  await openBlank(page, url)
-  const result = await page.evaluate(
-    async ({ modules, data }) => {
-      const adapter = await navigator.gpu.requestAdapter()
-      if (!adapter) throw new Error('No WebGPU adapter')
-      const device = await adapter.requestDevice()
-      device.pushErrorScope('validation')
-      const count = data.length / 16
-      const input = device.createBuffer({ size: data.length * 4, usage: 0x80 | 0x08 })
-      device.queue.writeBuffer(input, 0, new Float32Array(data))
-      const differing: Record<string, number> = {}
-      let nonFinite = 0
-      for (const [name, code] of Object.entries(modules)) {
-        const module = device.createShaderModule({ code })
-        const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-        if (errors.length) throw new Error(errors.map((m) => `${name} ${m.lineNum}: ${m.message}`).join('\n'))
-        const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } })
-        const size = count * 2 * 16
-        const output = device.createBuffer({ size, usage: 0x80 | 0x04 })
-        const read = device.createBuffer({ size, usage: 0x01 | 0x08 })
-        const group = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: { buffer: input } },
-            { binding: 1, resource: { buffer: output } },
-          ],
-        })
-        const encoder = device.createCommandEncoder()
-        const pass = encoder.beginComputePass()
-        pass.setPipeline(pipeline)
-        pass.setBindGroup(0, group)
-        pass.dispatchWorkgroups(Math.ceil(count / 64))
-        pass.end()
-        encoder.copyBufferToBuffer(output, 0, read, 0, size)
-        device.queue.submit([encoder.finish()])
-        await read.mapAsync(1)
-        const bits = new Uint32Array(read.getMappedRange().slice(0))
-        let mismatches = 0
-        for (let i = 0; i < count; i++)
-          for (let c = 0; c < 4; c++) {
-            const a = bits[i * 8 + c] ?? 0
-            const b = bits[i * 8 + 4 + c] ?? 0
-            if (a !== b) mismatches++
-            if ((b & 0x7f800000) === 0x7f800000) nonFinite++
-          }
-        differing[name] = mismatches
-      }
-      const error = await device.popErrorScope()
-      if (error) throw new Error(error.message)
-      device.destroy()
-      return {
-        count,
-        differing,
-        nonFinite,
-        adapter: {
-          vendor: adapter.info.vendor,
-          architecture: adapter.info.architecture,
-          fallback: adapter.info.isFallbackAdapter,
-        },
-      }
-    },
-    {
-      modules: Object.fromEntries(Object.entries(kernels).map(([name, parts]) => [name, kernel(parts)])),
-      data: cases,
-    },
-  )
-  assert.equal(result.nonFinite, 0, 'non-finite wind output')
-  assert.deepEqual(
-    result.differing,
-    { verge: 0, grass: 0, wheat: 0 },
-    'shared helpers differ from the originals',
-  )
-  console.log(`Gutland wind on ${JSON.stringify(result.adapter)}: ${result.count} cases bit-identical`)
-})
+const count = cases.length / 16
+const { adapter, output } = await runKernels(
+  new Float32Array(cases),
+  Object.entries(kernels).map(([name, parts]) => ({
+    name,
+    code: kernel(parts),
+    workgroups: linear(count),
+    output: { bytes: count * 2 * 16 },
+  })),
+)
+const differing: Record<string, number> = {}
+let nonFinite = 0
+for (const name of Object.keys(kernels)) {
+  const bits = output(name).u32
+  let mismatches = 0
+  for (let i = 0; i < count; i++)
+    for (let c = 0; c < 4; c++) {
+      const a = bits[i * 8 + c] ?? 0
+      const b = bits[i * 8 + 4 + c] ?? 0
+      if (a !== b) mismatches++
+      if ((b & 0x7f800000) === 0x7f800000) nonFinite++
+    }
+  differing[name] = mismatches
+}
+assert.equal(nonFinite, 0, 'non-finite wind output')
+assert.deepEqual(differing, { verge: 0, grass: 0, wheat: 0 }, 'shared helpers differ from the originals')
+console.log(`Gutland wind on ${JSON.stringify(adapter)}: ${count} cases bit-identical`)

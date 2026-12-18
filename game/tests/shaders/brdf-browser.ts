@@ -3,8 +3,7 @@
 //   bun tests/shaders/brdf-browser.ts   (WEBGPU_SOFTWARE=1 for SwiftShader)
 import assert from 'node:assert/strict'
 import { brdfWGSL } from '../../src/bangkok/brdf.generated.ts'
-import { withBrowser } from '../preview.ts'
-import { openBlank } from './library.ts'
+import { linear, runKernels } from './gpu-harness.ts'
 
 // Test-only reference: src/bangkok/brdf.ts before the TypeGPU migration, renamed.
 const reference = `
@@ -124,99 +123,47 @@ const mirror = add(
   1,
 )
 
-await withBrowser(async (page, url) => {
-  await openBlank(page, url)
-  const result = await page.evaluate(
-    async ({ code, data, opposite, nearlyOpposite, mirror }) => {
-      const adapter = await navigator.gpu.requestAdapter()
-      if (!adapter) throw new Error('No WebGPU adapter')
-      const device = await adapter.requestDevice()
-      device.pushErrorScope('validation')
-      const module = device.createShaderModule({ code })
-      const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-      if (errors.length) throw new Error(errors.map((m) => `${m.lineNum}: ${m.message}`).join('\n'))
-      const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } })
-      const count = data.length / 16
-      const input = device.createBuffer({ size: data.length * 4, usage: 0x80 | 0x08 })
-      device.queue.writeBuffer(input, 0, new Float32Array(data))
-      const size = count * 4 * 16
-      const output = device.createBuffer({ size, usage: 0x80 | 0x04 })
-      const read = device.createBuffer({ size, usage: 0x01 | 0x08 })
-      const group = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: input } },
-          { binding: 1, resource: { buffer: output } },
-        ],
-      })
-      const encoder = device.createCommandEncoder()
-      const pass = encoder.beginComputePass()
-      pass.setPipeline(pipeline)
-      pass.setBindGroup(0, group)
-      pass.dispatchWorkgroups(Math.ceil(count / 64))
-      pass.end()
-      encoder.copyBufferToBuffer(output, 0, read, 0, size)
-      device.queue.submit([encoder.finish()])
-      await read.mapAsync(1)
-      const buffer = read.getMappedRange().slice(0)
-      const bits = new Uint32Array(buffer)
-      const values = new Float32Array(buffer)
-      const error = await device.popErrorScope()
-      if (error) throw new Error(error.message)
-      device.destroy()
-      let compared = 0,
-        highlights = 0,
-        fresnels = 0,
-        nonFinite = 0,
-        peak = 0
-      for (let i = 0; i < count; i++) {
-        if (i === opposite) continue
-        compared++
-        for (let c = 0; c < 4; c++) {
-          if (bits[i * 16 + c] !== bits[i * 16 + 4 + c]) highlights++
-          if (bits[i * 16 + 8 + c] !== bits[i * 16 + 12 + c]) fresnels++
-          if (!Number.isFinite(values[i * 16 + 4 + c] ?? Number.NaN)) nonFinite++
-        }
-        peak = Math.max(peak, values[i * 16 + 4] ?? 0)
-      }
-      const pick = (i: number, row: number) =>
-        Array.from(values.slice(i * 16 + row * 4, i * 16 + row * 4 + 3))
-      return {
-        count,
-        compared,
-        highlights,
-        fresnels,
-        nonFinite,
-        peak,
-        opposite: pick(opposite, 1),
-        nearlyOpposite: pick(nearlyOpposite, 1),
-        mirror: pick(mirror, 1),
-        adapter: {
-          vendor: adapter.info.vendor,
-          architecture: adapter.info.architecture,
-          fallback: adapter.info.isFallbackAdapter,
-        },
-      }
-    },
-    { code: kernel, data: cases, opposite, nearlyOpposite, mirror },
-  )
-  assert.equal(result.highlights, 0, 'highlight or oneMinus5 differ from the hand-written functions')
-  assert.equal(result.fresnels, 0, 'fresnel differs from the hand-written function')
-  assert.equal(result.nonFinite, 0, 'non-finite highlight')
-  // Exactly opposite directions: the half vector is undefined and the guard reflects nothing.
-  assert.deepEqual(result.opposite, [0, 0, 0])
-  // Just outside the guard the light still reaches the surface: non-zero, finite and bit-identical.
-  assert.ok(
-    result.nearlyOpposite.every(Number.isFinite) && result.nearlyOpposite.some((v) => v > 0),
-    `nearly opposite highlight ${result.nearlyOpposite}`,
-  )
-  // A mirror reflection on wet paint (roughness 0.11) of a point source is an HDR peak, finite and above 1.
-  assert.ok(
-    result.mirror.every((v) => Number.isFinite(v) && v > 1),
-    `mirror peak ${result.mirror}`,
-  )
-  console.log(
-    `Bangkok BRDF on ${JSON.stringify(result.adapter)}: ${result.compared} of ${result.count} cases compared, ` +
-      `all bit-identical; 1 guarded opposite case reflects 0; peak ${result.peak.toExponential(2)}`,
-  )
-})
+const count = cases.length / 16
+const { adapter, output } = await runKernels(new Float32Array(cases), [
+  { name: 'brdf', code: kernel, workgroups: linear(count), output: { bytes: count * 4 * 16 } },
+])
+const bits = output('brdf').u32
+const values = output('brdf').f32
+let compared = 0,
+  highlights = 0,
+  fresnels = 0,
+  nonFinite = 0,
+  peak = 0
+for (let i = 0; i < count; i++) {
+  if (i === opposite) continue
+  compared++
+  for (let c = 0; c < 4; c++) {
+    if (bits[i * 16 + c] !== bits[i * 16 + 4 + c]) highlights++
+    if (bits[i * 16 + 8 + c] !== bits[i * 16 + 12 + c]) fresnels++
+    if (!Number.isFinite(values[i * 16 + 4 + c] ?? Number.NaN)) nonFinite++
+  }
+  peak = Math.max(peak, values[i * 16 + 4] ?? 0)
+}
+const pick = (i: number, row: number) => Array.from(values.slice(i * 16 + row * 4, i * 16 + row * 4 + 3))
+const oppositeHighlight = pick(opposite, 1)
+const nearlyOppositeHighlight = pick(nearlyOpposite, 1)
+const mirrorHighlight = pick(mirror, 1)
+assert.equal(highlights, 0, 'highlight or oneMinus5 differ from the hand-written functions')
+assert.equal(fresnels, 0, 'fresnel differs from the hand-written function')
+assert.equal(nonFinite, 0, 'non-finite highlight')
+// Exactly opposite directions: the half vector is undefined and the guard reflects nothing.
+assert.deepEqual(oppositeHighlight, [0, 0, 0])
+// Just outside the guard the light still reaches the surface: non-zero, finite and bit-identical.
+assert.ok(
+  nearlyOppositeHighlight.every(Number.isFinite) && nearlyOppositeHighlight.some((v) => v > 0),
+  `nearly opposite highlight ${nearlyOppositeHighlight}`,
+)
+// A mirror reflection on wet paint (roughness 0.11) of a point source is an HDR peak, finite and above 1.
+assert.ok(
+  mirrorHighlight.every((v) => Number.isFinite(v) && v > 1),
+  `mirror peak ${mirrorHighlight}`,
+)
+console.log(
+  `Bangkok BRDF on ${JSON.stringify(adapter)}: ${compared} of ${count} cases compared, ` +
+    `all bit-identical; 1 guarded opposite case reflects 0; peak ${peak.toExponential(2)}`,
+)
