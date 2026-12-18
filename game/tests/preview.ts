@@ -80,6 +80,11 @@ export async function trackMemory(page: Page) {
 
 export const software = process.env.WEBGPU_SOFTWARE === '1'
 export const browserTimeout = (ms: number) => (software ? 120000 : ms)
+/**
+ * From navigation to the first drawn frame. Windows hardware gets 30 s: Firefox 162 on the
+ * UHD 770 took 10.6 s to start the production build. Frame and interaction tests keep their own limits.
+ */
+export const startupTimeout = software ? 120000 : process.platform === 'win32' ? 30000 : 10000
 
 /** The adapter that did the work, as the page reports it. Firefox leaves the strings empty. */
 export interface AdapterInfo {
@@ -234,7 +239,7 @@ export async function inspect(
           (window.landscape?.stats.drawCallCount > 0 && !document.querySelector('main')?.hidden) ||
           document.getElementById('reload')?.hidden === false,
         undefined,
-        { timeout: browserTimeout(10000) },
+        { timeout: startupTimeout },
       )
       .catch((error: unknown) => {
         if (errors.length) throw new Error(errors.join('\n'))

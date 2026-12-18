@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { Entity } from 'playcanvas'
 import type { Page } from 'playwright-core'
 import { inspect, software } from '../preview.ts'
+import { determinism, oneLevelAllowed } from './determinism.ts'
 import { numericsScript, type TargetScan } from './numerics-hooks.ts'
 
 const presets = (process.argv[2]?.startsWith('--') ? undefined : process.argv[2])?.split(',') ?? [
@@ -71,6 +72,7 @@ interface SceneResult {
   /** Channels that differ between the sampled pair, and by how much at most. */
   differing: number
   largest: number
+  channels: number
   targets: TargetScan[]
   specks: number
   black: number
@@ -101,6 +103,24 @@ async function camera(page: Page) {
           : '',
       screen,
     }
+  })
+}
+
+/**
+ * Diagnostic only, after a frozen-frame difference: render twice and name the render targets
+ * whose bytes changed, to locate the pass. The verdict above stands either way.
+ */
+async function changedTargets(page: Page) {
+  return page.evaluate(async () => {
+    const app = window.landscape
+    const n = window.shaderNumerics
+    if (!n) throw new Error('Missing numerics hooks')
+    app.render()
+    const before = await n.targetHashes()
+    app.render()
+    const after = await n.targetHashes()
+    const changed = Object.keys(after).filter((key) => before[key] !== after[key])
+    return changed.length ? changed.join(', ') : 'none'
   })
 }
 
@@ -146,7 +166,10 @@ async function scene(page: Page, msaa: boolean) {
     else differing = -1
     const deterministic = differing === 0
     const targets = await n.scanTargets()
+    // Count specks in both renders: a tolerated one-level difference must not hide a pixel that
+    // turns pure black in the second.
     const image = n.stats(first)
+    const other = differing ? n.stats(second) : image
     const sweep: SceneResult['sweep'] = []
     const pixelAngle = eye.camera.fov / first.height
     if (msaa) {
@@ -178,9 +201,10 @@ async function scene(page: Page, msaa: boolean) {
       deterministic,
       differing,
       largest,
+      channels: first.pixels.length,
       targets,
-      specks: image.specks,
-      black: image.black,
+      specks: Math.max(image.specks, other.specks),
+      black: Math.max(image.black, other.black),
       lowerMean: image.lowerMean,
       resolution: [first.width, first.height],
       sweep,
@@ -194,12 +218,15 @@ async function scene(page: Page, msaa: boolean) {
 /** Problems found by the checks. A missing baseline is listed separately so it can be recorded. */
 const failures: string[] = []
 const missing: string[] = []
+/** One-level differences accepted under the NVIDIA Windows allowance, all reported at the end. */
+const tolerated: string[] = []
+let allowOneLevel = false
 
 function checkScene(label: string, result: SceneResult) {
-  if (!result.deterministic)
-    failures.push(
-      `${label}: two renders of a frozen frame differ in ${result.differing} channels, by up to ${result.largest}`,
-    )
+  const verdict = determinism(result, allowOneLevel)
+  const difference = `two renders of a frozen frame differ in ${result.differing} channels, by up to ${result.largest}`
+  if (verdict === 'failed') failures.push(`${label}: ${difference}`)
+  else if (verdict === 'tolerated') tolerated.push(`${label}: ${difference} (of ${result.channels})`)
   for (const target of result.targets) {
     if (target.nonFinite) failures.push(`${label}: ${target.name} has ${target.nonFinite} non-finite values`)
     if (target.negative)
@@ -285,6 +312,20 @@ for (const preset of presets) {
   const msaa = preset !== 'low'
   await inspect(
     async (page) => {
+      const vendor = await page.evaluate(() => {
+        const adapter: unknown = Reflect.get(window.landscape.graphicsDevice, 'gpuAdapter')
+        return adapter instanceof GPUAdapter ? adapter.info.vendor : ''
+      })
+      allowOneLevel = oneLevelAllowed({
+        platform: process.platform,
+        preset,
+        vendor,
+        matrixVendor: process.env.WEBGPU_HARDWARE === '1' ? process.env.SHADER_MATRIX_VENDOR : undefined,
+      })
+      if (allowOneLevel)
+        console.log(
+          `${preset}: NVIDIA on Windows; up to one level in sparse channels is tolerated and reported`,
+        )
       for (const job of jobs) {
         await page.locator('#home [data-do=practice]').click()
         await page.locator(`[data-do=${job.action}]`).click()
@@ -335,6 +376,8 @@ for (const preset of presets) {
           if (result.pose !== view.pose) failures.push(`${label}: measured pose moved to ${result.pose}`)
           checkScene(label, result)
           log(label, result)
+          if (result.differing)
+            console.log(`  targets that differ between two renders: ${await changedTargets(page)}`)
           // Adaptive resolution and sharpening run only in Bangkok (main.ts pacing).
           if (job.root !== 'Bangkok' || name !== sweepCamera) continue
           await unfilteredControl(page, label, result)
@@ -414,4 +457,8 @@ if (update) {
   console.error(`${missing.join('\n')}\nRun with --update-baseline after reviewing the values.`)
   process.exit(1)
 }
-console.log('Shader numerics passed')
+if (tolerated.length)
+  console.log(`Tolerated one-level differences (NVIDIA on Windows):\n  ${tolerated.join('\n  ')}`)
+console.log(
+  `Shader numerics passed${tolerated.length ? `, ${tolerated.length} frames within the one-level allowance` : ''}`,
+)

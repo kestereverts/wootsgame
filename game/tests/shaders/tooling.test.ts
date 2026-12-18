@@ -1,6 +1,7 @@
 // Regression checks for the shader tooling that need no GPU, browser, compiler or SSH.
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isCurrent } from '../../gpu/fresh.ts'
 import type { AdapterEvidence } from '../preview.ts'
@@ -13,6 +14,7 @@ import {
   type Result,
 } from './compile.ts'
 import { type Corpus, corpusSchema } from './corpus.ts'
+import { determinism, oneLevelAllowed } from './determinism.ts'
 import { bindingProblem, descriptorProblems, layoutStageProblems, parseTintBindings } from './gates.ts'
 import {
   type CellOutcome,
@@ -405,6 +407,68 @@ describe('Windows matrix runner', () => {
       `${label}: library claims to pass with exit code 3 and 0 problems`,
     ])
     expect(run([cell({ status: 1 })])).toContain(`${label}: report passed but matrix.ts did not exit 0`)
+  })
+})
+
+describe('frozen-frame determinism', () => {
+  const channels = 1920 * 1080 * 4
+
+  test('exact everywhere unless NVIDIA on Windows at High is verified', () => {
+    const allowed = (platform: string, preset: string, vendor: string, matrixVendor?: string) =>
+      oneLevelAllowed({ platform, preset, vendor, matrixVendor })
+    expect(allowed('win32', 'high', 'nvidia')).toBe(true)
+    expect(allowed('win32', 'high', 'NVIDIA', 'intel')).toBe(true)
+    // Firefox discloses no vendor: only the hardware matrix's verified expectation counts.
+    expect(allowed('win32', 'high', '', 'nvidia')).toBe(true)
+    expect(allowed('win32', 'high', '')).toBe(false)
+    expect(allowed('win32', 'high', 'intel', 'nvidia')).toBe(false)
+    for (const preset of ['medium', 'low']) expect(allowed('win32', preset, 'nvidia', 'nvidia')).toBe(false)
+    expect(allowed('darwin', 'high', 'nvidia', 'nvidia')).toBe(false)
+    expect(allowed('linux', 'high', 'nvidia', 'nvidia')).toBe(false)
+    expect(determinism({ differing: 0, largest: 0, channels }, false)).toBe('exact')
+    expect(determinism({ differing: 1, largest: 1, channels }, false)).toBe('failed')
+  })
+
+  test('the allowance is one level in sparse channels, nothing more', () => {
+    // The Windows RTX 5080 observations: 1 to 16 channels, one level each.
+    for (const differing of [1, 4, 16, 64])
+      expect(determinism({ differing, largest: 1, channels }, true)).toBe('tolerated')
+    expect(determinism({ differing: 65, largest: 1, channels }, true)).toBe('failed')
+    expect(determinism({ differing: 1, largest: 2, channels }, true)).toBe('failed')
+    expect(determinism({ differing: -1, largest: 0, channels }, true)).toBe('failed')
+    // At most one in 100,000: a small frame allows fewer.
+    expect(determinism({ differing: 30, largest: 1, channels: 1144 * 643 * 4 }, true)).toBe('failed')
+    expect(determinism({ differing: 29, largest: 1, channels: 1144 * 643 * 4 }, true)).toBe('tolerated')
+  })
+})
+
+describe('Bangkok carriage glass', () => {
+  // Windows RTX 5080, Chrome 159 and Firefox 162: High, manual scenic camera, first train at 36 s.
+  // Two MSAA sweep steps wrote NaN RGBA at (841, 34) and (842, 34). Mesh bisection isolated the
+  // carriage glass. There |ray.z| of the normalized eye ray is within 1e-8 of 1, so f32 rounding
+  // can push 1 - vn below zero, and pow of a negative base is NaN.
+  const source = readFileSync(join(game, 'src/bangkok/commuter.ts'), 'utf8')
+  const f = Math.fround
+  const opacity = (vn: number, rain: number) => {
+    const glance = Math.max(f(1 - vn), 0)
+    return f(f(0.29 + f(0.5 * f(f(glance * glance) * glance))) + f(rain * 0.36))
+  }
+
+  test('the grazing term clamps its base before cubing it', () => {
+    expect(source).toContain('let glance = max(1.0 - vn, 0.0);')
+    expect(source).toContain('let opacity = 0.29 + 0.5 * glance * glance * glance + rain.y * 0.36;')
+    expect(source).not.toMatch(/pow\(\s*1\.0\s*-\s*vn/)
+  })
+
+  test('just above 1, the clamped term is zero, not NaN; inside the domain it is the cube', () => {
+    const above = f(1 + 2 ** -23)
+    expect(f(1 - above)).toBeLessThan(0)
+    // What pow(1 - vn, 3) evaluates to in the shader: exp2(3 * log2(base)).
+    expect(2 ** (3 * Math.log2(f(1 - above)))).toBeNaN()
+    expect(opacity(above, 0)).toBe(f(0.29))
+    expect(opacity(1, 0.1)).toBe(opacity(above, 0.1))
+    for (const vn of [0, 0.25, 0.5, 0.9999999873])
+      expect(Math.abs(opacity(vn, 0) - (0.29 + 0.5 * (1 - vn) ** 3))).toBeLessThan(1e-6)
   })
 })
 

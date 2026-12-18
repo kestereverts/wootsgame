@@ -64,6 +64,8 @@ const env: Record<string, string> = {
   WEBGPU_HARDWARE: '1',
   WEBGPU_ADAPTER_DETAILS: '1',
   SHADER_FLICKER_BASELINE: 'off',
+  // Numerics may apply its NVIDIA allowance on Firefox, which hides the vendor; see determinism.ts.
+  SHADER_MATRIX_VENDOR: expect ?? '',
 }
 delete env.WEBGPU_SOFTWARE
 delete env.WEBGPU_CORE
