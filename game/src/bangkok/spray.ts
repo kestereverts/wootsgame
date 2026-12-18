@@ -124,7 +124,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let wind = vec3f(draft.x, mist * (0.51 + 1.23 * b), draft.y);
   let gravity = vec3f(0.0, -9.81, 0.0);
   var p = birth + wind * age + (initial - wind) * response + gravity * ((age - response) / drag);
-  let vortices = age * mist * (0.27 + 0.54 * speed / 47.0);
+  let vortices = age*mist*(0.27+0.54*speed/47.0)*(1.0+0.55*viaductCover(-birth.z));
   p = vec3f(p.xz + (side * (vortices * (signX * 0.47 + 0.61 * sin(14.0 * age + seed.x * 22.0)))), p.y).xzy;
   p.y += vortices * (0.46 + 0.47 * sin(11.0 * age + 21.0 * b));
   let toDrop = p - uniform.view_position;

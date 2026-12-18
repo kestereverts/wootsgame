@@ -295,7 +295,7 @@ Bangkok's vehicle lights, neon signs and train panes share one storage buffer, w
 | Section | Records | Stride | First byte | Words |
 |---|---|---|---|---|
 | `vehicles` | 64 | 48 bytes | 0 | `place` (x, z, headingX, headingS), `lamps` (halfLength, offset, brake, power), `body` (width, height, id, paint) |
-| `signs` | 64 | 48 bytes | 3,072 | `panel` (position, halfWidth), `glow` (radiance, halfHeight), `source` (frontage, then 12 bytes of padding) |
+| `signs` | 64 | 48 bytes | 3,072 | `panel` (position, halfWidth), `glow` (radiance, halfHeight), `source` (frontage, awning reach from the sign, hem height, half span) |
 | `panes` | 52 | 16 bytes | 6,144 | `pane` (radiance, halfWidth) |
 
 The buffer is 6,976 bytes (436 vectors). `headingS` is the heading along +s, which is world −z, so the readers use `vec2f(headingX, -headingS)` as the world xz heading.
@@ -308,6 +308,12 @@ The buffer is 6,976 bytes (436 vectors). `headingS` is the heading along +s, whi
 Both sides depend on those modules. [emitters.ts](../game/src/bangkok/emitters.ts) writes `data[j + vehicle.lampsPowerIndex]` with `j = 4 * vehicle.start + vehicle.floats * slot`, allocation-free as before, and its `capacity`, `signBase`, `windowBase`, `vectors` and `windows` come from them. [clusters.ts](../game/src/bangkok/clusters.ts), [moving-lights.ts](../game/src/bangkok/moving-lights.ts) and [practicals.ts](../game/src/bangkok/practicals.ts) index as `emitters[i+${vehicle.lamps}u].${vehicle.lampsPower}`. `paneAt` builds `vec4f(radiance, halfWidth)` once from the generated swizzles, so its callers in commuter.ts, materials.ts, practicals.ts and clusters.ts keep `.rgb` and `.w`. Each module is imported as a namespace, so Rolldown folds every constant into the minified writer and the WGSL template.
 
 **To change a record:** edit the struct in `gpu/emitters.ts`, then run `bun run gpu:generate`. Moving a field to another word renames its export (`lampsPower` would become `bodyPower`), so `bun run typecheck` stops at every writer and reader that used it. Reordering fields within a word, or words within a record, changes the generated swizzles and indices, which both sides follow. Then update the hand-checked table in [tests/emitter-layout.ts](../game/tests/emitter-layout.ts), and rerun the checks below.
+
+The sign word’s last three floats carry the awning measurements in metres. The offsets and stride are unchanged. The production writer clears these fields on signs without awnings. The CPU and GPU layout checks exercise both cases. On 18 December 2026 the readback matched all 216 values on the M5 and SwiftShader. The [lighting test](../game/tests/lighting-browser.ts) separately checks the shadow of a shop awning, the light below a market roof, the occlusion by a van and the gap between lantern strings.
+
+The production capture with the Firefox 162 macOS feature profile contained 267 shader modules, 37 bind group layouts and 250 pipelines. All eleven compiler gates passed. This used Chrome on the M5 with the feature profile. It does not measure a Windows or Firefox driver.
+
+The following table records the earlier layout, before those lanes were used.
 
 | Check | Result |
 |---|---|

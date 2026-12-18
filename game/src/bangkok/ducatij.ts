@@ -4,12 +4,9 @@ import {
   Entity,
   Mesh,
   type RenderComponent,
-  SEMANTIC_COLOR,
   SEMANTIC_TEXCOORD0,
   ShaderMaterial,
   Texture,
-  TYPE_UINT8,
-  TYPE_UINT16,
   Vec3,
 } from 'playcanvas'
 import type { BusCamera, Direction } from '../city/cameras.ts'
@@ -20,6 +17,7 @@ import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
 import { attributes, paintResponse, varying } from './materials.ts'
+import { cluster, readGeometry } from './vehicles.ts'
 
 const degrees = 180 / Math.PI
 const jointLimit = 32
@@ -108,10 +106,15 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let markDy = dpdy(markUV);
   let weaveQ = vec2f(q.x - q.y, q.x + q.y) * 173.0;
   let weaveFade = 1.0 - smoothstep(0.35, 1.08, length(fwidth(weaveQ)));
-  if (k == 1) {
+  if (k == 1 || k == 8) {
     rough = 0.219 + 0.096 * nap;
     metal = 0.845;
     bump = vec2f(0.17 * scuff.x, 0.039 * scuff.y);
+    // The Desmo twin shares its anodised material across the titanium, bronze bands and chrome bolts.
+    if(k==8 && local.x>0.11 && local.z> -0.32 && albedo.r>0.11 && albedo.r<0.4 && albedo.b>0.07) {
+      let heat=exp(-abs(local.z+0.19+0.018*scuff.x)*19.0);
+      albedo *= mix(vec3f(1.0,0.87,0.65),vec3f(0.43,0.49,1.31),heat);
+    }
   } else if (k == 2) {
     rough = 0.497 + nap * 0.137;
     metal = 0.0;
@@ -131,12 +134,14 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   } else if (k == 3) {
     let weave = sin(weaveQ.x * 6.28) * sin(weaveQ.y * 6.28) * weaveFade;
     albedo *= 0.89 + 0.31 * weave;
-    rough = 0.312 + 0.053 * weave;
+    rough = 0.29 + 0.068 * weave;
+    bump += (0.024*weaveFade)*sin(weaveQ.yx*6.28);
     metal = 0.29;
     bump += vec2f(0.013, -0.009) * weave;
   } else if (k == 4) {
     rough = 0.28 + 0.38 * nap;
-    albedo *= 0.63 + 0.55 * nap;
+    albedo *= 0.6 + 0.61 * nap;
+    rough *= 1.0-0.27*wet*max(0.0,n.y);
     metal = 0.01;
     bump = 0.71 * grain + 0.074 * scuff;
   } else if (k == 5 || k == 6) {
@@ -236,7 +241,13 @@ function contact(tyre: Entity) {
   }
 }
 
-type Panel = { mesh: Mesh; joint: number; finish: number; radius: number; arm: number }
+type Panel = {
+  geometry: ReturnType<typeof readGeometry>
+  joint: number
+  finish: number
+  radius: number
+  arm: number
+}
 
 // Like Fleet 317, pack opaque surfaces together. Keep the local coordinates for
 // the grain and tread, and transform each vertex by its own animated joint.
@@ -247,12 +258,16 @@ function panels(
   parts: Panel[],
   material: ShaderMaterial,
   layer: number,
+  reflection = false,
 ) {
+  const surfaces = parts.map(({ geometry, finish }) =>
+    reflection ? cluster(geometry, finish === 7 ? 0.025 : 0.065) : geometry,
+  )
   let count = 0,
     total = 0
-  for (const p of parts) {
-    count += p.mesh.vertexBuffer.numVertices
-    total += p.mesh.primitive[0]?.count ?? 0
+  for (const surface of surfaces) {
+    count += surface.positions.length / 3
+    total += surface.indices.length
   }
   const positions = new Float32Array(count * 3),
     normals = new Float32Array(count * 3),
@@ -261,24 +276,20 @@ function panels(
   const indices = count > 65535 ? new Uint32Array(total) : new Uint16Array(total)
   let base = 0,
     offset = 0
-  for (const { mesh, joint, finish, radius, arm } of parts) {
-    const end = base + mesh.vertexBuffer.numVertices
-    mesh.getPositions(positions.subarray(3 * base, 3 * end))
-    mesh.getNormals(normals.subarray(3 * base, 3 * end))
-    mesh.getColors(colors.subarray(4 * base, 4 * end))
-    const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
-    const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
+  for (const [k, { joint, finish, radius, arm }] of parts.entries()) {
+    const surface = surfaces[k]
+    if (!surface) throw new Error('Missing bike panel')
+    const end = base + surface.positions.length / 3
+    positions.set(surface.positions, 3 * base)
+    normals.set(surface.normals, 3 * base)
+    colors.set(surface.colors, 4 * base)
     for (let i = base * 4; i < end * 4; i += 4) {
       tags[i] = joint
       tags[i + 1] = finish
       tags[i + 2] = radius
       tags[i + 3] = arm
-      for (let j = i; j < i + 4; j++) colors[j] = (colors[j] ?? 0) / scale
     }
-    const size = mesh.primitive[0]?.count ?? 0
-    mesh.getIndices(indices.subarray(offset, offset + size))
-    for (let i = offset; i < offset + size; i++) indices[i] = base + (indices[i] ?? 0)
-    offset += size
+    for (const index of surface.indices) indices[offset++] = base + index
     base = end
   }
   const result = new Mesh(lights.app.graphicsDevice)
@@ -287,108 +298,6 @@ function panels(
   result.setColors(colors)
   result.setUvs(0, tags, 4)
   result.setIndices(indices)
-  result.update()
-  const draw = instance(bike, name, result, material, layer)
-  if (draw.render) for (const part of draw.render.meshInstances) part.cull = false
-  return draw
-}
-
-function reflectionPanels(
-  lights: Lights,
-  bike: Entity,
-  name: string,
-  parts: Panel[],
-  material: ShaderMaterial,
-  layer: number,
-) {
-  const outPos: number[] = [],
-    outNorm: number[] = [],
-    outCol: number[] = [],
-    outTag: number[] = [],
-    outIdx: number[] = []
-  for (const { mesh, joint, finish, radius, arm } of parts) {
-    const count = mesh.vertexBuffer.numVertices
-    const rawPos = new Float32Array(count * 3),
-      rawNorm = new Float32Array(count * 3),
-      rawCol = new Float32Array(count * 4)
-    const size = mesh.primitive[0]?.count ?? 0
-    const rawIdx = new Uint32Array(size)
-    mesh.getPositions(rawPos)
-    mesh.getNormals(rawNorm)
-    mesh.getColors(rawCol)
-    mesh.getIndices(rawIdx)
-    const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
-    const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
-    const step = finish === 7 ? 0.025 : 0.065
-    const hash = new Map<number, number>()
-    const mapped = new Uint32Array(count)
-    const weights = new Uint16Array(count)
-    const px = new Float32Array(count * 3),
-      nx = new Float32Array(count * 3),
-      cx = new Float32Array(count * 4)
-    for (let i = 0; i < count; i++) {
-      const x = rawPos[i * 3] ?? 0,
-        y = rawPos[i * 3 + 1] ?? 0,
-        z = rawPos[i * 3 + 2] ?? 0
-      const key =
-        Math.round(x / step) +
-        256 +
-        (Math.round(y / step) + 256) * 512 +
-        (Math.round(z / step) + 256) * 262144
-      let j = hash.get(key)
-      if (j === undefined) {
-        j = hash.size
-        hash.set(key, j)
-      }
-      mapped[i] = j
-      weights[j] = (weights[j] ?? 0) + 1
-      px[j * 3] = (px[j * 3] ?? 0) + x
-      px[j * 3 + 1] = (px[j * 3 + 1] ?? 0) + y
-      px[j * 3 + 2] = (px[j * 3 + 2] ?? 0) + z
-      nx[j * 3] = (nx[j * 3] ?? 0) + (rawNorm[i * 3] ?? 0)
-      nx[j * 3 + 1] = (nx[j * 3 + 1] ?? 0) + (rawNorm[i * 3 + 1] ?? 0)
-      nx[j * 3 + 2] = (nx[j * 3 + 2] ?? 0) + (rawNorm[i * 3 + 2] ?? 0)
-      for (let k = 0; k < 4; k++) cx[j * 4 + k] = (cx[j * 4 + k] ?? 0) + (rawCol[i * 4 + k] ?? 0) / scale
-    }
-    const base = outPos.length / 3
-    const capacity = hash.size
-    for (let j = 0; j < capacity; j++) {
-      const w = weights[j] ?? 1
-      const len = Math.hypot(nx[j * 3] ?? 0, nx[j * 3 + 1] ?? 0, nx[j * 3 + 2] ?? 0)
-      outPos.push((px[j * 3] ?? 0) / w, (px[j * 3 + 1] ?? 0) / w, (px[j * 3 + 2] ?? 0) / w)
-      outNorm.push(
-        len > 0.001 ? (nx[j * 3] ?? 0) / len : 0,
-        len > 0.001 ? (nx[j * 3 + 1] ?? 0) / len : 1,
-        len > 0.001 ? (nx[j * 3 + 2] ?? 0) / len : 0,
-      )
-      outCol.push(
-        (cx[j * 4] ?? 0) / w,
-        (cx[j * 4 + 1] ?? 0) / w,
-        (cx[j * 4 + 2] ?? 0) / w,
-        (cx[j * 4 + 3] ?? 0) / w,
-      )
-      outTag.push(joint, finish, radius, arm)
-    }
-    const faces = new Set<number>()
-    for (let i = 0; i < size; i += 3) {
-      const a = mapped[rawIdx[i] ?? 0] ?? 0,
-        b = mapped[rawIdx[i + 1] ?? 0] ?? 0,
-        c = mapped[rawIdx[i + 2] ?? 0] ?? 0
-      if (a === b || a === c || b === c) continue
-      const lo = Math.min(a, b, c),
-        hi = Math.max(a, b, c)
-      const fkey = (lo * capacity + a + b + c - lo - hi) * capacity + hi
-      if (faces.has(fkey)) continue
-      faces.add(fkey)
-      outIdx.push(base + a, base + b, base + c)
-    }
-  }
-  const result = new Mesh(lights.app.graphicsDevice)
-  result.setPositions(outPos)
-  result.setNormals(outNorm)
-  result.setColors(outCol)
-  result.setUvs(0, outTag, 4)
-  result.setIndices(outIdx)
   result.update()
   const draw = instance(bike, name, result, material, layer)
   if (draw.render) for (const part of draw.render.meshInstances) part.cull = false
@@ -429,14 +338,20 @@ export async function ducatij(
       const finish = finishes.indexOf(mi.material?.name.replace('404 | ', '') ?? '')
       if (finish < 0 || !mi.mesh) throw new Error(`Missing Ducatij finish on ${name}`)
       const group = finish === 6 ? glass : /^(Storm jacket|Helmet|Iridium visor)$/.test(name) ? upper : frame
-      group.push({ mesh: mi.mesh, joint, finish, radius, arm })
+      group.push({
+        geometry: readGeometry(mi.mesh, false),
+        joint,
+        finish: name === 'Desmo twin' && finish === 1 ? 8 : finish,
+        radius,
+        arm,
+      })
     }
   }
   panels(lights, bike, '404 · fairing and chassis', frame, solid, detail)
   const upperBody = panels(lights, bike, '404 · racing leathers', upper, solid, detail)
   panels(lights, bike, '404 · flyscreen', glass, tint, detail)
   await next()
-  reflectionPanels(lights, bike, '404 · reflection', [...frame, ...upper], solid, reflected)
+  panels(lights, bike, '404 · reflection', [...frame, ...upper], solid, reflected, true)
   const bank = part(bike, 'Ducatij 404 R'),
     lift = part(bike, 'Wheelie'),
     body = part(bike, 'Sprung frame'),

@@ -38,6 +38,17 @@ for i in range(32):
     directions.append(Vector((r * cos(2.4 * i), r * sin(2.4 * i), z)))
 
 
+def side_light(p, side):
+    # Trace to the side windows, including the clear parts of the doors.
+    visible = 0
+    for height in (1.36, 1.77, 2.18):
+        for along in (-0.84, -0.28, 0.28, 0.84):
+            delta = Vector((1.32 * side, p.y + along, height)) - p
+            if tree.ray_cast(p, delta.normalized(), delta.length)[0] is None:
+                visible += 1
+    return round(255 * visible / 12)
+
+
 def sample(p):
     blocked = 0
     for direction in directions:
@@ -52,7 +63,8 @@ def sample(p):
             continue
         if tree.ray_cast(p, delta.normalized(), d)[0] is None:
             energy += (delta.z / d) * (1 - d / 3.8) / (0.32 + d * d)
-    return round(255 * (1 - blocked / len(directions))), round(255 * energy / (energy + 2.4))
+    return (round(255 * (1 - blocked / len(directions))), round(255 * energy / (energy + 2.4)),
+            side_light(p, -1), side_light(p, 1))
 
 
 pixels = bytearray()

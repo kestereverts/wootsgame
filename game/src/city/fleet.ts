@@ -24,6 +24,7 @@ import { angle, halfWidth, rollAngle } from '../simulation/articulation.ts'
 import { type BusView, revs } from '../simulation/bus.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
 import { projectFromEye } from '../world/projection.ts'
+import { vapour } from '../world/vapour.ts'
 import type { CityLight } from './sun.ts'
 
 const deg = 180 / Math.PI
@@ -73,6 +74,16 @@ function mirror(app: AppBase, index: number, rear: number) {
     texture.destroy()
   })
   return { camera, material }
+}
+
+const finishes: Readonly<Record<string, number>> = {
+  'Cellulose enamel': 1,
+  'Brushed alloy': 0.27,
+  Moquette: 0.08,
+  EPDM: 0.13,
+  LED: 0.69,
+  Lamp: 0.69,
+  'Prismatic lens': 0.55,
 }
 
 // Keep the Blender pivots. Pack rigid submeshes in the moving parent's space;
@@ -206,15 +217,7 @@ async function assemble(
             ? 0.319
             : name === 'Kneel switch' && material === 'Prismatic lens'
               ? 0.38
-              : material === 'LED' || material === 'Lamp'
-                ? 0.69
-                : material === 'Prismatic lens'
-                  ? 0.55
-                  : material === 'Cellulose enamel'
-                    ? 1
-                    : material === 'Brushed alloy'
-                      ? 0.27
-                      : 0
+              : (finishes[material ?? ''] ?? 0)
         pack(
           parent,
           m.bus,
@@ -341,6 +344,9 @@ export async function fleet(
     material.setParameter('frontSpace', frontSpace.data)
     material.setParameter('rearSpace', rearSpace.data)
   }
+  const exhaust = vapour(app, back, detail, [[-0.86, 0.1, 7.66]], [0.12, 0.24, 1.52], [0.63, 0.58, 0.54])
+  m.specks.setParameter('frontFrame', front.getWorldTransform().data)
+  m.specks.setParameter('tailFrame', back.getWorldTransform().data)
   const gallery = new Vec3(0.039, 1.733, 4.015),
     saloonEye = new Vec3()
   const operator = driver(app, front, m.operator, detail)
@@ -377,6 +383,7 @@ export async function fleet(
     back.setLocalEulerAngles(b.pitch * deg, 0, (b.rearRoll - roll) * deg)
     frontSpace.invert(front.getWorldTransform())
     rearSpace.invert(back.getWorldTransform())
+    exhaust(run.ticks / 120, run.stop === 0 ? 0.087 * (1 - smooth(Math.abs(b.speed) / 4)) : 0)
     if (bend !== previousBend || roll !== previousRoll) {
       const a = Math.sin(bend),
         c = Math.cos(bend) - 1,

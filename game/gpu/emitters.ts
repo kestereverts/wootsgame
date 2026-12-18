@@ -38,8 +38,13 @@ export const VehicleLight = d.struct({
 export const SignLight = d.struct({
   panel: d.struct({ position: d.vec3f, halfWidth: d.f32 }),
   glow: d.struct({ radiance: d.vec3f, halfHeight: d.f32 }),
-  /** Stable index into the frontage's shop lights, padded to a whole word. */
-  source: d.size(16, d.struct({ frontage: d.f32 })),
+  source: d.struct({
+    frontage: d.f32,
+    /** Awning edge relative to the sign face, hem above the street and half span, in metres. */
+    reach: d.f32,
+    hem: d.f32,
+    halfSpan: d.f32,
+  }),
 })
 
 export const TrainPane = d.struct({

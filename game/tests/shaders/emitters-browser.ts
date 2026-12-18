@@ -1,7 +1,7 @@
 // GPU readback of the Bangkok emitter buffer as the production writer packs it.
 //   bun tests/shaders/emitters-browser.ts   (WEBGPU_SOFTWARE=1 for SwiftShader)
 // A kernel walks both 32-bit mask halves of each family with the shaders' index arithmetic and
-// reads every field through the generated word and swizzle, plus the sign padding and the
+// reads every field through the generated word and swizzle, including awnings and the
 // production paneAt. The page compares the results bit for bit with the CPU floats at the
 // hand-checked offsets of tests/emitter-layout.ts.
 import assert from 'node:assert/strict'
@@ -23,7 +23,6 @@ const panes = [-1, 0, 1, records.pane.count - 2, records.pane.count - 1, records
 const paneAt = gridWGSL.match(/fn paneAt\(i: i32\) -> vec4f \{[\s\S]*?\n\}\n/)?.[0]
 if (!paneAt) throw new Error('paneAt not found in gridWGSL')
 
-const lane = (offset: number) => 'xyzw'[(offset % 16) / 4]
 const v = vehicle
 const s = sign
 const vehicleReads = [
@@ -50,7 +49,9 @@ const signReads = [
   `b.${s.glowRadianceZ}`,
   `b.${s.glowHalfHeight}`,
   `c.${s.sourceFrontage}`,
-  ...records.sign.padding.map((offset) => `c.${lane(offset)}`),
+  `c.${s.sourceReach}`,
+  `c.${s.sourceHem}`,
+  `c.${s.sourceHalfSpan}`,
 ]
 const code = `
 @group(0) @binding(0) var<storage, read> emitters: array<vec4f>;
@@ -123,5 +124,5 @@ assert.equal(
 )
 console.log(
   `Emitter records on ${JSON.stringify(adapter)}: ${expected.length} values bit-identical ` +
-    `(vehicle and sign slots ${slots.join(', ')}, sign padding, panes ${panes.join(', ')})`,
+    `(vehicle and sign slots ${slots.join(', ')}, awnings, panes ${panes.join(', ')})`,
 )

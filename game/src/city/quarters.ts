@@ -1,6 +1,8 @@
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import {
+  avenue,
   elevation,
+  halfRoad,
   offset,
   pointAt,
   roadDistance,
@@ -8,7 +10,7 @@ import {
   stops,
   streets,
 } from '../simulation/streets.ts'
-import { Batch, type Site, shade } from '../world/mesh.ts'
+import { Batch, type Point, type Site, shade } from '../world/mesh.ts'
 import { depot, terminusDetails } from './depot.ts'
 import { type District, spire } from './district.ts'
 import type { Lettering } from './lettering.ts'
@@ -150,6 +152,29 @@ function pickStone(rng: () => number) {
   return [0xe8c69b, 0xd1936a, 0xd5ccab, 0xc0ad8e, 0xefe1bd][Math.floor(rng() * 5)] ?? cap
 }
 
+export function stationApron(b: Batch, y: number) {
+  // Tuck the slab 20 cm beneath the 3.85 m pavement along the last bend.
+  const top = y + 0.1155
+  const rim: Point[] = []
+  for (const p of avenue) {
+    if (p.z < 386 || p.x > 528) continue
+    const edge = offset(p, -halfRoad - 3.65)
+    if (edge.x >= 511) rim.push([edge.x, top, edge.z])
+  }
+  const first = rim[0],
+    last = rim.at(-1)
+  if (!first || !last) throw new Error('Missing station approach')
+  const west: Point = [first[0], top, 390.27]
+  const east: Point = [701, top, 390.27]
+  const end: Point = [701, top, last[2]]
+  const stone = 0xb9a894
+  b.face(stone, west, ...rim, end, east)
+  const base = (p: Point): Point => [p[0], y - 0.47, p[2]]
+  b.face(stone, west, base(west), base(first), first)
+  b.face(stone, end, base(end), base(east), east)
+  b.face(stone, east, base(east), base(west), west)
+}
+
 export function stationSquare(city: District, signs: Lettering) {
   const b = new Batch(),
     y = elevation(609, 416)
@@ -162,9 +187,9 @@ export function stationSquare(city: District, signs: Lettering) {
       b.box(0xe4c6a9, x, y + 0.997, 427.43, 0.344, 0.098, 0.344)
     }
   }
-  b.box(0xb9a894, 606, y - 0.177, 398, 190, 0.585, 15.46)
+  stationApron(b, y)
   for (let i = 0; i <= 31; i++) {
-    const x = 520 + 5.88 * i
+    const x = 522 + 5.74 * i
     b.box(0x735f4e, x, y + 0.132, 401.38, 0.136, 0.013, 8.925)
     b.box(0x403e39, x, y + 0.573, 404.518, 0.148, 0.966, 0.148)
     b.box(0xe4c979, x, y + 1.062, 404.518, 0.178, 0.055, 0.178)

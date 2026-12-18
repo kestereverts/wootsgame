@@ -5,18 +5,15 @@ import { fieldAirWGSL } from './daylight.generated.ts'
 import { enabled } from './exposure.ts'
 import { declarations as shared } from './sky.ts'
 
-export const declarations =
-  shared +
-  fieldAirWGSL +
-  painted +
-  lines +
-  `
-var<private> sunlight: f32 = 1.0;
-uniform mist: f32;
+export const cloudField = `
+uniform cloudClock: f32;
 var cloudLight: texture_2d<f32>;
 var cloudLightSampler: sampler;
+fn cloudStep(p: vec3f) -> vec2f {
+  return (p.xz-p.y*uniform.sunVector.xz/uniform.sunVector.y)*vec2f(0.0078,0.0039);
+}
 fn cloudUV(p: vec3f) -> vec2f {
-  return 0.5 + (p.xz - p.y * uniform.sunVector.xz / uniform.sunVector.y) * vec2f(0.0078, 0.0039);
+  return 0.5+cloudStep(p)-uniform.cloudClock*vec2f(0.0097,0.0025);
 }
 fn opening(p: vec3f) -> f32 {
   return textureSampleLevel(cloudLight, cloudLightSampler, cloudUV(p), 0.0).r;
@@ -33,6 +30,17 @@ fn addAmbient(n: vec3f) {
 }
 `
   : undefined
+
+export const declarations =
+  shared +
+  fieldAirWGSL +
+  painted +
+  lines +
+  cloudField +
+  `
+var<private> sunlight: f32 = 1.0;
+uniform mist: f32;
+`
 
 const machineLight = `
 var cropMap: texture_2d<f32>;
@@ -73,7 +81,7 @@ export const air = enabled('air')
     let stride = (uniform.light0_shadowMatrix * vec4f(rayToPoint * reach * 0.1, 0.0)).xyz;
     let origin = (uniform.light0_shadowMatrix * vec4f(uniform.view_position + rayToPoint * 6.0, 1.0)).xyz;
     let cloudStart = cloudUV(uniform.view_position + rayToPoint * 6.0);
-    let cloudStride = cloudUV(rayToPoint * reach * 0.1) - 0.5;
+    let cloudStride = cloudStep(rayToPoint * reach * 0.1);
     var sum = 0.0;
     for (var i = 0;i < 10;i++) {
       let uvw = origin + stride * (f32(i) + 0.5);
@@ -84,6 +92,13 @@ export const air = enabled('air')
     lightPath = sum * 0.1;
   }
   #endif
-  color = fieldAir(color, sunward, haze, world.y, noiseAt(world.xz * 0.021), lightPath);
+  let folds = noiseAt(world.xz * 0.021 - uniform.cloudClock*vec2f(0.004,0.001));
+  color = fieldAir(color, sunward, haze, world.y, folds, lightPath);
+  if (path>26.0 && world.y<14.0) {
+    let edge = smoothstep(25.0,66.0,path);
+    let pool = smoothstep(0.34,0.76,folds)*(1.0-smoothstep(0.61,8.0,world.y));
+    let bank = vec3f(0.35,0.399,0.425)+vec3f(0.87,0.48,0.15)*sunward*sunward*lightPath;
+    color = mix(color,bank,0.24*pool*edge);
+  }
 `
   : ''

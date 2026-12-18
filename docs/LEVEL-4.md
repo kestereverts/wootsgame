@@ -122,6 +122,14 @@ The streaks use a soft core and two offset highlights inspired by [Garg and Naya
 
 The dipped headlight uses the same shadow map for rain and the road. The elevated railway, station platforms and expressway shelter the drops and the road beneath them. The masks approximate the structure footprints. Individual awnings, people and vehicle roofs do not have their own rainfall simulations.
 
+### Shopfronts and lanterns
+
+Watch Nana from the chase camera at 4 seconds. Follow the edge of a canvas awning down to its shadow on the pavement. Passing traffic shades the light outside the awning. Each district filters the spill by a different colour, from rose in Nana to cyan in Asok and warm red in Yaowarat. A road tile can catch a narrow wet highlight beside a pale mineral deposit.
+
+Look under the red lanterns near the end of the ride. Each sagging row uses the nearest globe to light the road and traffic. In Talat Noi, steam rises from alternating counters and curls past the awnings. Low uses fainter plumes. The [vapour batch](../game/src/world/vapour.ts) also draws the bus’s faint condensation at the first stop. Neither effect casts a shadow.
+
+The [browser check](../game/tests/lighting-browser.ts) isolates a sign in the actual light volume. It checks the rain and pavement under the fabric, the same lane beyond the shadow, and the light that reaches the road behind a van. Restore the original upload and the frame must match again.
+
 ### Light through the railway gate
 
 ![A weathered Thai crossbuck and a pair of hooded red signals above the barrier at the second crossing.](art-direction/bangkok-crossing.webp)

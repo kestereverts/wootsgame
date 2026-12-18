@@ -27,12 +27,12 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "c4edf51635cc3564cde00f4fafe2c01853349df6bba2cbd4a0355c5a577186bd",
+    "build.py": "f6538eda80f59ef451903ec0382953b059b2ce367d2c3b60d52941f5b0aaeeab",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
     "bus/finishes.py": "1f478b40d1a24addb32a988555ac35187c2f986d289599de60236f525d8dea30",
-    "bus/lighting.py": "f364507f5adf5078db0604ae1a0c69a25e89ef7b9535c07040f649afcd252d09",
+    "bus/lighting.py": "a642aefb45576915a5b52ad55e8aed16930f82bc4b59beb93319071468a5be8b",
     "bus/model.py": "2653173d16b8538859e987de0871b3b9f79358b2ae56f186030b595d27f71cf4",
     "bus/parts.py": "1f172005095ea92ffea46ac7a0a00bae39c43c690656917f38186f1040e815e8",
     "bus/review.py": "51bf7f9731a17bbbdd515fd5bc4d219abee4924aebb33f36cfbebfe90c758ac7",
@@ -681,7 +681,8 @@
       "inputs": {
         "assets/scripts/crossing-layout.ts": "1b17b3e42f99f40fdbc4e11123f7037999a0f591ff07e95144296835be3944e9",
         "src/bangkok/crossing.ts": "1b83c0135b308d5ef8ec2320addb143d7323ab92d9a18aaa05eb6e50344ad819",
-        "src/bangkok/geometry.ts": "cc2890d5b0b7ffa9c447369214c3ee034fe01f6ee06b43423cad42f353ab0b98",
+        "src/bangkok/geometry.ts": "4a87d82aeea19503e7ef40052028dfc8641717d1eccf46e8b91a5218a37bdb27",
+        "src/bangkok/finishes.ts": "745bfb84d362b2a820f42101506f4464249f21ee14307db6b6199639aa7c3dad",
         "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
         "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea"
       },
@@ -721,7 +722,8 @@
         "assets/scripts/street/palms.ts": "58acc5fbd0eb76decf0b8a58c99d9d7583bb4d5ca8521cead943872a7f468a0e",
         "assets/scripts/street/tuk-tuk.ts": "cf1e8756e1278a6e91cd810b04a443a0995faa4bd06d5073ca5b5bec0115533d",
         "assets/scripts/street/utility.ts": "4d2cc6c33116168a802858ff2a36b979de32b0c2f11532e929fd9dba77333615",
-        "src/bangkok/geometry.ts": "cc2890d5b0b7ffa9c447369214c3ee034fe01f6ee06b43423cad42f353ab0b98",
+        "src/bangkok/geometry.ts": "4a87d82aeea19503e7ef40052028dfc8641717d1eccf46e8b91a5218a37bdb27",
+        "src/bangkok/finishes.ts": "745bfb84d362b2a820f42101506f4464249f21ee14307db6b6199639aa7c3dad",
         "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
         "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea",
         "src/simulation/random.ts": "b3f6badd9df9190f56211797cfefc4be5b84e27df0914482d924dd34c00d4ec0"
@@ -778,10 +780,12 @@
     },
     {
       "source": "assets/scripts/luxembourg.ts",
-      "sourceSha256": "a43bde2063cb0e7e97b3e3d6100f0af224dec2788d58e7b38dd3b8b5d04e3728",
+      "sourceSha256": "e911ad67338a0f468549e86fd44953b95ce25b5a6e5225b270893ead3ee97623",
       "inputs": {
-        "src/city/daylight.ts": "b947df8abc39bbe0abc933058d42cc7baa61e4be3718392e2b136bc3a6714447",
+        "src/city/daylight.ts": "427eb4373bfc059e81a0a45b0230775f74c6b92df022cc4fa77ceb661d1207f2",
         "src/city/blocks.ts": "cffb41a3c199b1b162d768cc43f71cbb0b652487d64f53f573c030b698c007c3",
+        "src/city/valley.ts": "810c5ca5b308d2d3b6d98d57318c13262e85a4a549f5a1ef0dc7047b710e8d52",
+        "src/city/timetable.ts": "fcefbc7a4cfec65f47b75ec9fe8433ebd5dc370c8260c072d967622748d8ce9f",
         "src/simulation/streets.ts": "36d848d1733bdd481f13a7ae4be8687fd3c4a3c01bab2bddc2be07186541066e",
         "src/simulation/articulation.ts": "358ec4cdaadd34a22997a04dc75f4689b419209f43883eb653bc3d91a2a4b8bf",
         "src/simulation/random.ts": "b3f6badd9df9190f56211797cfefc4be5b84e27df0914482d924dd34c00d4ec0"
@@ -789,20 +793,20 @@
       "origin": "Line 10 street blocks and sunlight",
       "usage": "Project-owned artwork",
       "export": "public/luxembourg.bin.gz",
-      "sha256": "6c8c9c6281d43790aff3e07db8d1430c254d7ec41f9d2454a231f5b470a3811b",
-      "bytes": 163070
+      "sha256": "1de47059e6811d83f9f45f38a7c01d7a9e3691f46c9bf0f05ccb2eaaf1b7151a",
+      "bytes": 309780
     },
     {
       "source": "assets/scripts/bus/lighting.py",
-      "sourceSha256": "f364507f5adf5078db0604ae1a0c69a25e89ef7b9535c07040f649afcd252d09",
+      "sourceSha256": "a642aefb45576915a5b52ad55e8aed16930f82bc4b59beb93319071468a5be8b",
       "inputs": {
         "assets/blender/bus.blend": "35508a7679ba39bac5ea76df0b6f7eeda8153fa842bc0d762912718f8a855c34"
       },
       "origin": "Fleet 317 saloon and diffusers",
       "usage": "Project-owned artwork",
       "export": "public/saloon.bin.gz",
-      "sha256": "d3f6268672f2035c4b45d8771fed1ad040225846b4349136fece5b1c438170de",
-      "bytes": 35058
+      "sha256": "f9002aafdd6f3d6b03993559d686c9c47ce72049bb6d2f75d1276aead2baf049",
+      "bytes": 57391
     },
     {
       "source": "../prototypes/atmosphere/sunrise.webp",

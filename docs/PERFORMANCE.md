@@ -129,6 +129,39 @@ In a local replay of [Slopwater](https://games.tslop.org/slopwater/) on the M5, 
 
 The [Gutland presets](../prototypes/countryside/src/land.ts) use ceilings of 1.0, 1.8 and 2.7 MP on Low, Medium and High.
 
+## Local lighting and atmosphere
+
+Measured on 18 December 2026 in Chrome 159.0.8154.110 on Apple M5, relative to `56dd986`. The updated production build contains `bangkok-DcX_TYGX.js`. The [two lighting bakes](../game/assets/README.md#luxembourg-and-fleet-317) grew by 169,043 compressed bytes together. They load with the bus. The build check measured 4,873,894 of 5,000,000 bytes before Bangkok, including 496,350 of 750,000 script bytes. Bangkok used 74,876 of 75,000 renderer bytes and 4,990,217 of 5,000,000 art bytes. Audio is separate.
+
+**Cold startup.** At 20 Mbit/s and 20 ms latency, `bun run startup` recorded 3,699,147 bytes and a visible throttle response after 2.146 seconds. The [handover check](../game/tests/handover.ts) prepared 149 render pipelines on High and 125 on Low, plus four compute pipelines on each. Both had at most one request in flight, zero blocking warm-up requests, zero failures and no loading frames. High peaked at 238.1 MiB of textures and 431.0 MiB tracked overall during overlapping scene residency.
+
+**Normal-speed replays.** From `game/` run `bun run benchmark high`, then repeat with `bus` and `bangkok` as the last argument. Every frame used the full 1920 × 1080 scene. These separate camera tours count every instance, mirror and extra pass. The only frames over 25 ms were at 22.058 s in the combine cab and 79.458 s in Bangkok chase view.
+
+| Job | Frames | Median / p95 / p99 / worst, ms | Draws, median / peak | Triangles, median / peak | MiB, textures / tracked |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Harvest | 10,107 | 16.7 / 16.7 / 16.8 / 33.3 | 123 / 174 | 868,512 / 1,081,528 | 120.1 / 142.6 |
+| Line 10 | 13,720 | 16.7 / 16.7 / 16.8 / 16.8 | 178 / 242 | 932,793 / 1,382,830 | 143.0 / 255.8 |
+| Bangkok | 11,009 | 16.7 / 16.8 / 16.8 / 33.4 | 187 / 253 | 889,010 / 1,450,092 | 208.1 / 310.8 |
+
+A separate `RATE=8` comparison against the same three routes on `56dd986` gave matching peak draws and triangles for each job. The accelerated samples missed the full-speed Bangkok peak by 3,962 triangles. The street and cabin light textures increased Line 10's peak from 140.1 to 143.0 MiB.
+
+**First speedrun.** A fresh Chrome profile at 1920 × 1080 on High with `--disable-gpu-shader-disk-cache`, sound and music enabled took the live keyboard route from **Start speedrun**. The test dispatched key changes at the ticks in [the reference run](../game/tests/bangkok-route.ts) and compared the saved commands, stops, districts and finish. The 09:40.592 result matched, with 110 close passes and no impacts or loading frames. One of 34,836 frame intervals exceeded 25 ms and none exceeded 50 ms.
+
+| Interval | Frames | Median / p95 / p99 / worst, ms |
+| --- | ---: | --- |
+| First 14 s in the field | 840 | 16.7 / 16.7 / 16.8 / 16.8 |
+| Getting on the bus, ±1 s | 119 | 16.7 / 16.7 / 16.8 / 16.8 |
+| Bus seconds 1–18, including Bangkok preparation | 1,019 | 16.7 / 16.8 / 16.8 / 33.4 |
+| Switching to the bike, ±1 s | 119 | 16.7 / 16.8 / 16.8 / 16.8 |
+| Bike seconds 1–12 | 660 | 16.7 / 16.7 / 16.8 / 16.8 |
+| First crossing, bike seconds 28–42 | 840 | 16.7 / 16.7 / 16.8 / 16.8 |
+
+The 33.4 ms frame at 02:52.625 fell just after the scheduled start of Bangkok preparation. No new pipeline was requested that frame. A separate cold run before the last refinements recorded four intervals of 33.3 ms, none in the bus opening. These observations do not establish a cause.
+
+**Bangkok headroom.** Four [fixed-view runs](../game/tests/headroom.ts) at 1080p High in original, updated, updated, original order had worst pose medians of 9.21, 9.41, 9.89 and 11.70 ms. The two middle runs were slowest at the third train. A separate earlier run of the updated build reached 14.05 ms at the first train. Variation on this shared machine is larger than the first pair’s difference. These batch timings include queue completion and exclude presentation, controls and sound.
+
+**Bangkok Practice.** A separate High launch on an intermediate build recorded one 83.4 ms frame in the first seven seconds. No pipeline was pending at the start or created late. Repeating the same immediate-throttle test twice per build in original, updated, updated, original order gave four maxima of 16.8 ms. The cause of the isolated peak remains unknown.
+
 ## Dreamlike realism baseline
 
 Use the [Dreamlike benchmark](../prototypes/countryside/README.md#dreamlike-benchmark) as the current scenery reference. Both runs below used the 80-second High tour in headless Chrome 159 on Apple M5 at 1920 × 1080 on 12 December 2026. Each averaged **60.0 fps** across 4,801 frames, with no intervals over 50 ms.

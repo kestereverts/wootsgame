@@ -91,7 +91,7 @@ fn signReflection(p: vec3f,r: vec3f,rough: f32) -> vec3f {
       bits &= bits-1u;
       let a = emitters[i+${sign.panel}u];
       let dz = abs(p.z-a.${sign.panelPositionZ});
-      if (dz >= 15.0) { continue; }
+      if (dz >= 15.0 || a.${sign.panelPositionX}==0.0) { continue; }
       let t = (a.${sign.panelPositionX}-p.x)*invRx;
       if (t <= 0.0 || t >= 26.0) { continue; }
       let b = emitters[i+${sign.glow}u];
@@ -100,7 +100,8 @@ fn signReflection(p: vec3f,r: vec3f,rough: f32) -> vec3f {
       let span = vec2f(a.${sign.panelHalfWidth},b.${sign.glowHalfHeight});
       if (any(hit >= span + blur)) { continue; }
       let panel = 1.0 - smoothstep(span-blur,span+blur,hit);
-      radiance += b.${sign.glowRadiance} * panel.x * panel.y * (1.0-smoothstep(9.0,15.0,dz)) * (1.0-smoothstep(12.0,26.0,t))/(1.0+blur.y);
+      let clear = underAwning(p,a.${sign.panelPosition},emitters[i+${sign.source}u]);
+      radiance += clear*b.${sign.glowRadiance} * panel.x * panel.y * (1.0-smoothstep(9.0,15.0,dz)) * (1.0-smoothstep(12.0,26.0,t))/(1.0+blur.y);
     }
   }
   return radiance;

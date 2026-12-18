@@ -64,9 +64,13 @@ if (uniform.luxMist > 0.5 && world.y < 6.0 && ray.y< -0.01 && world.x > 5.0 && w
   let cloud = noiseAt(q) * 0.72 + noiseAt(q * 3.1) * 0.28;
   let cliff = min(min(p.x - 5.0, 338.0 - p.x), min(94.0 - p.z, p.z + 321.0));
   let h = (p.y + 29.0) * 0.052 - 0.65 * sin(p.x * 0.054 - p.z * 0.017) - (cloud - 0.5) * 1.44;
-  let haze = smoothstep(0.04, 0.77, cloud) * smoothstep(0.0, 59.0, cliff) * exp(-h * h * 1.83);
+  let reach = smoothstep(0.0, 59.0, cliff);
+  let river = abs(p.x - 211.0 - 14.0*sin(p.z*0.056));
+  let strip = (p.y+10.0+cloud*14.0)*0.141;
+  let curl = smoothstep(0.31,0.72,cloud) * exp(-strip*strip) * (1.0-smoothstep(12.0,103.0,river));
+  let haze = reach * (smoothstep(0.04, 0.77, cloud) * exp(-h * h * 1.83) + 1.58*curl);
   mistDepth += haze * stepLength;
-  scatter += haze * max(0.0, h + 0.62) * stepLength;
+  scatter += haze * max(0.0,h+0.62) * stepLength * (1.0-0.61*exp(-abs(p.z+254.0)*0.059));
  }
  let opacity = 1.0 - exp(-mistDepth * 0.0064 * (1.0 - 0.61 * pier));
  color = mix(color, vec3f(0.427, 0.495, 0.623) + vec3f(0.621, 0.354, 0.143) * intoSun * scatter / (0.65 + mistDepth), opacity);
@@ -235,7 +239,8 @@ env += vec3f(1.0, 0.56, 0.18) * facing * 1.29;`
 const body =
   reflectedStreet +
   `
-let coat = step(0.16, vVertexColor.a);
+let tag = painted(vVertexColor.a);
+let coat = step(0.16,tag);
 let enamel = step(0.78, vVertexColor.a);
 let spray = (1.0 - smoothstep(0.19, 0.72, vLocal.y)) * (0.31 + 0.69 * noiseAt(vLocal.xz * 17.0 + vLocal.y));
 let height = smoothstep(0.03, 2.38, vLocal.y);
@@ -248,6 +253,32 @@ color += litArgs_albedo * enamel * vec3f(0.205, 0.113, 0.074) * (0.61 + 0.39 * h
 color += env * (0.009 + rim * 0.30 + 0.045 * coat + 0.032 * enamel) * mix(1.0, 0.51, roadSide);
 color += enamel * skim * band * (0.37 + 0.72 * rim);
 color += enamel * vec3f(1.0, 0.54, 0.21) * (0.43 + 1.6 * rim) * facing;
+let panel = vec2f(vLocal.x+vLocal.z, vLocal.y - 0.32*vLocal.z);
+let pitch = fwidth(panel);
+let clothUV = vec2f(panel.x+panel.y,panel.x-panel.y);
+let close = 1.0-smoothstep(4.0,18.0,rangeToEye);
+if (close>0.0) {
+  let grain = noiseAt(panel*vec2f(6.0,124.0));
+  let soft = 1.0-smoothstep(0.002,0.011,pitch.y);
+  if(abs(tag-0.08)<0.012) {
+    let tread = sin(clothUV*vec2f(230.0,304.0));
+    let weave = tread.x*tread.y * (1.0-smoothstep(0.003,0.012,pitch.x+pitch.y));
+    let nap = noiseAt(clothUV*39.0)-0.5;
+    color *= 1.0 + close*(weave*0.31 + nap*0.24);
+    color += vec3f(0.037,0.068,0.078)*close*rim*(1.0+nap);
+  } else if(abs(tag-0.27)<0.012) {
+    let brush = (grain-0.5)*soft;
+    let strip = exp(-abs(bounced.y-0.17+brush*0.034)*26.0);
+    color += close*(env*0.115+skim*strip*(0.39+brush*0.36));
+  } else if(abs(tag-0.13)<0.012) {
+    color *= mix(1.0,0.75+0.16*(grain-0.5)*soft,close);
+    color += close*rim*vec3f(0.013,0.019,0.026);
+  } else if(enamel>0.5) {
+    let orangePeel = noiseAt(panel * vec2f(29.0, 2.1));
+    color *= 1.0 + 0.043 * close * (orangePeel - 0.5);
+    color += close*skim*band*(0.018+0.11*rim)*(0.95+(grain-0.5)*soft);
+  }
+}
 if (enamel > 0.5 && abs(normal.y) < 0.42 && abs(vLocal.x) > 1.19) {
   let front = vLocal.z < 0.0;
   let activePane = select(uniform.reflectionOn.y, uniform.reflectionOn.x, front);
@@ -275,6 +306,8 @@ if (abs(vVertexColor.a - 0.38) < 0.012) { color = vec3f(0.186, 0.074, 0.006) + v
 const glass =
   reflectedStreet +
   `
+let filmUV = vec2f(vLocal.x+vLocal.z,vLocal.y);
+let span = fwidth(filmUV);
 let street = facade * vec2f(0.4, 0.292);
 let unit = abs(fract(street) - 0.5);
 let paneEdge = smoothstep(0.006, 0.035, abs(unit.x - 0.244));
@@ -310,6 +343,13 @@ coating += vec3f(0.17, 0.089, 0.02) * facing;
 color = mix(color, coating, activeGlass * 0.87);
 if (uniform.reflectionOn.w > 0.5 && vVertexColor.a > 0.25) {
   color = vec3f(0.008, 0.015, 0.022) + color * (0.14 + 0.46 * rim);
+}
+if(rangeToEye<14.0) {
+  let streak = noiseAt(filmUV*vec2f(37.0,2.0));
+  let sweep = length(filmUV-vec2f(0.46,-0.87));
+  let scratch = smoothstep(0.83,0.97,noiseAt(vec2f(sweep*174.0,filmUV.x*2.9))) * (1.0-smoothstep(0.0015,0.009,span.x+span.y));
+  let film = (0.11*streak*streak+0.23*scratch)*(1.0-smoothstep(3.0,14.0,rangeToEye));
+  color = mix(color,color*0.67+vec3f(0.14,0.165,0.19)+vec3f(1.0,0.71,0.48)*facing*0.41,film);
 }
 `
 
@@ -369,7 +409,7 @@ ${skyFunctions}
   dome.addComponent('render', { type: 'sphere', material: cloud, castShadows: false })
   dome.setLocalScale(1700, 1700, 1700)
   app.root.addChild(dome)
-  motes(app, sunVector, true, layer, output)
+  const specks = motes(app, sunVector, true, layer, output)
   const pivot = new Float32Array(4),
     tail = new Float32Array(2)
   const bakery = new Float32Array(3)
@@ -379,6 +419,7 @@ ${skyFunctions}
     const p = offset(kerb, 3.015, 3.54)
     return { origin: [p.x, elevation(p.x, p.z) + height, p.z], axis: [Math.cos(p.h), Math.sin(p.h)] } as const
   })
+  const opening = new Float32Array(2)
   const materials: StandardMaterial[] = []
   function material(
     name: string,
@@ -414,12 +455,13 @@ ${skyFunctions}
   uniform bakery: vec3f;
   var<private> visibility: f32 = 1.0;
   ${finish === stone || finish === pavement ? shopLight : ''}
+  ${enabled('indirect') ? indirect : 'fn streetLight(p: vec3f,n: vec3f) -> vec3f {return vec3f(0.0);}'}
   ${interior && enabled('saloon') ? cabin : ''}`,
     )
     chunks.set(
       'ambientPS',
       enabled('indirect')
-        ? indirect
+        ? 'fn addAmbient(n: vec3f) { dDiffuseLight += streetLight(vPositionW+n*1.12,n); }'
         : `
    fn addAmbient(n: vec3f) {
     let sky = 0.5 + 0.5 * n.y;
@@ -445,7 +487,10 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     mat.setParameter('bakery', bakery)
     mat.setParameter('shelter', shelter)
     mat.setParameter('shelterAxis', shelterAxis)
-    if (interior) mat.setParameter('saloonMap', baked.seats)
+    if (interior) {
+      mat.setParameter('saloonMap', baked.seats)
+      mat.setParameter('doorOpening', opening)
+    }
     mat.setParameter('sunVector', sunVector)
     mat.setParameter('dawnMap', sky)
     for (const [name, texture] of Object.entries(textures)) mat.setParameter(name, texture)
@@ -606,6 +651,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     tail[1] = Math.cos(b.tail)
     for (let i = 0; i < 2; i++) {
       const bit = 1 << i
+      opening[i] = run.doors & bit ? run.door : 0
       lamps[i] = run.doors & bit && run.door > 0.2 ? 3 : run.eligible & bit ? 2 : run.aligned & bit ? 1 : 0
     }
     lamps[2] = run.kneel
@@ -630,6 +676,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     panes,
     windshield,
     joint,
+    specks,
     update,
   }
 }

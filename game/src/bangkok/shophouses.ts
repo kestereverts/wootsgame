@@ -8,6 +8,7 @@ import type { StreetKit } from './street-kit.ts'
 
 const halfPi = Math.PI / 2
 const tube = [0xff3769, 0x24dcee, 0xffac29, 0xff34bd, 0x4c79fe, 0xff7c42, 0x48ffd9, 0xef3351]
+const gels = [0xffc7ea, 0xacebff, 0xffd5a5, 0xeab1ff, 0xffaa83, 0x9fe5ec]
 const canvas = [0xb43331, 0x14898d, 0xc96a32, 0xc13978, 0x326498, 0x822948, 0x269687, 0xed4953]
 const trim = 0x323346,
   black = 0x14141e
@@ -57,7 +58,8 @@ function shop(
   const width = serial < 0.216 ? 3.96 : 5.48 - 0.21 * Math.sin(z)
   const y = 4.36 + 0.19 * Math.sin(id + z)
   const lip = 0.36 + 0.39 * serial
-  if (lamp) lights.push({ x: x + lip + 0.019, y, z, width, height, color })
+  const source: ShopLight = { x: x + lip + 0.019, y, z, width, height, color }
+  if (lamp) lights.push(source)
   b.use(lamp ? f.print : f.enamel).sign(
     panel(menu),
     [x + lip / 2, y, z],
@@ -82,20 +84,24 @@ function shop(
   if (random() < 0.84) {
     const eave = 1.08 + random() * 1.46
     const front = 3.12 - 0.41 * serial
+    source.reach = eave - lip - 0.019
+    source.hem = front - 0.162
+    source.halfSpan = 2.89
+    if (!lamp) lights.push({ ...source, color: 0, height: 0, range: 41 })
     b.use(f.canvas)
     const strips = id % 3 === 0 ? 12 : 1
     const step = 5.76 / strips
     for (let j = 0; j < strips; j++) {
-      const left = z - 2.89 + j * step,
-        right = z - 2.89 + (j + 1) * step,
+      const left = z - source.halfSpan + j * step,
+        right = z - source.halfSpan + (j + 1) * step,
         paint = j % 2 || id % 3 > 0 ? canopy : 0xd9c899
       b.face(paint, [x, 3.82, left], [x, 3.82, right], [x + eave, front, right], [x + eave, front, left])
       b.face(
         paint,
         [x + eave, front, left],
         [x + eave, front, right],
-        [x + eave, front - 0.162, right],
-        [x + eave, front - 0.162, left],
+        [x + eave, source.hem, right],
+        [x + eave, source.hem, left],
       )
     }
     b.use(lamp && id % 3 === 0 ? f.tube : f.metal).box(
@@ -281,7 +287,12 @@ export async function shophouses(
       const row = city.add('Shop houses', store.mesh, s, 296, junction ? sign * 31 : 0)
       if (!junction) {
         for (const panel of store.lights)
-          sources.push({ ...panel, x: -sign * panel.x, z: -s - sign * panel.z })
+          sources.push({
+            ...panel,
+            x: -sign * panel.x,
+            z: -s - sign * panel.z,
+            gel: gels[district] ?? 0xffffff,
+          })
       }
       if (sign === 1) row.setLocalEulerAngles(0, 180, 0)
       if (junction) row.setLocalScale(1, 1, 0.62)

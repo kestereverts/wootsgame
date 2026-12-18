@@ -197,13 +197,17 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let grime = 1.0 - smoothstep(0.21, 0.424, draining);
     let damage = clamp(0.17 + 2.7 * (0.686 - wear.g) + 0.26 * grime, 0.0, 1.0);
     let face = 1.0 - smoothstep(0.14, 0.86, abs(n.y));
-    let pool = 1.0 - smoothstep(0.2, 2.4, p.y);
+    var pool = 1.0 - smoothstep(0.2, 2.4, p.y);
     var panel = edgeStain(tex.x, 2.0, 0.004, max(0.01, (abs(texDx.x) + abs(texDy.x)) * 0.35)) * 0.32;
     panel += edgeStain(tex.y, 1.0, 0.003, 0.009) * 0.19;
     let groundColor = vec3f(0.127, 0.109, 0.089);
     if (kind ==${finish.tile}) {
       let tiles = vec2f(1.72,2.29);
       let grout = gridCoverage(tex * tiles, vec2f(0.039), (abs(texDx) + abs(texDy)) * tiles);
+      let damp = smoothstep(0.29,0.62,stone.g+0.21*grime+0.16*grout);
+      let salt = 1.0-smoothstep(0.0,0.19,abs(damp-0.37));
+      pigment = pigment*(1.0-0.36*damp) + vec3f(0.082,0.066,0.049)*salt*nearDetail;
+      pool *= damp;
       panel = 0.64 * grout + 0.12 * hash(floor(tex * tiles));
     } else if (kind ==${finish.kerb}) {
       let crown = select(0.228,0.403,abs(p.x)<2.0);
@@ -290,7 +294,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let scan = 0.92 + 0.08 * cos(p.y * 49.0 - uniform.weather.x * 17.0) * scanContrast(scanSpan * 49.0);
     color = artwork * artwork * 1.23 * scan;
   } else if (kind ==${finish.lantern}) {
-    let rib = 0.89 + 0.11 * cos(p.y * 64.0);
+    let rib = 0.89 + 0.11 * cos(p.y * 64.0)*scanContrast(scanSpan*64.0);
     color = pigment * 2.35 * rib * (0.39 + 0.61 * abs(n.z));
     color += amber * 0.54 * pow(max(0.0, -dot(n, ray)), 2.0);
   #ifdef GARDEN

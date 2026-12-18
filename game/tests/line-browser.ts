@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import type { CameraComponent, Entity } from 'playcanvas'
+import type { CameraComponent, Entity, RenderComponent } from 'playcanvas'
 import oldNight from '../src/bangkok/night-v4.json'
 import forward from '../src/bangkok/night-v5.json'
 import recording from '../src/city/line-10-v2.json'
+import { planting } from '../src/city/valley.ts'
 import { recordKey, time } from '../src/records.ts'
 import { Brake, Header } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
+import { elevation } from '../src/simulation/streets.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
 import { busReplay, speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
@@ -113,6 +115,14 @@ await inspect(
     assert.ok(await page.locator('#results').isHidden())
     assert.equal(await stored(old), null)
     assert.deepEqual(await lightingRequests(), ['/luxembourg.bin.gz', '/saloon.bin.gz'])
+    const barkBase = await page.evaluate(() => {
+      const row = window.landscape.root.findByName('Corniche branches') as Entity
+      const mesh = row.render?.meshInstances[0]?.mesh
+      if (!mesh) throw new Error('Missing Corniche bark')
+      return mesh.aabb.getMin().y
+    })
+    for (const [x, y, z, , scale] of planting().shadeTree)
+      assert.ok(y + scale * barkBase <= elevation(x, z), 'Corniche bark must reach the pavement')
     await capture('handover')
     await drive(bus)
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
@@ -288,6 +298,31 @@ await inspect(
     await press('c')
     await advance(33)
     await capture('line-saloon')
+    // Keep the doorway geometry and the camera fixed to isolate the admitted light.
+    const portal = await page.evaluate(() => {
+      const app = window.landscape
+      const coach = app.root.findByName('Fleet 317') as Entity
+      const surfaces = coach.findComponents('render') as RenderComponent[]
+      const panel = surfaces
+        .flatMap((c) => c.meshInstances)
+        .find((item) => item.material?.name === '317 enamel')
+      const setting = panel?.material?.getParameter('doorOpening')
+      const canvas = document.querySelector('canvas')
+      if (!setting || !('data' in setting) || !(setting.data instanceof Float32Array) || !canvas)
+        throw new Error('Missing door lighting')
+      const doors = setting.data
+      const actual = doors.slice()
+      const picture = () => {
+        app.render()
+        return canvas.toDataURL()
+      }
+      const open = picture()
+      doors.fill(0)
+      const dark = picture()
+      doors.set(actual)
+      return { admitted: actual.some((t) => t > 0), changes: dark !== open, restored: picture() === open }
+    })
+    assert.deepEqual(portal, { admitted: true, changes: true, restored: true })
     await press('c')
     await advance(467)
     assert.equal(await text('nextStop'), 'Ville Haute')

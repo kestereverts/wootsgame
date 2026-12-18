@@ -183,7 +183,7 @@ export async function buildBangkok(
     await towers(city, next)
     billboards(city)
     await next()
-    await nightMarket(city, next)
+    const steam = await nightMarket(city, light.shops, next)
     await next()
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
@@ -226,6 +226,7 @@ export async function buildBangkok(
       water.update(run, q, mode, seconds + idle, scale)
       halos(run)
       air(run, q)
+      steam(seconds + idle, run.s > 7000 ? (q === 'low' ? 0.22 : 0.29) : 0)
       road(run.s, q, scale)
       return mode
     }

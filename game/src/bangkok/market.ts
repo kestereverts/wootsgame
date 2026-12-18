@@ -1,6 +1,8 @@
 import { finishLine } from '../simulation/avenue.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Point } from '../world/mesh.ts'
+import { vapour } from '../world/vapour.ts'
+import type { ShopLight } from './emitters.ts'
 import { Fabric, finish as f, type Streetscape } from './geometry.ts'
 import { shopper } from './pavement.ts'
 import { panel } from './signs.ts'
@@ -160,6 +162,7 @@ function pavilion() {
   return b
 }
 
+const counterLight = 0xffd697
 function stall(b: Fabric, x: number, z: number, id: number, side: number) {
   const roof = id % 2 ? 0xa82d31 : 0x326983
   const face = -side
@@ -188,7 +191,7 @@ function stall(b: Fabric, x: number, z: number, id: number, side: number) {
   )
   b.use(f.metal).box(steel, x + face, 0.71, z, 1, 1.07, 4.11)
   b.use(f.train).box(0xd09559, x + face, 1.29, z, 1.138, 0.102, 4.25)
-  b.use(f.lamp).box(0xffd697, x + face, 2.81, z, 0.17, 0.071, 3.53)
+  b.use(f.lamp).box(counterLight, x + face, 2.81, z, 0.17, 0.071, 3.53)
   for (let j = 0; j < 8; j++) {
     const p = z - 1.83 + 0.519 * j
     b.use(f.train).openPole(
@@ -204,7 +207,8 @@ function stall(b: Fabric, x: number, z: number, id: number, side: number) {
   lantern(b, x + face * 1.61, 2.639, z - 1.75, 0.294)
 }
 
-export async function nightMarket(city: Streetscape, next: () => Promise<void>) {
+export async function nightMarket(city: Streetscape, sources: ShopLight[], next: () => Promise<void>) {
+  const steam: Point[] = []
   const thai = pavilion().bake(city.app)
   for (const [x, s] of [
     [-36, 4890],
@@ -222,6 +226,21 @@ export async function nightMarket(city: Streetscape, next: () => Promise<void>) 
     for (let j = 0; j < 40; j++) {
       const section = districts[(s < 0 ? 0 : 4) + Math.floor(j / 10)]
       if (section) stall(section, s * 16.76, -j * 4.92, Math.floor(random() * 8), s)
+      const x = s * 15.76,
+        z = -7089 - j * 4.92
+      sources.push({
+        x,
+        y: 2.81,
+        z,
+        width: 3.53,
+        height: 0.91,
+        color: counterLight,
+        range: 56,
+        reach: 1,
+        hem: 3.11,
+        halfSpan: 2.42,
+      })
+      if (j % 2 === 1) steam.push([x, 1.51, z - 0.27])
       if (j % 10 === 9) await next()
     }
   }
@@ -251,10 +270,14 @@ export async function nightMarket(city: Streetscape, next: () => Promise<void>) 
       strand.use(f.metal).pole(steel, [s * 14, 0.2, z], [s * 14, 9.33, z], 0.064, 0.068, 5)
   }
   const lamps = strand.distanceMeshes(city.app, 95, 0.08)
-  for (const s of [4756, 4890, 5869, 5982, 7091, 7141, 7214, 7264])
+  for (const s of [4756, 4890, 5869, 5982, 7091, 7141, 7214, 7264]) {
     city.add('Festival lanterns', lamps, s, 329, 0, 0)
+    for (let j = 0; j < 5; j++)
+      sources.push({ x: 0, y: 6.58, z: -s - j * 10, width: 25.6, height: 0.65, color: 0xff5124, range: 56 })
+  }
   const sign = new Fabric()
   sign.use(f.print).panel(panel(15), 0, 4.29, 0, 9.87, 2.4, -Math.PI / 2)
   sign.use(f.tube).box(gold, 0, 5.54, 0, 0.18, 0.18, 10)
   city.add('Fried chicken', sign, finishLine + 2, 266, -14.5)
+  return vapour(city.app, city.root, city.detail, steam, [0, 1.96, 0.28], [1.09, 0.87, 0.68], true)
 }
