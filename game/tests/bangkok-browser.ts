@@ -3,12 +3,13 @@ import type { Entity, WebgpuGraphicsDevice } from 'playcanvas'
 import previous from '../src/bangkok/night-v4.json'
 import forward from '../src/bangkok/night-v5.json'
 import { recordKey, time } from '../src/records.ts'
-import { command, Header } from '../src/simulation/commands.ts'
+import { nightRules } from '../src/simulation/bangkok.ts'
+import { command } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import { readReplay } from '../src/simulation/replay.ts'
-import { night } from './bangkok-route.ts'
+import { maxTicks, readReplay } from '../src/simulation/replay.ts'
+import { night, safeLanding } from './bangkok-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
-import weave from './fixtures/bangkok-return-v5.json'
+import weave from './fixtures/bangkok-return-v14.json'
 import { keyboard } from './keyboard.ts'
 import { inspect, retryMemory, sceneReady } from './preview.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
@@ -194,7 +195,7 @@ await inspect(
     await page.keyboard.down('e')
     await drive(180)
     const raised = await pose()
-    assert.ok(raised.front > 0.52 && Math.abs(raised.rear) < 0.001 && raised.spray)
+    assert.ok(raised.front > 0.45 && raised.front < 0.6 && Math.abs(raised.rear) < 0.001 && raised.spray)
     await capture('wheelie')
     await press('v')
     await drive(2 * hz)
@@ -219,32 +220,29 @@ await inspect(
     await press('Escape')
     await click('restart')
     await page.keyboard.down('w')
-    await page.keyboard.down('e')
-    await drive(120)
-    await page.keyboard.up('e')
-    await drive(456)
+    await drive(520)
     await page.keyboard.down('d')
-    await drive(306)
+    await drive(341)
     await page.keyboard.up('d')
-    await drive(139)
+    await drive(339)
     const wrongWay = await pose()
     assert.ok(wrongWay.x > 3)
     assert.ok(Math.abs(wrongWay.front) < 0.001 && Math.abs(wrongWay.rear) < 0.001)
     await capture('oncoming')
-    await drive(81)
+    await drive(400)
     assert.ok((await pose()).x < 0)
     await page.keyboard.up('w')
     await page.evaluate(() => window.dispatchEvent(new Event('blur')))
     await page.locator('#pause').waitFor()
     await drive(hz)
     await click('resume')
-    assert.equal(await text('clock'), time(1102))
+    assert.equal(await text('clock'), time(1600))
     await press('Escape')
     await click('restart')
     await keyboard(page, weave, true)
     const returned = await pose()
     assert.equal(await text('clock'), time(weave.ticks))
-    assert.ok(returned.x < -1.65 && Math.abs(returned.s - 528.255) < 0.015)
+    assert.ok(returned.x < -1.65 && Math.abs(returned.s - 525.712) < 0.015)
     await press('Escape')
     await click('restart')
     const straight = command(1, 0)
@@ -252,7 +250,7 @@ await inspect(
       page,
       {
         ticks: 1180,
-        commands: [0, straight | Header, 120, straight, 575, command(1, 1), 743, straight],
+        commands: [0, straight, 520, command(1, 1), 722, straight],
       },
       true,
     )
@@ -271,10 +269,10 @@ await inspect(
     await page.keyboard.up('a')
     await page.keyboard.up('s')
     await page.keyboard.down('w')
-    await drive(500)
+    await drive(520)
     await page.keyboard.up('w')
     assert.ok((await pose()).s > 220)
-    assert.equal(await text('clock'), time(2280))
+    assert.equal(await text('clock'), time(2300))
     await press('Escape')
     await click('restart')
     const warm = await pose()
@@ -290,32 +288,17 @@ await inspect(
       assert.deepEqual((await retryMemory(page)).scene, memory.scene)
       assert.equal(await text('clock'), time(0))
     }
-    const brakeTick = 13230,
-      crossingTick = 16134,
-      departTick = 17000,
-      finishTick = 51668
+    // Continue the new out-and-back trace on throttle through the finish. The
+    // renderer and railway comparisons below still use the archived recordings.
+    await keyboard(page, weave, true)
     await page.keyboard.down('w')
-    await drive(brakeTick)
+    await drive(maxTicks - weave.ticks)
     await page.keyboard.up('w')
-    await page.keyboard.down('Space')
-    await drive(crossingTick - brakeTick)
-    assert.equal(await text('clock'), time(crossingTick))
-    const clear = await pose()
-    assert.ok(Math.abs(clear.x + 8.65) < 0.001 && Math.abs(clear.s - 1335.998) < 0.001)
-    await drive(departTick - crossingTick)
-    await page.keyboard.up('Space')
-    await page.keyboard.down('w')
-    await drive(finishTick - departTick)
-    await page.keyboard.up('w')
-    assert.equal(await text('resultTime'), time(finishTick))
-    const recovered = readReplay(JSON.parse((await stored()) ?? 'null'))
-    assert.equal(recovered.rules, 7)
-    assert.deepEqual(recovered.commands, recovery.commands)
-    await click('retry')
-    await keyboard(page, night, true)
+    const current = readReplay(JSON.parse((await stored()) ?? 'null'))
+    assert.equal(current.rules, nightRules)
+    assert.deepEqual(current.commands, weave.commands)
     await capture('night-result')
-    assert.equal(await text('resultTime'), time(night.ticks))
-    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    assert.equal(await text('resultTime'), time(current.ticks))
     await press('m')
     assert.equal(await text('firstLabel'), 'Top speed')
     assert.equal(await text('secondLabel'), 'Wheelie')
@@ -326,8 +309,15 @@ await inspect(
     await pad(0)
     await pad(1)
     assert.ok(await page.locator('#stopTimes').isVisible())
-    assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), night.districts?.map(time))
+    assert.deepEqual(await page.locator('#stopTimes time').allTextContents(), current.districts?.map(time))
     await click('home')
+    const brakeTick = 13230,
+      crossingTick = 16134
+    const seventhKey = recordKey(night.mode, night.seed, night.rules)
+    await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
+      key: seventhKey,
+      replay: safeLanding,
+    })
     const oldKey = recordKey('bangkok', previous.seed, 4)
     const sixthKey = recordKey('bangkok', recovery.seed, recovery.rules)
     await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
@@ -345,7 +335,21 @@ await inspect(
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
-    assert.equal(await text('bangkokBest'), time(night.ticks))
+    assert.equal(await text('bangkokBest'), time(current.ticks))
+    await click('watchBangkok7')
+    await wait()
+    await drive(crossingTick)
+    assert.equal(await text('clock'), time(crossingTick))
+    const clear = await pose()
+    assert.ok(Math.abs(clear.x + 8.65) < 0.001 && Math.abs(clear.s - 1335.998) < 0.001)
+    await drive(safeLanding.ticks - crossingTick)
+    assert.equal(await text('resultTime'), time(safeLanding.ticks))
+    await click('home')
+    await page.evaluate(({ key, replay }) => localStorage.setItem(key, JSON.stringify(replay)), {
+      key: seventhKey,
+      replay: night,
+    })
+    await click('records')
     await click('watchBangkok6')
     await wait()
     await drive(brakeTick)
@@ -371,10 +375,17 @@ await inspect(
     await drive(previous.ticks)
     assert.equal(await text('resultTime'), time(previous.ticks))
     assert.equal(await text('resultTitle'), 'Replay complete')
-    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), current)
     await click('home')
     await click('records')
     await click('watchBangkok')
+    await wait()
+    await drive(current.ticks)
+    assert.equal(await text('resultTime'), time(current.ticks))
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    await click('home')
+    await click('records')
+    await click('watchBangkok7')
     await wait()
     await drive(24 * hz)
     assert.equal((await pose()).head, false)
@@ -428,7 +439,7 @@ await inspect(
     assert.equal(await text('clock'), time(checkedTick))
     await drive(night.ticks - checkedTick)
     assert.equal(await text('resultTime'), time(night.ticks))
-    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), night)
+    assert.deepEqual(JSON.parse((await stored()) ?? 'null'), current)
     await click('retry')
     async function pad(bits: number) {
       await page.evaluate((bits) => {
@@ -448,7 +459,7 @@ await inspect(
     await pad(0)
     await pad(129)
     await drive(174)
-    assert.ok((await pose()).front > 0.5)
+    assert.ok((await pose()).front > 0.45)
     await pad(64)
     await drive(300)
     assert.equal(await text('gearbox'), 'R')
@@ -493,7 +504,7 @@ await inspect(
       await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points })
     }
     await drive(168)
-    assert.ok((await pose()).front > 0.5)
+    assert.ok((await pose()).front > 0.45)
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await capture('touch')
     const rect = await page.locator('[data-control=reverse]').boundingBox()

@@ -3,8 +3,19 @@ import { safeRecoveryRules } from '../src/simulation/bangkok.ts'
 import { harvestRules, taperedRules } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { speedrunReplay } from './bus-route.ts'
+import recovery from './fixtures/bangkok-recovery-v6.json'
 
 export const night = readReplay({ ...nightTrace, rules: safeRecoveryRules })
+export const safeLanding: Replay = {
+  ...recovery,
+  format: 1,
+  mode: 'bangkok',
+  rules: safeRecoveryRules,
+  ticks: 51668,
+  districts: [10701, 23336, 30112, 36879, 44899, 51668],
+  passes: 66,
+  strikes: 181,
+}
 export function fullSpeedrun(line = speedrunReplay(harvestRules), ride = night): Replay {
   const commands = [...line.commands]
   for (let i = 0; i < ride.commands.length; i += 2) {

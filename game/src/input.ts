@@ -79,7 +79,8 @@ export function controls(
     padNitros = false,
     padLift = false
   let queued = 0,
-    padDrive = 0,
+    padForward = 0,
+    padReverse = 0,
     padTurn = 0,
     padBrake = false,
     previous = 0,
@@ -185,7 +186,7 @@ export function controls(
     held.clear()
     pointers.clear()
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
-    latestTurn = queued = padDrive = padTurn = 0
+    latestTurn = queued = padForward = padReverse = padTurn = 0
     padBrake = false
     padGlance = padLift = padNitros = false
     waitForRelease = true
@@ -209,7 +210,7 @@ export function controls(
           break
         }
     if (!pad) {
-      previous = padDrive = padTurn = padLook = 0
+      previous = padForward = padReverse = padTurn = padLook = 0
       padBrake = false
       padGlance = padLift = padNitros = false
       return
@@ -218,7 +219,9 @@ export function controls(
     for (let i = 0; i < pad.buttons.length; i++) if (pad.buttons[i]?.pressed) buttons |= 1 << i
     const pressed = buttons & ~previous
     previous = buttons
-    const drive = (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0)
+    const forward = pad.buttons[7]?.value ?? 0,
+      reverse = pad.buttons[6]?.value ?? 0
+    const drive = forward - reverse
     const turn = axis(pad.axes[0] ?? 0)
     if (buttons || turn || Math.abs(drive) > 0.04) device = 'pad'
     if (waitForRelease) {
@@ -247,7 +250,8 @@ export function controls(
     if (pressed & 8192) dispatch('down')
     if (pressed & 16384) dispatch('left')
     if (pressed & 32768) dispatch('right')
-    padDrive = Math.abs(drive) < 0.04 ? 0 : drive
+    padForward = forward
+    padReverse = reverse
     padTurn = turn
     padLook = axis(pad.axes[2] ?? 0) * Math.PI
     padBrake = Boolean(buttons & 2)
@@ -271,7 +275,9 @@ export function controls(
       reverse = active('reverse'),
       right = active('right'),
       left = active('left')
-    const drive = forward - reverse || padDrive
+    const overlap = bikeControls && ((forward && reverse) || (padForward >= 0.04 && padReverse >= 0.04))
+    const triggers = padForward - padReverse
+    const drive = overlap ? 0 : forward - reverse || (Math.abs(triggers) < 0.04 ? 0 : triggers)
     const steer = bikeControls && left && right ? latestTurn : right - left || padTurn
     let flags = queued
     if (leg === 'field') {
@@ -279,7 +285,7 @@ export function controls(
       if (active('horn') || active('nitros') || padNitros) flags |= Nitros
     } else if (leg === 'bangkok') {
       flags &= ~Pipe
-      if (bikeControls && forward && reverse) flags |= Brake
+      if (overlap) flags |= Brake
       if (active('header') || padLift) flags |= Header
     }
     const data = command(drive, steer, flags | (active('brake') || padBrake ? Brake : 0))

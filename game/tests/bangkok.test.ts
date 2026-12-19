@@ -24,7 +24,7 @@ import { harvestRules, hz, taperedRules } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
 import { speedrunSeed, stream } from '../src/simulation/random.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { fullSpeedrun, night, safeLanding } from './bangkok-route.ts'
 import { speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 
@@ -487,15 +487,7 @@ test('The same train collision finishes with separate rules 6 and 7 scores and r
   expect(previous.rules).toBe(reverseRules)
   expect(previous.ticks).toBe(70357)
   expect(() => readReplay({ ...recovery, rules: safeRecoveryRules })).toThrow()
-  const current = {
-    ...previous,
-    rules: safeRecoveryRules,
-    ticks: 51668,
-    districts: [10701, 23336, 30112, 36879, 44899, 51668],
-    passes: 66,
-    strikes: 181,
-  }
-  expect(readReplay(current)).toEqual(current)
+  expect(readReplay(safeLanding)).toEqual(safeLanding)
   for (const mode of ['speedrun', 'bangkok'] as const)
     expect(recordKey(mode, speedrunSeed)).not.toBe(recordKey(mode, speedrunSeed, recovery.rules))
 }, 15000)

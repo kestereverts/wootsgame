@@ -58,18 +58,49 @@ test('Two held turns and braking cross both openings in live traffic without ass
   expect(ride.x).toBeLessThan(-halfMedian)
 })
 
-test('A small steering correction countersteers, settles straight and preserves arbitrary offsets', () => {
+test('Launch, release and reversal keep the intended direction through the change from bars to bank', () => {
+  for (const direction of [1, -1]) {
+    const ride = new NightRide()
+    if (!(ride.bike instanceof Ducatij)) throw new Error('Expected rules 14 bike')
+    const start = ride.x
+    for (let tick = 0; tick < 330; tick++) {
+      ride.step(command(1, tick < 45 ? direction : 0))
+      if ((ride.x - start) * direction < -0.001) throw new Error(`Reversed at tick ${tick}`)
+    }
+    expect(ride.strikes).toBe(0)
+    expect((ride.x - start) * direction).toBeGreaterThan(0.2)
+    expect(Math.abs(ride.bike.across)).toBeLessThan(0.01)
+    ride.reset()
+    for (let tick = 0; tick < 330; tick++)
+      ride.step(command(1, tick < 45 ? direction : tick < 105 ? -direction : 0))
+    expect(ride.strikes).toBe(0)
+    expect((ride.x - start) * direction).toBeLessThan(-0.5)
+    expect(Math.abs(ride.bike.across)).toBeLessThan(0.1)
+  }
+})
+
+test('A small steering correction under power countersteers and settles on the new line', () => {
   const bike = new Ducatij()
   function nudge(ticks: number, turn: number) {
     bike.reset()
-    bike.upright(32)
-    let x = 0
+    for (let i = 0; i < 6 * hz && bike.speed < 32; i++) bike.step(command(1, 0), 0.9)
+    expect(bike.speed).toBeGreaterThanOrEqual(32)
+    expect(bike.gear).toBe(4)
+    let x = 0,
+      peak = 0,
+      release = 0,
+      last = 0
     for (let t = 0; t < 3 * hz; t++) {
       bike.step(command(1, t < ticks ? turn : 0), 0.9)
       if (!t) expect(turn * bike.steer).toBeLessThan(0)
       x += bike.across / hz
+      if (t + 1 === ticks) release = x
+      peak = Math.max(peak, Math.abs(x))
+      if (Math.abs(bike.across) > 0.05 || Math.abs(bike.lean) > 0.02) last = t + 1
     }
-    expect(Math.abs(bike.across)).toBeLessThan(0.01)
+    expect(peak - Math.abs(x)).toBeLessThan(0.01)
+    expect(peak - Math.abs(release)).toBeLessThan(0.55)
+    expect(last - ticks).toBeLessThan(1.35 * hz)
     return x
   }
   const tap = nudge(12, 1)

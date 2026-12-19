@@ -4,15 +4,24 @@ Select **Practice → Bangkok**. The large card starts rules 14. **Watch** runs 
 
 ## Riding
 
-Use **W** to accelerate. Tap **A** or **D** to trim a line, hold to cross the road and release to stand up. As on a bike, leave space to arrest the sideways motion. Prepare a crossover before reaching the break in the median. Oncoming traffic closes rapidly. Look for an empty stretch of lane marking between groups of scooters. Brake before the return crossing if you need more time.
+Use **W** to accelerate. Tap **A** or **D** to trim a line, hold to cross the road and release to stand up. Leave space for the bike to stop moving sideways. Prepare a crossover before reaching the break in the median. Oncoming traffic closes rapidly. Look for an empty stretch of lane marking between groups of scooters. Brake before the return crossing if you need more time.
 
-Hold **Space** to brake and stay stopped. **S** brakes, then walks the bike backwards at up to 1.65 m/s. Release to stop. **E** shifts weight back under power. Let go to get the front tyre back on the ground before turning. The stick and triggers, touch buttons and keyboard all feed the same signed drive and steering axes. On keyboard and touch, overlapping directions take the latest turn. Forward and reverse together brake.
+Hold **Space** to brake and stay stopped. **S** brakes, then walks the bike backwards at up to 1.65 m/s. Release to stop. **E** shifts weight back under power. Let go to get the front tyre back on the ground before turning. The stick and triggers, touch buttons and keyboard all feed the same signed drive and steering axes. On keyboard and touch, overlapping directions take the latest turn. Forward and reverse together brake, including both triggers above the 4% dead zone.
 
 The [16-second input trace](tests/fixtures/bangkok-return-v14.json) starts from rest on seed `4755544c414e442d57484541542d3031`. Hold W throughout, add D on ticks 520–860, A on 1374–1709 and Space on 1380–1609. The bike crosses the centre at 137.3 and 439.9 m and reaches 525.7 m without contact. The two turn durations and the braking point matter. There is no lane target or steering correction based on approaching traffic.
 
 ## What changed
 
-At 32 m/s, full drive, uniform friction coefficient 0.90 and a straight start, the old rider had moved the rear contact just 1 cm by the end of a 250 ms steering press. The bike went on to move 2.05 m in total. The new rider moves about 0.54 m in total for that press and about 0.15 m for a 100 ms tap. These are game measurements after 2.75 seconds, using the same inputs and initial wheel speeds. They measure how far the bike travels after the rider lets go.
+From rest, hold full throttle on a straight road at a uniform friction coefficient of 0.90. Start a full steering press on the first tick at or above 32 m/s, in fourth gear for both bikes. Keep the throttle open and observe the rear contact for three seconds. Settling time runs from release until lateral speed stays below 0.05 m/s and bank stays below 0.02 rad for the rest of the observation.
+
+| Rules | Press | At release | Peak displacement | Settling time |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 100 ms | 0.8 mm | 28 cm | 1.53 s |
+| 14 | 100 ms | 2.8 mm | 8 cm | 0.52 s |
+| 7 | 250 ms | 10.7 mm | 174 cm | 2.38 s |
+| 14 | 250 ms | 11.3 mm | 44 cm | 1.18 s |
+
+Most sideways travel still follows the press. The rider begins by rolling the bike and needs a second, opposite bank to arrest that movement. The main improvement is the much shorter distance to settle.
 
 - [Rider](src/simulation/ducatij.ts) · The command requests a riding direction. A gradual increase in effort gives digital taps a small range and the analogue response curve softens the centre. Release or reversal discards the old command immediately. The controller anticipates lateral speed from the existing bank and roll rate. It aims parallel to the avenue on release without observing road position. The tyres and yaw inertia determine where it settles.
 - **Slow manoeuvres** · At walking pace the bars steer directly. From 3 to 8 m/s a smooth transition transfers control from steering geometry and balance support to countersteering and tyre forces. At speed the rider briefly steers against the turn to start roll. The balance assist limits roll acceleration and rate, including during the opposite bank that straightens a lane change.
