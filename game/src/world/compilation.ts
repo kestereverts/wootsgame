@@ -3,10 +3,21 @@
 export class CompilationBudget {
   replayWaiting = false
   private yieldAt = 0
+  private preparing = false
+  private readonly waits = new Set<() => void>()
+
+  get foreground() {
+    return this.preparing
+  }
+
+  set foreground(value: boolean) {
+    this.preparing = value
+    if (value) for (const finish of this.waits) finish()
+  }
 
   // A replay seek can build several batches per task behind the loading screen.
   continueLoading() {
-    if (!this.replayWaiting) return false
+    if (!this.replayWaiting && !this.foreground) return false
     const now = performance.now()
     if (now < this.yieldAt) return true
     this.yieldAt = now + 8
@@ -19,24 +30,27 @@ export class CompilationBudget {
   private busTime = 165_000
 
   ready(now: number) {
-    return now >= this.next
+    return this.foreground || now >= this.next
   }
 
   async wait(signal: AbortSignal) {
     const remaining = this.next - performance.now()
-    if (remaining <= 0 || signal.aborted) return
+    if (this.foreground || remaining <= 0 || signal.aborted) return
     await new Promise<void>((resolve) => {
-      function finish() {
+      const finish = () => {
         clearTimeout(timer)
         signal.removeEventListener('abort', finish)
+        this.waits.delete(finish)
         resolve()
       }
       const timer = setTimeout(finish, Math.ceil(remaining))
+      this.waits.add(finish)
       signal.addEventListener('abort', finish, { once: true })
     })
   }
 
   completed(start: number, end: number, frames: number, night: boolean) {
+    if (this.foreground) return
     const elapsed = end - start
     if (elapsed > 50 && elapsed > (frames + 1) * (1000 / 30)) this.spread = true
     if (!this.spread) return
