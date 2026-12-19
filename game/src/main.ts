@@ -224,11 +224,11 @@ function game(
   type Preparation = {
     view: 'field' | 'city' | 'bangkok' | null
     camera: 'cab' | 'chase'
-    audio: Promise<unknown> | undefined
-    ready: boolean
+    loadingSound: boolean
   }
   let preparation: Preparation | undefined
   let preparedQuality: typeof settings.quality | undefined
+  let soundReady = false
   function show(next: Screen) {
     online.cancel()
     if (preparation && next !== 'preparation') {
@@ -248,25 +248,28 @@ function game(
   }
   function checkPreparation(request: Preparation) {
     if (preparation !== request || signal.aborted || preparedQuality !== settings.quality) return
-    request.ready = !request.audio
-    ui.preparing('bangkok', request.ready ? 'ready' : 'sound')
+    if (!settings.sound || soundReady) start('speedrun')
+    else ui.preparing('bangkok', request.loadingSound ? 'sound' : 'soundFailed')
   }
   function prepareSound(request: Preparation) {
-    const work = settings.sound
-      ? Promise.all([sound.prepare('field'), sound.prepare('city'), sound.prepare('bangkok')])
-      : undefined
-    request.audio = work
+    if (settings.sound && !soundReady && !request.loadingSound) {
+      request.loadingSound = true
+      void Promise.all([sound.prepare('field'), sound.prepare('city'), sound.prepare('bangkok')]).then(
+        (loaded) => {
+          if (preparation !== request || signal.aborted) return
+          request.loadingSound = false
+          soundReady = loaded.every(Boolean)
+          checkPreparation(request)
+        },
+      )
+    }
     checkPreparation(request)
-    void work?.then(() => {
-      if (request.audio !== work) return
-      request.audio = undefined
-      checkPreparation(request)
-    })
   }
   async function prepareSpeedrun() {
-    const request: Preparation = { view: 'field', camera: 'chase', audio: undefined, ready: false }
+    const request: Preparation = { view: 'field', camera: 'chase', loadingSound: false }
     preparation = request
     practiceStart = undefined
+    playback = null
     journey.reset('speedrun', speedrunSeed)
     scene.clearTracks()
     ui.update(run, 'speedrun', false, null, input.device(), null)
@@ -324,6 +327,14 @@ function game(
     checkPreparation(request)
   }
   function start(next: Mode, replay: Replay | null = null) {
+    if (
+      next === 'speedrun' &&
+      !replay &&
+      (preparedQuality !== settings.quality || (settings.sound && !soundReady))
+    ) {
+      void prepareSpeedrun()
+      return
+    }
     mode = next
     idleSeconds = 0
     lastCommand = 0
@@ -337,7 +348,7 @@ function game(
     recorder.reset()
     scene.clearTracks()
     journey.reset(next, replay?.seed ?? speedrunSeed, replay?.rules)
-    if (next === 'bus' || (next === 'speedrun' && replay?.rules !== 1)) prepare()
+    if (next === 'bus' || (next === 'speedrun' && replay && replay.rules !== 1)) prepare()
     if (next === 'bangkok') prepareNight()
     practiceStart =
       (next === 'practice' && screen === 'practice') ||
@@ -494,12 +505,11 @@ function game(
         playback = null
         show('home')
         break
-      case 'prepare':
       case 'retryPrepare':
         void prepareSpeedrun()
         break
-      case 'launch':
-        if (preparation?.ready) start('speedrun')
+      case 'startMuted':
+        if (preparation && settings.sound) toggle('sound')
         break
       case 'practice':
         show('practice')
@@ -608,7 +618,6 @@ function game(
     else if (key === 'pause') {
       if (screen === 'playing' || screen === 'pause') back()
       else if (screen === 'home') start('speedrun')
-      else if (preparation?.ready) action('launch')
     } else if (key === 'sound') toggle('sound')
     else if (key === 'help' && (screen === 'playing' || screen === 'home' || screen === 'pause'))
       action('controls')
@@ -767,7 +776,7 @@ function game(
           : input.sample(leg, leg === 'bangkok' && journey.ride.version === nightRules)
         journey.step(data)
         lastCommand = data
-        if (settings.sound && mode === 'speedrun') {
+        if (settings.sound && !soundReady && mode === 'speedrun') {
           if (leg === 'field' && run.ticks === 12 * hz && playback?.replay.rules !== 1) sound.prepare('city')
           if (
             leg === 'city' &&

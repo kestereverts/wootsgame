@@ -51,13 +51,14 @@ function library(context: AudioContext, signal: AbortSignal, initial?: ReturnTyp
     return work
   }
   if (initial) void load(start, 'start.flac', initial)
-  function prepare(place: Place) {
-    return Promise.all([
+  async function prepare(place: Place) {
+    await Promise.all([
       load(start, 'start.flac'),
       load(shared, 'shared.flac'),
       load(banks[place].local, `${place}.flac`),
       load(banks[place].air, `${place}-air.mp3`),
     ])
+    return !!(start.buffer && shared.buffer && banks[place].local.buffer && banks[place].air.buffer)
   }
   return { banks, prepare }
 }

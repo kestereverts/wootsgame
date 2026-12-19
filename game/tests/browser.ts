@@ -6,7 +6,8 @@ import { trailerZ } from '../src/simulation/field.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
 import { keyboard } from './keyboard.ts'
-import { inspect, retryMemory, sceneReady } from './preview.ts'
+import { checkPreparation } from './preparation.ts'
+import { browserTimeout, inspect, retryMemory, sceneReady } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook } from './visibility.ts'
 
@@ -16,6 +17,8 @@ declare global {
     copied: string
   }
 }
+await inspect(checkPreparation, (page) => page.setViewportSize({ width: 960, height: 540 }))
+
 const run = fieldRun(true, harvestRules)
 const legacy = fieldRun(true)
 const key = recordKey(run.mode, run.seed)
@@ -103,11 +106,7 @@ await inspect(async (page) => {
   await capture('controls-lb')
   await press('Escape')
   await click('language')
-  assert.equal(await page.locator('#home nav button').count(), 6)
-  assert.equal(
-    await page.locator('#home [data-do=prepare] [data-i=prepare]').textContent(),
-    'Prepare speedrun',
-  )
+  assert.equal(await page.locator('#home nav button').count(), 5)
   assert.equal(
     await page.evaluate(
       () => performance.getEntriesByType('resource').filter((e) => e.name.includes('practice-')).length,
@@ -473,7 +472,7 @@ await inspect(async (page) => {
   assert.equal(await selected(), 'restart')
   await click('home')
   await press('Enter')
-  assert.ok(await page.locator('#playing').isVisible())
+  await page.locator('#playing').waitFor({ timeout: browserTimeout(30000) })
   const pad = async (buttons: number, turn = 0) =>
     page.evaluate(
       ({ buttons, turn }) => {
@@ -550,6 +549,7 @@ await inspect(async (page) => {
   await click('home')
   await page.setViewportSize({ width: 390, height: 844 })
   await click('speedrun')
+  await page.locator('#playing').waitFor({ timeout: browserTimeout(30000) })
   await capture('phone-hud')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
   async function touch(...names: string[]) {

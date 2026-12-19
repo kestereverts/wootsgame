@@ -136,16 +136,8 @@
     max-width: 100%;
   }
   .title-menu nav {
-    width: clamp(266px, 20vw, 368px);
-    font-size: clamp(18px, min(1.36vw, 2.6vh), 26px);
-  }
-  [data-do="prepare"] small {
-    display: block;
-    color: var(--muted);
-    font-size: 0.79em;
-    font-weight: 500;
-    letter-spacing: 0;
-    margin-top: 2px;
+    width: clamp(248px, 20vw, 348px);
+    font-size: clamp(18px, 1.36vw, 26px);
   }
   nav button {
     padding: 0.76em 1.2em;
@@ -1894,6 +1886,9 @@
     grid-column: 1;
     min-width: 0;
   }
+  #preparation[data-state="loading"] .prepare-message {
+    grid-column: 1 / -1;
+  }
   #prepareStatus {
     font-size: clamp(18px, 1.7vw, 23px);
     letter-spacing: -0.025em;
@@ -1902,7 +1897,14 @@
     margin: 4px 0 0;
     font-size: clamp(15px, 1.16vw, 18px);
   }
-  #preparation .primary {
+  .prepare-actions {
+    display: grid;
+    gap: 6px;
+  }
+  #preparation[data-state="loading"] .prepare-actions {
+    display: none;
+  }
+  .prepare-actions button {
     justify-content: center;
     padding: 0.85em 1.3em;
     margin: 0;
@@ -1930,7 +1932,7 @@
         var(--scene) right 54% / 72% auto no-repeat var(--shade);
     }
     .prepare-message,
-    #preparation .primary {
+    .prepare-actions {
       grid-column: 1 / -1;
     }
   }
@@ -1953,16 +1955,8 @@
     #prepareHint {
       font-size: 14px;
     }
-    #preparation .primary {
+    .prepare-actions button {
       padding: 8px 12px;
-    }
-  }
-  @media (max-height: 395px) {
-    [data-do="prepare"] small {
-      display: none;
-    }
-    #home .how {
-      inset: calc(var(--pad) + 52px) var(--pad) auto auto;
     }
   }
 }

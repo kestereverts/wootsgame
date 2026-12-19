@@ -213,24 +213,23 @@ export function display(settings: Settings) {
     panel = element(next)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (next === 'home' && (from === 'practice' || from === 'preparation'))
-      button(from === 'practice' ? 'practice' : 'prepare').focus({ preventScroll: true })
+      button(from === 'practice' ? 'practice' : 'speedrun').focus({ preventScroll: true })
     else if (next !== 'playing' && next !== 'home')
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
   }
   function preparing(
     job: 'field' | 'city' | 'bangkok',
-    step: 'loading' | 'drawing' | 'sound' | 'ready' | 'error',
+    step: 'loading' | 'drawing' | 'sound' | 'soundFailed' | 'error',
     error = '',
   ) {
     const sheet = element('preparation')
     const progress = element('prepareProgress')
     if (!(progress instanceof HTMLProgressElement)) throw new Error('Missing preparation progress')
-    const ready = step === 'ready'
-    const failed = step === 'error'
+    const failed = step === 'error' || step === 'soundFailed'
     const current = job === 'field' ? 0 : job === 'city' ? 1 : 2
-    const done = step === 'sound' || ready ? 3 : current
-    sheet.dataset.state = ready ? 'ready' : failed ? 'error' : 'loading'
-    progress.value = ready ? progress.max : 2 * done + Number(step === 'drawing')
+    const done = step === 'sound' || step === 'soundFailed' ? 3 : current
+    sheet.dataset.state = failed ? 'error' : 'loading'
+    progress.value = 2 * done + Number(step === 'drawing')
     for (const [i, stop] of sheet.querySelectorAll('li').entries()) {
       stop.classList.toggle('done', i < done)
       stop.classList.toggle('waiting', i > done)
@@ -239,24 +238,20 @@ export function display(settings: Settings) {
     }
     const name = job === 'field' ? t.harvest : job === 'city' ? t.bus : t.bangkok
     const loading = job === 'field' ? t.loading : job === 'city' ? t.cityLoading : t.nightLoading
-    const status = ready
-      ? t.allReady
-      : failed
-        ? t.prepareFailed
-        : step === 'sound'
-          ? t.soundLoading
-          : step === 'drawing'
-            ? `${name} · ${t.firstFrame}`
-            : loading
-    write(element('prepareTitle'), ready ? t.prepared : t.prepare)
-    write(element('prepareStatus'), status)
-    write(element('prepareHint'), ready ? t.clockHint : failed ? name : t.prepareHint)
+    const status = {
+      loading,
+      drawing: `${name} · ${t.firstFrame}`,
+      error: t.prepareFailed,
+      sound: t.soundLoading,
+      soundFailed: t.soundFailed,
+    }
+    write(element('prepareStatus'), status[step])
+    write(element('prepareHint'), step === 'error' ? name : t.clockHint)
     write(element('prepareError'), error)
-    const launch = button('launch')
     const retry = button('retryPrepare')
-    launch.hidden = !ready
+    button('startMuted').hidden = step !== 'soundFailed'
     retry.hidden = !failed
-    if (panel === sheet && (ready || failed)) (ready ? launch : retry).focus({ preventScroll: true })
+    if (panel === sheet && failed) retry.focus({ preventScroll: true })
   }
   function records(
     speedrun: Replay | null | undefined,
