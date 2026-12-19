@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
-import { divided, finishLine, halfMedian, traffic } from '../src/simulation/avenue.ts'
+import { crossingSetback, divided, finishLine, halfMedian, traffic } from '../src/simulation/avenue.ts'
 import { NightRide, nightRules, safeRecoveryRules } from '../src/simulation/bangkok.ts'
+import { BikeFootprint } from '../src/simulation/bike-footprint.ts'
 import { Brake, command, Header } from '../src/simulation/commands.ts'
 import { Ducatij } from '../src/simulation/ducatij.ts'
 import { hz } from '../src/simulation/harvest.ts'
@@ -77,6 +78,33 @@ test('Launch, release and reversal keep the intended direction through the chang
     expect(ride.strikes).toBe(0)
     expect((ride.x - start) * direction).toBeLessThan(-0.5)
     expect(Math.abs(ride.bike.across)).toBeLessThan(0.1)
+  }
+})
+
+test('Releasing just before or after entering a tight turn never leaves a permanent launch heading', () => {
+  const offsets = []
+  for (const ticks of [54, 55]) {
+    const r = new NightRide()
+    const x = r.x
+    for (let t = 0; t < 420; t++) r.step(command(1, t < ticks ? -1 : 0))
+    expect(r.strikes).toBe(0)
+    expect(Math.abs(r.bike.heading)).toBeLessThan(0.001)
+    expect(r.x).toBeLessThan(x)
+    offsets.push(r.x)
+  }
+  expect(Math.abs((offsets[0] ?? 0) - (offsets[1] ?? 0))).toBeLessThan(0.1)
+})
+
+test('Easing the stick without changing direction cannot command a counter-bank', () => {
+  for (const sign of [-1, 1]) {
+    const r = new NightRide()
+    let opposite = 0
+    for (let t = 0; t < 740; t++) {
+      r.step(command(1, t < 631 ? 0 : t < 679 ? sign : 0.12 * sign))
+      if (t >= 679) opposite = Math.max(opposite, -sign * r.bike.lean)
+    }
+    expect(r.strikes).toBe(0)
+    expect(opposite).toBeLessThan(0.02)
   }
 })
 
@@ -174,6 +202,49 @@ test('A full-lock circle closes under forward power in Nana with traffic and the
   expect(Math.hypot(ride.x - origin, ride.s - start)).toBeLessThan(0.4)
   expect(b.speed).toBe(0)
   expect(Math.abs(b.lean)).toBeLessThan(0.01)
+})
+
+test('A turn back to the start line leaves room to walk backwards, preserving heading at a kerb', () => {
+  const ride = new NightRide()
+  for (let i = 0; i < 340; i++) ride.step(command(1, -1))
+  expect(ride.s).toBe(0)
+  expect(Math.cos(ride.bike.heading)).toBeLessThan(0)
+  for (let i = 0; i < 90; i++) ride.step(command(-1, 0))
+  expect(ride.s).toBeGreaterThan(0.5)
+  expect(ride.bike.speed).toBeLessThan(-1)
+  ride.reset()
+  ride.traffic.length = 0
+  ride.x = -11.83
+  ride.s = 10
+  ride.bike.heading = Math.PI / 2
+  if (!(ride.bike instanceof Ducatij)) throw new Error('Expected rules 14 bike')
+  ride.bike.halt()
+  for (let i = 0; i < 6; i++) ride.step(command(-1, 0))
+  expect(ride.cause).toBe('kerb')
+  expect(ride.bike.heading).toBeCloseTo(Math.PI / 2, 8)
+})
+
+test('The front tyre cannot swing through the far side of a closed railway gate', () => {
+  const ride = new NightRide()
+  ride.traffic.length = 0
+  for (let i = 0; i < 445; i++) {
+    const stop = i >= 90 && i < 210
+    ride.step(command(stop ? 0 : 1, i >= 168 ? -1 : 0, stop ? Brake : 0))
+  }
+  const track = ride.crossings[0]
+  if (!track || !(ride.bike instanceof Ducatij)) throw new Error('Expected a crossing and rules 14 bike')
+  const footprint = new BikeFootprint()
+  const gate = track.s + crossingSetback
+  footprint.update(ride.bike)
+  ride.s = gate + footprint.back + 0.003
+  ride.ticks = 32 * hz
+  for (let t = 0; t < 5; t++) {
+    ride.step(command(1, -1))
+    footprint.update(ride.bike)
+    expect(ride.s - footprint.back).toBeGreaterThanOrEqual(gate - 1e-6)
+  }
+  expect(ride.cause).toBe('barrier')
+  expect(ride.bike.speed).toBe(0)
 })
 
 test('Braking loads and compresses the fork. Reduced adhesion increases stopping distance and denies lift', () => {

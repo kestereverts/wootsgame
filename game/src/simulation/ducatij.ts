@@ -110,14 +110,19 @@ export class Ducatij extends Chassis {
     this.effort = clamp(turn, Math.abs(this.effort) + 1.55 * tick)
     const intent = (0.09 * turn + 0.91 * this.effort) * (0.57 + 0.43 * Math.abs(turn))
     const neutral = 1 - smooth(Math.abs(turn) / 0.12)
-    // Holding the bars well over at walking speed is a continuous turn. Keep the
-    // exit bearing while the bars unwind, including turns through a full revolution.
+    // At walking speed a sustained lock keeps turning. On exit, blend out a
+    // cross-road bearing as the rider accelerates. Never move the bike to a line.
     if (!lift && !this.pitch && this.speed < 3.6 && Math.abs(this.effort) > 0.7) this.manoeuvring = true
-    if (
-      this.manoeuvring &&
-      (this.speed > 6 || (!turn && Math.abs(this.steer) < 0.005 && Math.abs(this.yawRate) < 0.025))
-    )
+    if (this.manoeuvring && (!turn || this.speed > 6)) {
       this.manoeuvring = false
+      const axis = Math.round(this.heading / Math.PI) * Math.PI
+      const offset = this.heading - axis
+      this.bearing = axis + offset * smooth((Math.abs(offset) - 0.16) / 0.36)
+    }
+    if (this.bearing && !this.manoeuvring) {
+      const axis = Math.round(this.bearing / Math.PI) * Math.PI
+      this.bearing += clamp(axis - this.bearing, 0.8 * tick * smooth((this.speed - 3) / 4))
+    }
     this.gearbox()
     for (let i = 0; i < 2; i++) this.advance(intent, neutral, lift, muRear, muFront, roadRear, roadFront)
     this.distance += this.speed * tick
@@ -167,13 +172,15 @@ export class Ducatij extends Chassis {
     // Sending zero through the turn controller instead commands a second, opposite bank.
     const tangent = Math.tan(this.lean)
     const predicted = lateralSpeed + g * (0.19 * tangent + 0.013 * this.rollRate)
-    const release = neutral * smooth((u - 4.5) / 6.5)
+    const easing = across * predicted > 0 ? smooth((Math.abs(predicted) - Math.abs(across) - 0.06) / 0.3) : 0
+    const standUp = Math.max(neutral, easing)
+    const release = standUp * smooth((u - 4.5) / 6.5)
     const bank = clamp((4.8 * (across - predicted)) / g, bankLimit)
     const target = Math.atan(bank) * riding
     const contact = smooth(normalF / (0.28 * staticLoad))
     const wantedRate = clamp(8.7 * (target * contact - this.lean), 2.45)
     const balanceRoll = -uprightRate * (uprightRate * this.lean + 2 * this.rollRate)
-    const rollAccel = clamp((1 - release) * 32 * (wantedRate - this.rollRate) + release * balanceRoll, 27)
+    const rollAccel = clamp((1 - standUp) * 32 * (wantedRate - this.rollRate) + standUp * balanceRoll, 27)
     const drift = lateralSpeed - across
     const settle = (3.15 * drift) / (1 + 0.105 * drift * drift)
     const lateralDemand = g * tangent - release * settle
@@ -290,7 +297,7 @@ export class Ducatij extends Chassis {
     this.heading += dt * this.yawRate
     if (this.manoeuvring) this.bearing = this.heading
     const rollMoment = mass * height * (g * camber - this.lateral * Math.cos(this.lean))
-    const assist = 90 * (Math.atan2(this.lateral, g) - this.lean) - 17 * this.rollRate
+    const assist = 90 * ((1 - neutral) * Math.atan2(this.lateral, g) - this.lean) - 17 * this.rollRate
     const rate = 0.89 * rollAccel + 0.11 * clamp(rollMoment / rollInertia, 18)
     this.rollRate = clamp(
       this.rollRate + dt * (riding * contact * rate + (1 - riding * contact) * assist),
