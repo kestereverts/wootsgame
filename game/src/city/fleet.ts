@@ -23,8 +23,10 @@ import {
 import { angle, halfWidth, rollAngle } from '../simulation/articulation.ts'
 import { type BusView, revs } from '../simulation/bus.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
+import { coachEdges } from '../world/bevel.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { vapour } from '../world/vapour.ts'
+import { coachFinish, handrailTag } from './finishes.ts'
 import type { CityLight } from './sun.ts'
 
 const deg = 180 / Math.PI
@@ -116,6 +118,7 @@ class Panels {
     mesh.getNormals(n)
     mesh.getColors(c)
     mesh.getIndices(indices)
+    if (mirrorIndex < 0) coachEdges(mi.node.name, p, n, indices, tag === handrailTag)
     const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
     const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
     const base = this.positions.length / 3,
@@ -217,7 +220,7 @@ async function assemble(
             ? 0.319
             : name === 'Kneel switch' && material === 'Prismatic lens'
               ? 0.38
-              : (finishes[material ?? ''] ?? 0)
+              : coachFinish(name, material ?? '', finishes[material ?? ''] ?? 0)
         pack(
           parent,
           m.bus,

@@ -23,10 +23,12 @@ import { painted } from '../shaders/numerics.ts'
 import { columns, cropEdge, headland, length, rows, width } from '../simulation/field.ts'
 import { headerTime, taperedRules, type View } from '../simulation/harvest.ts'
 import type { Maps } from './assets.ts'
+import { cutterEdges } from './bevel.ts'
 import { air, ambient, declarations } from './daylight.ts'
 import { enabled, output } from './exposure.ts'
 import { attenuateShadows, displaceWorldPosition } from './extensions.ts'
 import { roadDistance, roadHalfWidth } from './farm-road.ts'
+import { finishDetail } from './finish-detail.ts'
 import { finishes } from './finishes.ts'
 import { grassWind, plotBoundary } from './grass.ts'
 import { altitude, azimuth } from './layout.ts'
@@ -407,7 +409,8 @@ ${skyFunctions}
   const render = app.scene.on('prerender:layer', (view: CameraComponent) =>
     mist.setValue(shafts && view === camera.camera ? 1 : 0),
   )
-  const finishPart = finishes(app, map, simMap, horizon)
+  const finishMap = finishDetail(app)
+  const finishPart = finishes(app, map, simMap, horizon, finishMap)
   displaceWorldPosition(
     foliage,
     `uniform dawnTime: f32;\n${foliageSwayWGSL}`,
@@ -418,6 +421,7 @@ ${skyFunctions}
     const combine = app.root.findByName('Combine')
     for (const render of app.root.findComponents('render') as RenderComponent[]) {
       for (const instance of render.meshInstances) {
+        if (render.entity.name === 'Header' && instance.mesh) cutterEdges(instance.mesh)
         const mat = instance.material
         if (
           !(mat instanceof StandardMaterial) ||
@@ -589,6 +593,7 @@ ${response}
   return {
     sunVector,
     turf: maps.grass,
+    finishMap,
     ground,
     reflection,
     meadow,

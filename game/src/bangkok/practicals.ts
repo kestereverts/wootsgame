@@ -1,3 +1,4 @@
+import { filterHighlights } from '../shaders/surfaces.ts'
 import { bridgeEnd, bridgeStart } from '../simulation/avenue.ts'
 import { ribbons } from './canopies.ts'
 import { visibility } from './clusters.ts'
@@ -110,13 +111,15 @@ fn fixtures(p: vec3f, r: vec3f, rough: f32) -> vec3f {
   if (r.y <= 0.04) { return vec3f(0); }
   let high = p + r * (11.01 - p.y) / r.y;
   let mask = smoothstep(0.04, 0.31, r.y);
-  let width = 0.11 + 9.0 * rough * rough;
-  var light = 1.0 - smoothstep(0.043, width, abs(abs(high.x) - 2.26));
+  // An angular reflection cone covers more of the strip plane at grazing incidence.
+  let spread = rough * rough ${filterHighlights ? '/ max(0.16, r.y)' : ''};
+  let width = 0.11 + 9.0 * spread;
+  let light = 1.0 - smoothstep(0.043, width, abs(abs(high.x) - 2.26));
   var gloss = skywayStrip(-high.z) * light * 4.17 / (0.12 + width);
   let local = silk(-p.z);
   if (local > 0.0) {
     let arch = p + r * (8.56 - p.y) / max(0.02, r.y);
-    let width2 = 0.091 + 5.0 * rough * rough;
+    let width2 = 0.091 + 5.0 * spread;
     let band = 1.0 - smoothstep(0.036, width2, abs(centre(arch.z, 4.0)));
     gloss += local * mix(vec3f(0.381, 0.182, 0.98), vec3f(0.992, 0.146, 0.489), 0.5 + 0.48 * cos(arch.z * 1.57)) * band * 2.7 / width2;
   }

@@ -17,7 +17,7 @@ import { projection } from '../world/projection.ts'
 import { vehiclePaint } from './emitters.ts'
 import { instance } from './geometry.ts'
 import { common, type Lights, withDepth } from './light.ts'
-import { attributes, paintResponse, varying } from './materials.ts'
+import { attributes, varying, vehicleResponse } from './materials.ts'
 import { fleetGraphics } from './registration.ts'
 import { distant, middleDistance } from './vehicles.ts'
 
@@ -111,7 +111,7 @@ const fragmentWGSL =
   common +
   details +
   varying +
-  paintResponse +
+  vehicleResponse +
   `
 var graphics: texture_2d<f32>;
 var graphicsSampler: sampler;
@@ -138,6 +138,12 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let splashed = clamp((0.36 + 0.72 * salt) * (1.0 - smoothstep(0.122, 1.06, local.y)), 0.0, 1.0);
   let decal = textureSample(graphics, graphicsSampler, label).rgb;
   let basis = surfaceBasis(n, fromEye, q);
+  let span = length(fwidth(q));
+  let beads = beadSlope(q * 86.0, 0.194);
+  let wet = nearEye * (1.0 - viaductCover(-world.z) * 0.73) * (1.0 - smoothstep(0.002, 0.011, span));
+  let frost = grain * (select(0.047, 0.64, k == 12)) + beads.xy * wet * 0.44;
+  n = normalize(n + basis * frost);
+  let variance = normalVariance(n);
   if (k == 3) { light = vec3f(5.3, 7.61, 8.94); }
   else if (k == 4) {
     let optic = 0.84 + 0.16 * cos(local.x * 419.0 + local.y * 137.0) * nearEye;
@@ -162,22 +168,31 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
       surface = decal;
       if (k == 13 && (uniform.spindles.w == 2.0 || uniform.spindles.w == 5.0)) { surface *= vec3f(1.0, 0.719, 0.117); }
     }
-    let beads = beadSlope(q * 86.0, 0.194);
-    let wet = nearEye * (1.0 - viaductCover(-world.z) * 0.73);
-    let frost = grain * (select(0.047, 0.64, k == 12)) + beads.xy * wet * 0.44;
-    n = normalize(n + basis * frost);
     rough = mix(rough, 0.076, beads.z * wet);
     surface = mix(surface, surface * vec3f(0.66, 0.62, 0.56) + vec3f(0.039, 0.032, 0.024), splashed * 0.498);
     rough = clamp(rough + 0.056 * splashed + 0.048 * (salt - 0.59), 0.089, 0.709);
+    rough = filteredRoughness(rough, variance + metal * 0.009 * smoothstep(0.004, 0.037, span));
+    var openness = 1.0;
+    if (uniform.spindles.w > 1.5 && (k == 8 || k == 7 || k == 0)) {
+      let radius = uniform.spindles.x;
+      let axle = min(abs(local.z - uniform.spindles.y), abs(local.z - uniform.spindles.z));
+      let radial = length(vec2f(axle, local.y - radius)) / radius;
+      let arch = 1.0 - smoothstep(1.02, 1.34, radial);
+      openness -= arch * smoothstep(1.10, 2.0, world.y / radius) * (0.86 - 0.35 * abs(n.x));
+    }
 #ifdef LOW_LIGHTING
     let reflection = surroundings(world, reflect(ray, n), rough);
     let f0 = mix(vec3f(0.05), surface, metal);
     let spill = glowAt(world) + vec3f(0.13, 0.17, 0.25);
     light = surface * (spill * (0.63 + 0.37 * n.y) + ledWhite * headlight(world));
-    light += reflection * fresnel(f0, dot(n, -ray)) + lampGlint(world, n, -ray, f0, rough);
+    light += reflection * fresnel(f0, dot(n, -ray)) * specularVisibility(dot(n, -ray), openness, rough) + lampGlint(world, n, -ray, f0, rough) * openness;
 #else
-    light = bodyLight(world, n, ray, surface, rough, metal, 0.0, 1.0);
+    light = vehicleLight(world, n, ray, surface, rough, metal, 0.0, openness, vec3f(0));
 #endif
+    if (k == 12) {
+      let cloth = fibreSheen(n, -ray, normalize(toLamp(world)), 0.78);
+      light += sqrt(surface) * (overhead(world) * cloth + 0.064 * oneMinus5(dot(n, -ray)));
+    }
     if (k == 9 || k == 10) { light += surface * (0.084 + headlight(world) * 0.537); }
     if (k == 13 || k == 19) { light += surface * 0.263; }
     if (k == 8) { light *= 0.68; }
