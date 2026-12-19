@@ -4,6 +4,7 @@ import { streets } from '../simulation/streets.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
 import type { CompilationBudget } from '../world/compilation.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
+import { infill } from './architecture/index.ts'
 import { blocks } from './blocks.ts'
 import { type BusCamera, type Direction, viewpoints } from './cameras.ts'
 import { contacts } from './contact.ts'
@@ -84,7 +85,7 @@ export async function buildCity(
     await next()
     const signals = await streetscape(city, signs, background)
     await next()
-    const rail = railway(city, signs, service)
+    const rail = await railway(city, service, background)
     const occlusion = contacts(app, detail)
     if (background) await background()
     const passengers = crowd(app, light, bus, service, occlusion, face)
@@ -118,6 +119,7 @@ export async function buildCity(
     gardens(city, signs)
     await next()
     quarters(city, signs)
+    await infill(city, signs, background)
     await city.flush(next)
     const atlas = signs.finish(city)
     stage()

@@ -14,6 +14,7 @@ import {
 } from '../simulation/streets.ts'
 import { Batch, draw, only, type Site, shade } from '../world/mesh.ts'
 import { Branches, tree } from '../world/trees.ts'
+import { beyondCourt, plantCourts } from './architecture/sites.ts'
 import { type District, spire } from './district.ts'
 
 function valley(x: number, z: number) {
@@ -214,10 +215,12 @@ export function planting() {
 
 export function plant(city: District) {
   const { canopy, distance, ridge, trees, shadeTree } = planting()
+  plantCourts(trees, distance)
   const leafCluster = canopy.crown(city.app)
   const woodland = new Map<number, Site[]>()
   for (const list of [distance, ridge])
     for (const site of list) {
+      if (list === ridge && !beyondCourt(city, site)) continue
       const key = Math.floor((site[0] + 300) / 575) * 100 + Math.floor((site[2] + 510) / 550)
       let group = woodland.get(key)
       if (!group) {
