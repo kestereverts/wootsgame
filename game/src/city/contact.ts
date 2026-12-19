@@ -13,7 +13,7 @@ import { elevation } from '../simulation/streets.ts'
 import { draw, only } from '../world/mesh.ts'
 import { projection } from '../world/projection.ts'
 
-const limit = 68
+const limit = 30 * 2 + 11 + 9
 export function contacts(app: AppBase, detail: number) {
   const material = new ShaderMaterial({
     uniqueName: 'KerbContact',
@@ -64,7 +64,16 @@ ${projection}
   item.setCustomAabb(new BoundingBox(new Vec3(320, 2, 43), new Vec3(509, 82, 482)))
   app.on('destroy', () => material.destroy())
   let cursor = 0
-  function place(x: number, y: number, z: number, h: number, w: number, d: number, alpha: number) {
+  function place(
+    x: number,
+    y: number,
+    z: number,
+    h: number,
+    w: number,
+    d: number,
+    alpha: number,
+    normal?: Vec3,
+  ) {
     const c = Math.cos(h),
       s = Math.sin(h)
     for (let i = 0; i < 4; i++) {
@@ -74,7 +83,8 @@ ${projection}
         pz = z + w * s * u + d * c * v
       vertices[cursor] = px
       uv[cursor++] = u
-      vertices[cursor] = y + (alpha > 0 ? 0 : elevation(px, pz))
+      const rise = normal ? ((x - px) * normal.x + (z - pz) * normal.z) / normal.y : 0
+      vertices[cursor] = y + (alpha > 0 ? rise : elevation(px, pz))
       uv[cursor++] = v
       vertices[cursor] = pz
       uv[cursor++] = alpha

@@ -6,6 +6,7 @@ import type { CompilationBudget } from '../world/compilation.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { infill } from './architecture/index.ts'
 import { lamps } from './architecture/lamps.ts'
+import { bakerShot } from './baker-shot.ts'
 import { blocks } from './blocks.ts'
 import { type BusCamera, type Direction, viewpoints } from './cameras.ts'
 import { contacts } from './contact.ts'
@@ -89,7 +90,7 @@ export async function buildCity(
     const rail = await railway(city, service, background)
     const occlusion = contacts(app, detail)
     if (background) await background()
-    const passengers = crowd(app, light, bus, service, occlusion, face)
+    const passengers = await crowd(app, light, bus, service, occlusion, face, background)
     if (background) await background()
     const traffic = services(city, service, occlusion)
     await next()
@@ -136,6 +137,10 @@ export async function buildCity(
     if (preheat)
       warm(app, root, hdr, { rear, detail, sun: light.sun.light.light, reflected: reflect.layer }, preheat)
     const view = viewpoints(app, camera)
+    const portrait =
+      import.meta.env.DEV && new URLSearchParams(location.search).has('baker')
+        ? bakerShot(camera, bus.front)
+        : undefined
     function update(
       run: BusView,
       mode: BusCamera,
@@ -154,10 +159,11 @@ export async function buildCity(
       }
       const eye = bus.update(run, mode === 'cab' || mode === 'kerb', mode === 'saloon', idleSeconds)
       view(run, eye, mode, look, direction)
+      const baker = passengers()
+      if (direction === 'replay' && !look) portrait?.(run, baker)
       if (pan) camera.rotate(0, -pan, 0)
       if (tilt) camera.rotateLocal(tilt, 0, 0)
       if (camera.camera && zoom !== 1) camera.camera.fov = Math.min(105, camera.camera.fov / zoom)
-      passengers()
       traffic()
       wave()
       occlusion.submit()
