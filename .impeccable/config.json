@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-12-19T16:59:35.778Z",
         "reason": "Agent: the two title styles use a 4 px downward, low-opacity dark brown shadow for legibility over scene artwork in game/src/style.css:924. The live sunrise and Bangkok loading screens show white lettering on scenery, without a luminous halo."
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "game/index.html"
+        ],
+        "createdAt": "2026-12-19T17:13:32.955Z",
+        "reason": "Agent: .load-track::after moves an empty gradient inside a 3 px indeterminate loading bar. The progress bar is aria-hidden, the status text is stationary and reduced-motion mode disables the animation. Both indicators predate the rules 14 change."
       }
     ]
   }
