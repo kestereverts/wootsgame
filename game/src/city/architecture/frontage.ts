@@ -68,13 +68,14 @@ function fanlight(b: Batch, detail: Batch, x: number, y: number, width: number, 
       edge(j + 0.978, h, z),
       edge(j + 0.978, 0, z),
     )
+    // The arch runs right to left. Crossing the bar ends cancels the normals on the shared diagonal.
     if (j % 2 === 1)
       detail.face(
         brass,
         [x - 0.023, y, -0.266],
         [x + 0.023, y, -0.266],
-        edge(j + 0.562, 0, -0.266),
         edge(j + 0.438, 0, -0.266),
+        edge(j + 0.562, 0, -0.266),
       )
   }
 }
