@@ -1,9 +1,11 @@
+import { isBaker } from '../city/baker-steps.ts'
 import { expressX, railZ } from '../city/timetable.ts'
 import { angle } from '../simulation/articulation.ts'
 import { automaticGear, type BusView, revs } from '../simulation/bus.ts'
 import { throttle } from '../simulation/commands.ts'
 import { hz } from '../simulation/harvest.ts'
 import { frontDoor } from '../simulation/passengers.ts'
+import { bakerFootsteps } from './baker.ts'
 import { transmission, unit } from './drive.ts'
 import { cues, type Stage } from './voices.ts'
 
@@ -22,6 +24,7 @@ export function service(stage: Stage) {
   const bellows = stage.local(cues.shared.spring, -0.21, stage.action)
   const cabin = stage.local(bank.interior, 0.15, stage.action)
   const steps = [bank.step, bank.sole, bank.heel, bank.shuffle] as const
+  const baker = bakerFootsteps(stage)
   const engine = transmission(false)
   let previous = 0,
     speed = 0,
@@ -84,8 +87,10 @@ export function service(stage: Stage) {
       }
       if (service === 'rising') stage.shot(t, cues.shared.bump, 0.183, 0.82)
     }
+    baker(t, run, cab)
     if (state === 'boarding' || service === 'boarding') {
       for (const r of run.passengers.riders) {
+        if (isBaker(r)) continue
         if (r.event !== stop || r.end <= previous || r.end > ticks || ticks - r.end > hz * 0.18) continue
         const rate = 0.84 + ((r.seat * 5 + stop) % 7) * 0.055
         const x = r.door === frontDoor ? 0.51 : 0.14

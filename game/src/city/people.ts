@@ -5,6 +5,9 @@ import { doorZ, homeDoor } from '../simulation/passengers.ts'
 import { elevation, smooth, stops } from '../simulation/streets.ts'
 import { face, readHead, ring } from '../world/faces.ts'
 import { Batch, draw, shade } from '../world/mesh.ts'
+import { bakerModel } from './baker-model.ts'
+import { BakerRig } from './baker-rig.ts'
+import { isBaker } from './baker-steps.ts'
 import type { Contacts } from './contact.ts'
 import type { fleet } from './fleet.ts'
 import type { CityLight } from './sun.ts'
@@ -16,7 +19,7 @@ const skins = [0xe8a97a, 0x9c5e40, 0xc28357, 0xffccb0, 0x83533c, 0xe89c70]
 const hair = [0x382824, 0x74513d, 0xc8b48f, 0x2d2726, 0x38241e, 0x302722, 0xb68449]
 function figure(b: Batch, id: number, head: ReturnType<typeof readHead>) {
   const baker = id <= 8
-  const apron = baker && (id === 1 || id === 4 || id === 7),
+  const apron = baker && (id === 4 || id === 7),
     late = id > 8 && id <= 24
   const bakerCloth = [0xe9dac7, 0xf5ebca, 0x546371, 0x8c534c, 0x45736e, 0x354858, 0xffddb4, 0x7d583d]
   const skin = skins[id % skins.length] ?? 0xcc986e
@@ -148,20 +151,6 @@ function figure(b: Batch, id: number, head: ReturnType<typeof readHead>) {
     )
     b.box(shade(coat, 0.715), x, 0.861, -0.012, 0.094, 0.035, 0.114)
     b.pole(skin, [x, 0.865, -0.012], [x, 0.763, -0.02], 0.041, 0.033, 6)
-    if (s < 0 && id === 1) {
-      for (let j = 0; j < 3; j++)
-        b.box(
-          j === 1 ? 0xb9c3be : 0xf9eedf,
-          x - 0.037,
-          0.909,
-          -0.138 - j * 0.023,
-          0.183,
-          0.163,
-          0.052,
-          0.04,
-          0.9,
-        )
-    }
     end()
     ring(
       b,
@@ -225,7 +214,12 @@ type Pose = {
 function stance(): Pose {
   return { x: 0, y: 0, z: 0, h: 0, walk: 0, sit: 0, lean: 0, stride: 0, turn: 0, sway: 0 }
 }
-function meshCrowd(app: AppBase, m: CityLight, figures: Figure[], b: Batch) {
+function meshCrowd(
+  app: AppBase,
+  m: CityLight,
+  figures: (Figure | ReturnType<typeof bakerModel>)[],
+  b: Batch,
+) {
   const source = b.mesh(app)
   const normals: number[] = []
   source.getNormals(normals)
@@ -284,8 +278,7 @@ function meshCrowd(app: AppBase, m: CityLight, figures: Figure[], b: Batch) {
         foot = walk * stretch * 0.164 * Math.cos(cycle * 6.283)
         arm = 0.36 * sit - forward * 1.12 + 0.043 * side
       }
-      const carrying = person.id === 1 && side === -1
-      const elbow = arm + 0.214 + 0.636 * sit + (carrying ? 1.218 * (1 - sit) : 0)
+      const elbow = arm + 0.214 + 0.636 * sit
       const tilt = leg ? thigh : knee ? shin : shoe ? foot : upper ? arm : lower ? elbow : lean
       const sin = Math.sin(tilt),
         cos = Math.cos(tilt)
@@ -333,7 +326,10 @@ function meshCrowd(app: AppBase, m: CityLight, figures: Figure[], b: Batch) {
         pose = poses[i]
       if (!p || !pose) continue
       const on = pose.y > -80 && Math.hypot(pose.x - run.x, pose.z - run.z) < 87
-      if (on) rig(p, pose)
+      if (on) {
+        if ('animate' in p) p.animate(coords, normals, vertices, ns)
+        else rig(p, pose)
+      }
       if (visible[i] !== on) {
         changed = true
         visible[i] = on
@@ -551,12 +547,18 @@ export function crowd(
 ) {
   const b = new Batch()
   const head = readHead(bytes)
+  const baker = new BakerRig()
   const riders = run.passengers.riders.map((r, i) => {
     const chair = rig.model.findByName(`Seat ${String(r.seat).padStart(2, '0')}`)
     if (!chair) throw new Error('Unassigned seat')
     const seat = chair.getLocalPosition().clone()
     if (r.seat === 17 || r.seat === 18) seat.x += 0.22
-    return { r, seat, pose: stance(), figure: figure(b, i + 1, head) }
+    return {
+      r,
+      seat,
+      pose: stance(),
+      figure: isBaker(r) ? bakerModel(b, head, baker) : figure(b, i + 1, head),
+    }
   })
   const pavement = Array.from({ length: 11 }, stance)
   const cluster = meshCrowd(
@@ -569,6 +571,14 @@ export function crowd(
   return () => {
     for (const item of riders) {
       const { r, pose } = item
+      if (isBaker(r)) {
+        baker.update(run, r, rig, item.seat, occlusion)
+        const p = baker.pelvis.origin
+        pose.x = p.x
+        pose.y = baker.path.visible ? p.y : -500
+        pose.z = p.z
+        continue
+      }
       passenger(pose, item.seat, r, run, rig)
       if (
         pose.y > -80 &&
@@ -583,5 +593,6 @@ export function crowd(
     }
     streetLife(pavement, run, occlusion)
     cluster.update(poses, run)
+    return baker
   }
 }

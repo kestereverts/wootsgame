@@ -26,6 +26,7 @@ import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { declarations, skyFunctions, vertexWGSL } from '../world/sky.ts'
+import { bakerLight } from './baker-light.ts'
 import { altitude, azimuth } from './daylight.ts'
 import type { CityMaps } from './index.ts'
 import { cabin, indirect, shopLight, type volumes } from './indirect.ts'
@@ -605,7 +606,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
 `,
     { textures: { tarmac: maps.asphalt } },
   )
-  const passengers = material('Passengers', '', { interior: true })
+  const passengers = material('Passengers', bakerLight, { interior: true })
   const solid = material('Street furniture', 'if (vVertexColor.a<0.5)  { color+=litArgs_albedo*6.37; }')
   for (const m of materials) m.update()
   const mist = app.graphicsDevice.scope.resolve('luxMist')
