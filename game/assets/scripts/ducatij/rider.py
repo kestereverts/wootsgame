@@ -1,6 +1,7 @@
 """Tailored road leathers, structured race boots, hand contacts and aero helmet."""
 
 from math import cos, sin, tau, pi
+from mathutils.bvhtree import BVHTree
 from fabrication import (
     Panel,
     group,
@@ -45,7 +46,7 @@ def legs(body):
 
     for s in (-1, 1):
         boot = Panel("Boot " + ("L" if s < 0 else "R"), body, rubber)
-        bx = s * 0.212
+        bx = s * 0.224
         boot.form(
             INK,
             [
@@ -89,6 +90,11 @@ def legs(body):
         boot.oval_tube(LEATHER_INK, [p4, p5], [(0.063, 0.0695), (0.064, 0.070)], 18, guide=X)
 
         boot.use(carbon)
+        for i in range(3):
+            boot.strip(0x434855, [
+                (bx + dx, 0.411 + 0.013 * i, -0.306 - 0.007 * i - abs(dx) * 0.22)
+                for dx in (-0.037, 0, 0.037)
+            ], 0.006, (0, 0.36, 0.93), thickness=0.002)
         boot.oval_tube(
             CARBON_DEEP,
             [(bx, 0.398, -0.336), (bx, 0.428, -0.344), (bx, 0.462, -0.372)],
@@ -99,9 +105,9 @@ def legs(body):
         boot.pipe(
             CARBON_DEEP,
             [
-                (s * 0.252, 0.402, -0.352),
-                (s * 0.262, 0.444, -0.386),
-                (s * 0.268, 0.504, -0.448),
+                (s * 0.264, 0.402, -0.352),
+                (s * 0.274, 0.444, -0.386),
+                (s * 0.280, 0.504, -0.448),
             ],
             0.0085,
             8,
@@ -121,10 +127,10 @@ def legs(body):
         boot.shell_patch(CARBON_DEEP, shin_guard, thickness=0.006, out=(0, 0.65, -0.76))
 
         boot.use(metal)
-        boot.rod(ALLOY, (s * 0.258, 0.444, -0.386), (s * 0.268, 0.444, -0.386), 0.013, 12)
-        boot.bolt((s * 0.267, 0.444, -0.386), s, 0.005)
-        boot.box(ALLOY, (s * 0.270, 0.514, -0.474), (0.008, 0.014, 0.028), 0.002)
-        boot.box(TI_LIGHT, (s * 0.248, 0.396, -0.506), (0.012, 0.020, 0.042), 0.004)
+        boot.rod(ALLOY, (s * 0.270, 0.444, -0.386), (s * 0.280, 0.444, -0.386), 0.013, 12)
+        boot.bolt((s * 0.279, 0.444, -0.386), s, 0.005)
+        boot.box(ALLOY, (s * 0.282, 0.514, -0.474), (0.008, 0.014, 0.028), 0.002)
+        boot.box(TI_LIGHT, (s * 0.260, 0.396, -0.506), (0.012, 0.020, 0.042), 0.004)
         boot.finish()
 
         thigh_pts = [
@@ -182,6 +188,48 @@ def legs(body):
     seat.finish()
 
 
+def waistband(suit):
+    # The upper row is sewn to the kidney panel. Leave the bound lower edge and tabs free.
+    rows = []
+    for y, z, w, d in [
+        (0.984, -0.456, 0.156, 0.132), (0.969, -0.445, 0.161, 0.139),
+        (0.945, -0.429, 0.161, 0.139), (0.925, -0.412, 0.165, 0.138),
+        (0.911, -0.402, 0.161, 0.131),
+    ]:
+        rows.append([(w * sin(a), y - 0.009 * cos(a), z + d * cos(a))
+                     for a in ((i - 8) * 0.203 for i in range(17))])
+    suit.shell_patch(0x2F3342, rows, 0.006, Z)
+    suit.pipe(INK, rows[-1], 0.0045, 6)
+    for s in (-1, 1):
+        path = [
+            (s * 0.164, 0.947, -0.408), (s * 0.159, 0.946, -0.365),
+            (s * 0.139, 0.942, -0.331), (s * 0.107, 0.940, -0.305),
+            (s * 0.090, 0.937, -0.287),
+        ]
+        suit.strip(0x471323, path, 0.034, (s * 0.56, 0.14, 0.8), thickness=0.004)
+        suit.strip(RED, path, 0.022, (s * 0.56, 0.14, 0.8), offset=0.003)
+        suit.use(metal)
+        suit.fastener(path[3], (s * 0.65, 0.12, 0.75), 0.006, 0.005)
+        suit.use(leather)
+        suit.pipe(0x707786, [(s * 0.068, 1.091, -0.422), (s * 0.101, 1.154, -0.459),
+                             (s * 0.114, 1.244, -0.532), (s * 0.099, 1.313, -0.597),
+                             (s * 0.056, 1.359, -0.689)], 0.0034, 6)
+
+
+def chevron(suit, back, side, color, route):
+    # Project both edges onto the stitched jacket and hump, including the step at the armour.
+    grid = []
+    for x, y in route:
+        row = []
+        for dy in (-0.007, 0.007):
+            hit = back.ray_cast((side * x, y + dy, 0), -Z)[0]
+            if hit is None:
+                raise ValueError("Chevron extends past the shoulder")
+            row.append(hit + Z * 0.003)
+        grid.append(row)
+    suit.shell_patch(color, grid, thickness=0.002, out=Z)
+
+
 def jacket(person):
     suit = Panel("Storm jacket", person, leather)
 
@@ -211,9 +259,10 @@ def jacket(person):
         24,
     )
 
-    for k in range(7):
-        yf = 0.943 + k * 0.018
-        zf = -0.293 - k * 0.015
+    waistband(suit)
+    for k in range(6):
+        yf = 0.970 + k * 0.018
+        zf = -0.302 - k * 0.018
         suit.oval_tube(
             INK,
             [
@@ -268,6 +317,9 @@ def jacket(person):
             ring.append((wh * sx, yh, zh - dh * sz))
         hump_rings.append(ring)
     suit.stack(CARBON_DEEP, hump_rings)
+    back = BVHTree.FromPolygons(
+        [Vector((x, z, -y)) + suit.pivot for x, y, z in suit.points], suit.faces
+    )
 
     p_bot = Vector((0, 1.148, -0.430))
     p_top = Vector((0, 1.318, -0.552))
@@ -323,20 +375,15 @@ def jacket(person):
                     0.0011,
                     4,
                 )
-        milk_v = [
-            (s * 0.014, 1.132, -0.412),
-            (s * 0.068, 1.188, -0.446),
-            (s * 0.134, 1.224, -0.506),
-            (s * 0.194, 1.236, -0.586),
-        ]
-        suit.strip(MILK, milk_v, 0.013, (s * 0.32, 0.56, 0.76), offset=0.0045, thickness=0.0022)
-
-        red_v = [
-            (s * 0.018, 1.102, -0.398),
-            (s * 0.078, 1.158, -0.442),
-            (s * 0.144, 1.196, -0.508),
-        ]
-        suit.strip(HOT, red_v, 0.015, (s * 0.28, 0.54, 0.79), offset=0.0045, thickness=0.0022)
+        chevron(suit, back, s, MILK, [
+            (0.014, 1.132), (0.049, 1.168), (0.068, 1.188), (0.084, 1.197),
+            (0.097, 1.204), (0.103, 1.207), (0.108, 1.210), (0.112, 1.212),
+            (0.124, 1.218), (0.134, 1.224), (0.160, 1.230), (0.177, 1.235), (0.187, 1.238),
+        ])
+        chevron(suit, back, s, HOT, [
+            (0.018, 1.103), (0.061, 1.142), (0.078, 1.158), (0.088, 1.164),
+            (0.099, 1.171), (0.104, 1.174), (0.109, 1.177), (0.117, 1.182), (0.151, 1.202),
+        ])
 
         seam_side = [
             (s * 0.128, 1.018, -0.412),
@@ -381,6 +428,20 @@ def jacket(person):
         sleeve.ball(CARBON_DEEP, (s * 0.304, 1.008, -0.858), (0.052, 0.054, 0.060), 14)
         sleeve.use(leather)
 
+        for i in range(4):
+            y = 1.170 - i * 0.021
+            x = 0.251 + i * 0.008
+            z = -0.710 - i * 0.010
+            sleeve.oval_tube(
+                0x34394B, [(s * (x + dx), y + dy, z + dz)
+                           for dx, dy, dz in [(-0.049, 0.013, -0.019), (-0.021, 0, -0.004),
+                                               (0.014, -0.007, -0.003), (0.05, 0, -0.031)]],
+                [0.002, 0.0065, 0.005, 0.002], 5, guide=Y,
+            )
+        sleeve.strip(RED, [
+            (s * 0.260, 1.214, -0.69), (s * 0.292, 1.174, -0.726),
+            (s * 0.330, 1.108, -0.776), (s * 0.345, 1.055, -0.816),
+        ], 0.012, (s * 0.84, 0.05, 0.54), thickness=0.002)
         sleeve.strip(
             MILK,
             [
@@ -481,7 +542,7 @@ def jacket(person):
 def helmet(person):
     head = group("Head", person, (0, 1.399, -0.858), "06 · Helmet")
     lid = Panel("Helmet", head, lacquer)
-    visor = Panel("Iridium visor", head, shield)
+    visor = Panel("Iridium visor", head, shield, (0, 1.498, -0.910))
 
     shell_rows = [
         (1.366, -0.946, 0.104, 0.154),
@@ -587,6 +648,20 @@ def helmet(person):
             row.append((x_p, y_p, z_p + flare * 0.35 * edge_fade))
         spoiler_grid.append(row)
     lid.shell_patch(RED, spoiler_grid, thickness=0.0055, out=(0, 0.35, 0.94))
+    lid.use(carbon)
+    for s in (-1, 1):
+        outlet = [
+            (s * 0.011, 1.519, -0.711), (s * 0.043, 1.518, -0.729),
+            (s * 0.084, 1.527, -0.758), (s * 0.116, 1.545, -0.803),
+        ]
+        lid.oval_tube(INK, outlet, [(0.007, 0.005), (0.012, 0.010), (0.010, 0.009), (0.003, 0.002)],
+                      7, guide=Y)
+        lid.strip(0x4F5360, [(x, y + 0.006, z + 0.007) for x, y, z in outlet],
+                  0.0055, (s * 0.42, 0.26, 0.87))
+        lid.strip(INK, [shell_pt(y, s * a, 0.0027) for y, a in
+                        [(1.438, 1.8), (1.439, 2.24), (1.44, 2.7), (1.44, pi)]],
+                  0.008, (s * 0.65, 0.04, 0.76))
+    lid.use(lacquer)
 
     for s in (-1, 1):
         stripe_grid = []
@@ -633,6 +708,10 @@ def helmet(person):
     lid.use(carbon)
     lid.panel(CARBON_DEEP, (0, 1.470, -0.742), 0.132, 0.042, 0.018, 0.011, lip=0.003)
     lid.text(MILK, "404", (0, 1.470, -0.731), 0.025, width=0.070)
+    lid.use(metal)
+    for s in (-1, 1):
+        lid.fastener((s * 0.054, 1.47, -0.733), Z, 0.004)
+    lid.use(carbon)
     lid.box(CARBON_DEEP, (0, 1.404, -1.116), (0.070, 0.028, 0.016), 0.005)
     lid.box(SLATE, (0, 1.404, -1.124), (0.048, 0.008, 0.004), 0.001)
 

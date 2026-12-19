@@ -7,6 +7,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fabrication import bike, blender, group, collection, REAR, NECK
+from drive import suspension
 from chassis import wheel, swingarm, fork, engine
 from bodywork import tank, nose, tail
 from rider import rider
@@ -122,6 +123,7 @@ def build(path):
     sliders = fork(steering)
     front = wheel(sliders, True)
     engine(body)
+    suspension(body, arm)
     carapace = group("Vermilion", body, REAR, "04 · Bodywork")
     tank(carapace)
     nose(carapace)
