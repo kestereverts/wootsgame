@@ -98,8 +98,8 @@ await inspect(async (page) => {
       const sceneSizes = new Map<number, { width: number; height: number; frames: number }>()
       const context = document.querySelector('canvas')?.getContext('webgpu')
       if (!(context instanceof GPUCanvasContext)) throw new Error('Missing WebGPU canvas')
-      const device = context.getConfiguration()?.device
-      if (!device) throw new Error('Missing WebGPU device for triangle measurement')
+      const device: unknown = context.getConfiguration?.()?.device ?? Reflect.get(app.graphicsDevice, 'wgpu')
+      if (!(device instanceof GPUDevice)) throw new Error('Missing WebGPU device for triangle measurement')
       const counter = window.countTriangles(device, !!window.profileRun && !city)
       window.profileRun?.start()
       await new Promise<void>((resolve, reject) => {
@@ -114,9 +114,11 @@ await inspect(async (page) => {
           else sceneSizes.set(target.width, { width: target.width, height: target.height, frames: 1 })
           const elapsed = clock?.textContent ?? ''
           const seconds = Number(elapsed.slice(0, 2)) * 60 + Number(elapsed.slice(3))
+          // PlayCanvas publishes this counter as stats.drawCallCount at the start of the next tick.
+          const drawCalls = app.graphicsDevice._drawCallsPerFrame
           const peak = peaks[mode]
           if (peak) {
-            peak.draws = Math.max(peak.draws, app.stats.drawCallCount)
+            peak.draws = Math.max(peak.draws, drawCalls)
             if (ms > peak.worst) {
               peak.atSeconds = seconds
               peak.worst = ms
@@ -125,7 +127,7 @@ await inspect(async (page) => {
             if (ms > 50) peak.hitches++
           }
           frames.push(ms)
-          draws.push(app.stats.drawCallCount)
+          draws.push(drawCalls)
           frameModes.push(mode)
           counter.sample()
           textures = Math.max(textures, app.stats.vramTextureBytes)
@@ -205,6 +207,7 @@ await inspect(async (page) => {
   }
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
+  assert.ok((result.draws[0] ?? 0) > 0, 'Missing PlayCanvas draw counts')
   assert.ok((result.triangles[0] ?? 0) > 0)
   if (!city) assert.ok(result.indirectDraws && result.indirectTriangles, 'Missing submitted wheat')
   const p95 = result.frameMs[1] ?? Infinity
