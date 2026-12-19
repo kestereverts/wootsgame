@@ -24,7 +24,7 @@ import {
   TONEMAP_NONE,
   WebgpuGraphicsDevice,
 } from 'playcanvas'
-import type { CompilationBudget } from '../world/compilation.ts'
+import { CompilationBudget } from '../world/compilation.ts'
 
 // PlayCanvas creates a WebGPU pipeline on the first draw. Compiling a shader
 // alone misses the vertex layout, depth, sample count and blend state.
@@ -61,9 +61,12 @@ export function warm(
     }
     app.renderer._shadowRendererDirectional.prepareShadowMap(sun)
   }
+  const resumed = sun && !budget ? new CompilationBudget() : undefined
+  let schedule = budget
   let pending = 0
   async function compile(gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) {
     pending++
+    const policy = schedule
     const start = performance.now()
     const frame = app.frame
     try {
@@ -73,7 +76,7 @@ export function warm(
       return null
     } finally {
       pending--
-      budget?.completed(start, performance.now(), app.frame - frame, night)
+      policy?.completed(start, performance.now(), app.frame - frame, night)
     }
   }
   // The pinned PlayCanvas patch uses the normal pipeline key and descriptor,
@@ -218,9 +221,6 @@ export function warm(
       if ((!night && worldLayer) || component.layers.includes(secondary.rear)) mirror.add(item, key)
     }
   }
-  // Practice has a loading screen. Batch its requests while the clock is stopped.
-  // A connected run shares the GPU with the current job and can only spare one.
-  const batch = budget ? 1 : 12
   return new Promise<void>((resolve) => {
     let index = 0
     function stop() {
@@ -235,7 +235,10 @@ export function warm(
     }
     function advance() {
       if (!root.enabled) {
-        if (budget && !budget.ready(performance.now())) return
+        // A cancelled practice load can outlive the curtain and overlap a new harvest.
+        if (resumed) schedule = world?.meshInstances.length ? resumed : undefined
+        if (schedule && !schedule.ready(performance.now())) return
+        const batch = schedule ? 1 : 12
         let remaining = batch
         while (index < stages.length && pending < batch && remaining > 0) {
           if (stages[index]?.draw()) remaining--
