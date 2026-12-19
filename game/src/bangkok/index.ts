@@ -250,8 +250,8 @@ export async function buildBangkok(
       get prepared() {
         return prepared
       },
-      warm(q: Quality, budget?: CompilationBudget) {
-        if (warmed !== q) {
+      async warm(q: Quality, budget?: CompilationBudget) {
+        if (warmed !== q || !(await prepared)) {
           warmed = q
           prepared = prepared.then(() => prepare(q, budget))
         }

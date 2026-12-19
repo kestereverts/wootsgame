@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { currentNight, currentSpeedrun, night } from './bangkok-route.ts'
-import { inspect, sceneReady } from './preview.ts'
+import { inspect, sceneReady, speedrunReady } from './preview.ts'
 
 const record = currentSpeedrun()
 const key = recordKey(record.mode, record.seed)
@@ -89,6 +89,7 @@ await inspect(
     assert.equal(await page.locator('#resultTime').textContent(), time(record.ticks))
     assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), JSON.stringify(record))
     await click('retry')
+    await speedrunReady(page)
     assert.equal(await page.locator('#transport').isVisible(), false)
     await page.keyboard.down('w')
     await advance(1)

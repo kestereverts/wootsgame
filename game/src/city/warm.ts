@@ -46,7 +46,7 @@ export function warm(
   const device = app.graphicsDevice
   const queue = compilationQueue(device)
   const world = app.scene.layers.getLayerById(LAYERID_WORLD)
-  if (!world) return Promise.resolve()
+  if (!world) return Promise.resolve(false)
   const unlit = new Layer()
   const night = 'pass' in secondary
   // Shadow bias is baked into the WebGPU pipeline. The active field sun has a different bias.
@@ -244,7 +244,7 @@ export function warm(
       yield
     }
   }
-  return new Promise<void>((resolve) => {
+  return new Promise<boolean>((resolve) => {
     let steps = prepare()
     let done = false
     const restored = device.on('devicerestored', () => {
@@ -260,7 +260,8 @@ export function warm(
       app.off('destroy', stop)
       steps.return()
       for (const stage of stages) stage?.destroy()
-      resolve()
+      // Seeking a replay can make the scene visible before every stage has run.
+      resolve(done && !pending)
     }
     function request() {
       if (!app.autoRender && (!budget || budget.foreground)) app.renderNextFrame = true

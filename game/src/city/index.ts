@@ -152,7 +152,7 @@ export async function buildCity(
       sun.shadowMap = null
     }
     const rewarm = async (target: boolean) => {
-      if (target === hdr) return prepared
+      if (target === hdr && (await prepared)) return
       hdr = target
       if (light.sun.light) light.sun.light.castShadows = true
       prepared = warm(app, root, hdr, layers)
