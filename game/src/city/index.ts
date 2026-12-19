@@ -149,7 +149,7 @@ export async function buildCity(
       const eye = bus.update(run, mode === 'cab' || mode === 'kerb', mode === 'saloon')
       view(run, eye, mode, look, direction)
       const baker = passengers()
-      if (direction === 'replay' && mode === 'chase' && !look) portrait?.(run, baker)
+      if (direction === 'replay' && !look) portrait?.(run, baker)
       if (pan) camera.rotate(0, -pan, 0)
       if (tilt) camera.rotateLocal(tilt, 0, 0)
       if (camera.camera && zoom !== 1) camera.camera.fov = Math.min(105, camera.camera.fov / zoom)

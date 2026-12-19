@@ -147,12 +147,16 @@ class Foot {
       (this.ankle.x - this.centre.x) * Math.sin(this.heading)
 
     const beneath = f < 0.5 ? from : end
-    const height = Math.abs(shoe.origin.y - beneath.origin.y)
-    const fade = 1 - smooth(height / 0.119)
+    const n = beneath.up,
+      base = beneath.origin
+    const plane = base.y + ((base.x - shoe.origin.x) * n.x + (base.z - shoe.origin.z) * n.z) / n.y
+    const height = Math.abs(shoe.origin.y - plane)
+    const crossing = current.support !== target.support
+    const fade = 1 - smooth(Math.max(height / 0.119, crossing ? arc * 1.68 : 0))
     if (fade > 0)
       shadows.place(
         shoe.origin.x,
-        beneath.origin.y + 0.004,
+        plane + 0.004,
         shoe.origin.z,
         Math.atan2(shoe.right.z, shoe.right.x),
         0.111 + height * 0.32,

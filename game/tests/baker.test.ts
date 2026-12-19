@@ -22,20 +22,30 @@ function bakery(gap = 0.145, door = frontDoor) {
     section.setPosition(stops[0].kerb.x - 1.275 - gap, floor + 0.28, bus.z)
     section.setEulerAngles(0, 0, (-rollAngle * 180) / Math.PI)
   }
-  const shadows = { place() {}, submit() {} }
+  const stamps: number[] = []
+  const shadows = {
+    place(_x: number, y: number) {
+      stamps.push(y)
+    },
+    submit() {},
+  }
   const pose = (t: number) => {
+    stamps.length = 0
     bus.ticks = t
     rig.update(bus, rider, frame, seat, shadows)
   }
   function local(p: Vec3, section = frame.front) {
     return new Mat4().invert(section.getWorldTransform()).transformPoint(p)
   }
-  return { bus, rider, pose, rig, frame, local, floor }
+  return { bus, rider, pose, rig, frame, local, floor, stamps }
 }
 
 test('Two supports at the sill, then a grip that stays on the sprung pole during pull-away', () => {
-  const { rig, pose, local, frame, floor, bus } = bakery()
+  const { rig, pose, local, frame, floor, bus, stamps } = bakery()
+  pose(241)
+  expect(stamps).toHaveLength(1)
   pose(256)
+  expect(stamps).toHaveLength(2)
   expect(rig.left.sole.origin.y - floor).toBeCloseTo(0.128, 5)
   const sill = local(rig.right.sole.origin)
   expect(sill.y).toBeCloseTo(0.0025, 5)
