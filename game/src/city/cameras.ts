@@ -1,7 +1,7 @@
 import { type AppBase, type Entity, Vec3 } from 'playcanvas'
 import { rollAngle } from '../simulation/articulation.ts'
 import type { BusView } from '../simulation/bus.ts'
-import { elevation, halfRoad, roadDistance, smooth } from '../simulation/streets.ts'
+import { elevation, halfRoad, roadDistance, smooth, stops } from '../simulation/streets.ts'
 import type { CameraMode } from '../world/cameras.ts'
 
 export type BusCamera = CameraMode | 'scenic' | 'saloon' | 'kerb'
@@ -24,13 +24,14 @@ export function viewpoints(app: AppBase, camera: Entity) {
     height: number,
     lead: number,
     orbitLimit?: number,
+    chaseLimit = 5.99,
   ) {
     const dx = Math.sin(heading),
       dz = -Math.cos(heading)
     let cx = x - distance * dx,
       cz = z - distance * dz
     const gap = roadDistance(cx, cz, road)
-    const clearance = orbitLimit ?? 5.99
+    const clearance = orbitLimit ?? chaseLimit
     if (gap > clearance && Number.isFinite(gap)) {
       const move = gap - clearance
       if (orbitLimit !== undefined) {
@@ -68,11 +69,20 @@ export function viewpoints(app: AppBase, camera: Entity) {
     const directed = mode === 'chase' && !look && direction !== 'manual'
     const scenic = (mode === 'scenic' && !look) || (directed && direction === 'replay')
     const atStop = Math.abs(run.along) < 19 && Math.abs(run.side) < 5 && b.speed === 0
-    const opening = directed && !run.stop && run.service !== 'rising' && run.service !== 'closing'
+    const opening =
+      directed &&
+      !run.stop &&
+      (!run.revisedStops ||
+        (Math.abs(run.along) < 3 && run.service !== 'driving' && run.service !== 'stopping')) &&
+      run.service !== 'rising' &&
+      run.service !== 'closing'
     if (!look)
       platform =
         opening ||
-        (scenic && atStop && Math.abs(run.along) < 1.76 && (run.stop === 0 || run.service !== 'driving'))
+        (scenic &&
+          atStop &&
+          Math.abs(run.along) < 1.76 &&
+          ((!run.revisedStops && !run.stop) || run.service !== 'driving'))
     const portrait = Math.min(1.62, Math.max(1, 1.42 / aspect))
     if (mode === 'kerb') {
       camera.setPosition(eye)
@@ -137,15 +147,29 @@ export function viewpoints(app: AppBase, camera: Entity) {
     } else {
       const high = mode === 'high'
       const settle = run.stop === 0 && run.service === 'rising' ? smooth(run.kneel) : 0
+      // Frame the door side on approach. Use position so a departure or a
+      // change of target never snaps the camera back across the roof.
+      let framing = 0,
+        clearance = 5.99
+      if (run.revisedStops && !high) {
+        for (const stop of stops) {
+          const d = Math.hypot(x - stop.x, z - stop.z)
+          if (d >= 76) continue
+          framing = smooth((76 - d) / 46) * (1 - swing)
+          clearance += (stop.edge + 0.82 - clearance) * framing
+          break
+        }
+      }
       follow(
-        x,
+        x + 2.54 * framing * Math.cos(h),
         y,
-        z,
+        z + 2.54 * framing * Math.sin(h),
         h,
-        (high ? 10.4 : 20 + 4 * swing) * Math.max(1, Math.min(1.49, 1.14 / aspect)),
-        high ? 28 : 6.48 + settle * 0.9,
+        (high ? 10.4 : 20 + 4 * swing + 1.25 * framing) * Math.max(1, Math.min(1.49, 1.14 / aspect)),
+        high ? 28 : 6.48 + settle * 0.9 + framing * 2.72,
         (high ? 5.7 : 8) * (1 - swing),
         look ? halfRoad : undefined,
+        clearance,
       )
       lens.fov = high ? 56 : 49
     }

@@ -353,6 +353,7 @@ function game(
       ['watchSpeedrun4', best('speedrun', firstNightRules)],
       ['watchBangkok4', best('bangkok', firstNightRules)],
       ['watchSpeedrun3', best('speedrun', routeRules)],
+      ['watchBus3', best('bus', routeRules)],
       ['watchSpeedrun2', best('speedrun', originalRouteRules)],
       ['watchBus2', best('bus', originalRouteRules)],
     ])

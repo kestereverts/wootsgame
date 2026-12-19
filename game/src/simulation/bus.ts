@@ -1,3 +1,4 @@
+import { approachRules, avenueParking, beyondApproach, entries, stationCoach } from './approaches.ts'
 import {
   advance,
   angle,
@@ -55,6 +56,7 @@ export const serviceSpeed = 2,
 const closeGap = 1.2,
   endMargin = 1.5
 export const firstLanding = stopBox.start - endMargin - doorZ(frontDoor)
+export const firstRearLanding = stopBox.start - endMargin - doorZ(rearDoor)
 
 function originalSill(
   x: number,
@@ -134,6 +136,7 @@ type Obstruction =
   | 'redLight'
   | 'jointLimit'
   | 'parkedCoach'
+  | 'parkedCar'
   | 'trafficHit'
   | 'roadEnd'
   | 'frontLeft'
@@ -141,7 +144,13 @@ type Obstruction =
   | 'rearLeft'
   | 'rearRight'
 
-function boundary(x: number, z: number, h: number, extent: number): Obstruction | undefined {
+function boundary(
+  x: number,
+  z: number,
+  h: number,
+  extent: number,
+  revised: boolean,
+): Obstruction | undefined {
   const c = Math.cos(h),
     s = Math.sin(h)
   for (let sign = -1; sign <= 1; sign += 2) {
@@ -150,7 +159,11 @@ function boundary(x: number, z: number, h: number, extent: number): Obstruction 
       const px = x + d * s + sign * halfWidth * c,
         pz = z - d * c + sign * halfWidth * s
       if (px > 695.6 || (pz > 163 && px < 10)) return 'roadEnd'
-      if (roadDistance(px, pz) > halfRoad + bay(px, pz) + (extent < 0 && i > 4 ? 0.3 : 0)) {
+      const overhang = extent < 0 && i > 4 ? 0.3 : 0
+      const distance = roadDistance(px, pz)
+      if (
+        revised ? beyondApproach(px, pz, distance, overhang) : distance > halfRoad + bay(px, pz) + overhang
+      ) {
         if (extent > 0) return sign < 0 ? 'frontLeft' : 'frontRight'
         return sign < 0 ? 'rearLeft' : 'rearRight'
       }
@@ -241,6 +254,12 @@ export class Bus {
   get target() {
     return stops[this.stop] ?? stops[3]
   }
+  get revisedStops() {
+    return this.version === approachRules
+  }
+  get coach() {
+    return this.revisedStops ? stationCoach : parked
+  }
   get finished() {
     return this.service === 'finished'
   }
@@ -259,7 +278,7 @@ export class Bus {
     this.counter = this.ticks = this.travel = this.stop = this.kneel = this.door = this.doors = 0
     this.impact = this.recoveries = this.refused = this.horn = this.reply = 0
     this.service = 'driving'
-    const start = stops[0]
+    const start = this.revisedStops ? entries[0] : stops[0]
     this.x = start.x
     this.z = start.z
     Object.assign(this.checkpoint, start)
@@ -317,6 +336,18 @@ export class Bus {
     )
   }
 
+  private streetContact(x: number, z: number, h: number, tail: number): Obstruction | undefined {
+    const revised = this.revisedStops
+    const hit = boundary(x, z, h, 10.45, revised) ?? boundary(x, z, tail, -7.55, revised)
+    if (hit) return hit
+    if (this.blocked(x, z, h, tail, this.coach, stationCoach.half, stationCoach.width)) return 'parkedCoach'
+    if (revised && Math.abs(x - 535) < 25 && Math.abs(z + 82) < 62) {
+      for (const car of avenueParking)
+        if (this.blocked(x, z, h, tail, car, car.half, car.width)) return 'parkedCar'
+    }
+    return undefined
+  }
+
   private trafficStep() {
     const b = this.body
     for (const car of this.traffic) {
@@ -360,7 +391,7 @@ export class Bus {
 
   private drive(data: number) {
     const b = this.body
-    this.input.drive = this.stop ? throttle(data) : 0
+    this.input.drive = this.stop || this.revisedStops ? throttle(data) : 0
     this.input.turn = steering(data)
     this.input.brake = !!(data & Brake)
     const c = Math.cos(b.h),
@@ -379,8 +410,7 @@ export class Bus {
     let hit: Obstruction | undefined
     if (red) hit = 'redLight'
     else if (Math.abs(angle(p.h - p.tail)) > 0.84) hit = 'jointLimit'
-    else hit = boundary(x, z, p.h, 10.45) ?? boundary(x, z, p.tail, -7.55)
-    if (!hit && this.blocked(x, z, p.h, p.tail, parked, 5.7, 1.26)) hit = 'parkedCoach'
+    else hit = this.streetContact(x, z, p.h, p.tail)
     if (!hit)
       for (const car of this.traffic) {
         if (this.blocked(x, z, p.h, p.tail, car, car.half, car.width)) {
@@ -405,7 +435,7 @@ export class Bus {
       if (
         Math.abs(angle(this.road.h - b.h)) < 0.4 &&
         Math.hypot(this.target.x - x, this.target.z - z) > 34 &&
-        Math.hypot(parked.x - x, parked.z - z) > 18
+        Math.hypot(this.coach.x - x, this.coach.z - z) > 18
       ) {
         Object.assign(this.checkpoint, this.candidate)
         Object.assign(this.candidate, this.road)
@@ -419,23 +449,20 @@ export class Bus {
     const b = this.body
     halt(b)
     b.steer = b.roll = b.rearRoll = b.pitch = b.rollRate = b.rearRollRate = b.pitchRate = 0
-    const p = this.checkpoint
-    let fallback = this.stop === 0
-    if (this.missed && this.stop) {
+    const entry = this.revisedStops && (!this.stop || this.missed) ? entries[this.stop] : undefined
+    const p = entry ?? this.checkpoint
+    let fallback = this.stop === 0 && !entry
+    if (this.missed && this.stop && !entry) {
       const h = this.target.h
       p.h = h
       p.x = this.target.x - 25 * Math.sin(h) - 0.45 * Math.cos(h)
       p.z = this.target.z + 25 * Math.cos(h) - 0.45 * Math.sin(h)
     }
-    if (
-      boundary(p.x, p.z, p.h, 10.45) ||
-      boundary(p.x, p.z, p.h, -7.55) ||
-      this.blocked(p.x, p.z, p.h, p.h, parked, 5.7, 1.26)
-    )
-      fallback = true
+    if (this.streetContact(p.x, p.z, p.h, p.h)) fallback = true
     for (const car of this.traffic)
       if (this.blocked(p.x, p.z, p.h, p.h, car, car.half, car.width)) fallback = true
     const safe = fallback ? (stops[Math.max(0, this.stop - 1)] ?? stops[0]) : p
+    if (entry) Object.assign(this.checkpoint, safe)
     this.x = safe.x
     this.z = safe.z
     b.tail = b.h = safe.h
@@ -450,7 +477,7 @@ export class Bus {
   private serve(request: number) {
     const open = !!(request & Header)
     const lower = !!(request & Pipe)
-    const assist = this.version === routeRules
+    const assist = this.version !== originalRouteRules
     const b = this.body
     halt(b)
     b.braking = true
@@ -536,7 +563,7 @@ export class Bus {
         } else if (
           request &&
           this.aligned &&
-          this.version === routeRules &&
+          this.version !== originalRouteRules &&
           Math.abs(b.speed) <= serviceSpeed &&
           (data & Brake || b.speed * throttle(data) <= 0)
         ) {
@@ -552,7 +579,7 @@ export class Bus {
         this.finishStop(request)
         break
       case 'lowering':
-        if (this.version === routeRules && e && this.openQueued) this.closeQueued = true
+        if (this.version !== originalRouteRules && e && this.openQueued) this.closeQueued = true
         this.openQueued ||= e
         this.kneel = ++this.counter / lowerTime
         this.checkDoors()
