@@ -47,7 +47,20 @@ export function warm(
   const night = 'pass' in secondary
   // Shadow bias is baked into the WebGPU pipeline. The active field sun has a different bias.
   const sun = night ? undefined : secondary.sun
-  const foreground = night ? unlit : world
+  const foreground = night ? unlit : budget ? world : new Layer()
+  if (sun && !budget) {
+    // Practice has no active sun. Capture the city's light layout offscreen, including
+    // a depth binding for WebGPU, without adding the light to the live scene.
+    const enabled = sun.enabled
+    const clustered = app.scene.clusteredLightingEnabled
+    try {
+      sun.enabled = true
+      foreground.getLightList(clustered).update([sun], clustered)
+    } finally {
+      sun.enabled = enabled
+    }
+    app.renderer._shadowRendererDirectional.prepareShadowMap(sun)
+  }
   let pending = 0
   async function compile(gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) {
     pending++
@@ -175,6 +188,8 @@ export function warm(
   const shadow = sun ? stage(PIXELFORMAT_DEPTH, 1, unlit) : null
   const stages = [main, reflection, depth, lamp, shadow, mirror]
   for (const component of root.findComponents('render') as RenderComponent[]) {
+    // The disabled GLB originals were packed into the live coach meshes.
+    if (!night && !component.enabled) continue
     for (const item of component.meshInstances) {
       if (!item.material || !item.mesh) continue
       const key = [
