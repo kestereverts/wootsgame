@@ -150,8 +150,10 @@ export function coachEdges(part: string, p: number[], n: number[], indices: numb
       if (!bevel(p, indices, i, 0.004)) break
     }
     if (indices.length === end) return
-  } else if (part !== 'Split mirrors') return
-  weightedNormals(p, n, indices, part === 'Split mirrors')
+    weightedNormals(p, n, indices)
+  } else if (/^(Split mirrors|Mirror (L|R|aisle))$/.test(part)) {
+    weightedNormals(p, n, indices, true)
+  }
 }
 
 export function cutterEdges(mesh: Mesh) {

@@ -5,7 +5,19 @@ import { grid, levels } from '../src/city/daylight.ts'
 import { railX, railZ } from '../src/city/timetable.ts'
 import { Harvest } from '../src/simulation/harvest.ts'
 import { bridgeZ, stops } from '../src/simulation/streets.ts'
+import { coachEdges } from '../src/world/bevel.ts'
 import { DischargeTrail } from '../src/world/chaff.ts'
+
+test('Moving mirror housings retain the bracket finish on split edges', () => {
+  const positions = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, -1, 0, 1]
+  const d = Math.SQRT1_2
+  for (const part of ['Split mirrors', 'Mirror L', 'Mirror R', 'Mirror aisle']) {
+    const normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, d, 0, d, d, 0, d, d, 0, d]
+    coachEdges(part, positions, normals, [0, 1, 2, 3, 4, 5], false)
+    expect(normals[0]).toBeCloseTo(1 / Math.sqrt(5))
+    expect(normals.slice(0, 3)).toEqual(normals.slice(9, 12))
+  }
+})
 
 function volume(name: string) {
   return gunzipSync(readFileSync(new URL(`../public/${name}.bin.gz`, import.meta.url)))
