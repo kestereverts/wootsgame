@@ -2,6 +2,7 @@ import { type Mat4, Vec3 } from 'playcanvas'
 import { angle } from '../simulation/articulation.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
+import { rearDoor } from '../simulation/passengers.ts'
 import { elevation, smooth, stops } from '../simulation/streets.ts'
 import { BakerSteps, type Footprint, type Rider } from './baker-steps.ts'
 import type { Contacts } from './contact.ts'
@@ -250,14 +251,23 @@ export class BakerRig {
     this.solve(arm.sleeve, arm.forearm, arm.wrist, sleeve, forearm, true)
   }
 
-  private hands(rig: Rig, yaw: number, swing: number, fold: number, turn: number) {
+  private hands(rig: Rig, yaw: number, swing: number, fold: number, turn: number, tuck: number) {
     const { carry, free, coat, apron, rail, relaxed, grip, sit, flinch } = this
-    const tuck = 0.038 * fold + 0.051 * flinch
-    coat.point(carry.wrist, -0.018 + 0.035 * fold, 0.18 + tuck - 0.063 * sit, -0.27 - 0.036 * sit)
+    const lift = 0.038 * fold + 0.051 * flinch + 0.103 * tuck
+    coat.point(
+      carry.wrist,
+      -0.018 + 0.035 * fold - 0.073 * tuck,
+      0.18 + lift - 0.063 * sit,
+      -0.27 - 0.036 * sit + 0.104 * tuck,
+    )
     this.arm(carry, -1)
-    carry.palm.orient(yaw + 1.07, 0.109 + fold * 0.18, -0.17)
+    carry.palm.orient(yaw + 1.07 + 0.54 * tuck, 0.109 + fold * 0.18 + 0.31 * tuck, -0.17)
     carry.palm.origin.copy(carry.wrist)
-    apron.orient(yaw + 0.26, 0.045 + 0.67 * sit - 0.173 * flinch + 0.056 * swing, 0.058 - 0.092 * fold)
+    apron.orient(
+      yaw + 0.26,
+      0.045 + 0.67 * sit - 0.173 * flinch + 0.056 * swing - 0.193 * tuck,
+      0.058 - 0.092 * fold,
+    )
     apron.origin.lerp(carry.forearm.origin, carry.wrist, 0.58)
     apron.origin.y += 0.054
 
@@ -340,6 +350,14 @@ export class BakerRig {
     pelvis.orient(yaw + 0.053 * gait, 0, 0.038 * shift)
     hip.addScaled(pelvis.back, 0.045 + 0.244 * lean + 0.047 * flinch)
     hip.addScaled(pelvis.right, shift * 0.037 - 0.28 * lateral + 0.004 * breathing)
+    const near = path.leaving ? path.standing - t : t - path.standing
+    const sidestep = path.leaving || r.door === rearDoor
+    const tuck = sidestep ? smooth(-near / 24) * smooth((89 + near) / 26) : 0
+    if (tuck) {
+      const stepBack = 0.147 * smooth(-near / 37) * smooth((78 + near) / 23)
+      hip.x -= Math.sin(section) * stepBack
+      hip.z += Math.cos(section) * stepBack
+    }
     if (sit) {
       this.weight.set(seat.x + 0.009, seat.y + 0.139, seat.z - 0.013)
       rig.front.getWorldTransform().transformPoint(this.weight, this.weight)
@@ -349,19 +367,11 @@ export class BakerRig {
     this.leg(left, -1)
     this.leg(right, 1)
 
-    const near = path.leaving ? path.standing - t : t - path.standing
     const facing = smooth((near + 118) / 96)
     const sinceDeparture = bus.splitTicks[0] ? t - bus.splitTicks[0] : 0
     const waiting = path.leaving ? 1 : 1 - smooth((sinceDeparture - 149) / 58)
-    const take = path.leaving ? smooth((near + 69) / 47) : smooth((near + 135) / 52)
-    const interest = Math.max(
-      waiting,
-      bracing,
-      brake,
-      flinch,
-      smooth((38 - path.seat) / 37) *
-        smooth((210 - Math.hypot(stops[1].x - bus.x, stops[1].z - bus.z)) / 162),
-    )
+    const take = sidestep ? smooth((near + 69) / 47) : smooth((near + 135) / 52)
+    const interest = Math.max(waiting, bracing, brake, flinch, path.approaching)
     this.grip = r.event < 0 ? 0 : take * interest * (1 - smooth((path.seat - 10) / 66))
     const fold = smooth((near - 5) / 57) * (1 - smooth((near - 87) / 58))
     const nod = Math.sin(phase * 1.15)
@@ -380,6 +390,6 @@ export class BakerRig {
       rollTorso * 0.66 + 0.021 * breathing,
     )
     this.blink = smooth(1 - Math.abs(((t + 123) % 491) - 416) / 11)
-    this.hands(rig, chest, gait, fold, path.leaving ? 0 : 1 - facing)
+    this.hands(rig, chest, gait, fold, sidestep ? 0 : 1 - facing, tuck)
   }
 }

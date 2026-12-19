@@ -1,3 +1,4 @@
+import { Vec3 } from 'playcanvas'
 import { smooth } from '../simulation/streets.ts'
 import type { readHead } from '../world/faces.ts'
 import { type Batch, type Point, shade } from '../world/mesh.ts'
@@ -54,21 +55,49 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
     for (let i = 2; i < n; i++) b.indices.push(base, base + i - 1, base + i, last, last + i, last + i - 1)
   }
 
+  // Share the wall vertices but split off the two end caps for a crisp rim.
+  function tube(color: number, a: Point, end: Point, radius: number, tip = radius, sides = 7) {
+    const axis = new Vec3(...end).sub(new Vec3(...a)).normalize()
+    const right = new Vec3().cross(axis, Math.abs(axis.y) > 0.9 ? Vec3.RIGHT : Vec3.UP).normalize()
+    const up = new Vec3().cross(axis, right)
+    const low: Point[] = [],
+      high: Point[] = []
+    const base = b.p.length / 3
+    for (let i = 0; i < sides; i++) {
+      const t = (i * 2 * Math.PI) / sides,
+        c = Math.cos(t),
+        s = Math.sin(t)
+      const x = c * right.x + s * up.x,
+        y = c * right.y + s * up.y,
+        z = c * right.z + s * up.z
+      const from: Point = [a[0] + x * radius, a[1] + y * radius, a[2] + z * radius]
+      const to: Point = [end[0] + x * tip, end[1] + y * tip, end[2] + z * tip]
+      low.push(from)
+      high.push(to)
+      const k = b.point(from, color),
+        next = base + 2 * ((i + 1) % sides)
+      b.point(to, color)
+      b.indices.push(k, next, next + 1, k, next + 1, k + 1)
+    }
+    b.face(color, ...low.reverse())
+    b.face(color, ...high)
+  }
+
   function cordon(color: number, points: Point[], width: number) {
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1],
         p = points[i]
-      if (a && p) b.pole(color, a, p, width, width, 5)
+      if (a && p) tube(color, a, p, width, width, 5)
     }
   }
 
   function wheat(x: number, y: number, z: number, size: number) {
     const gold = 0xe7a857
-    b.pole(gold, [x, y, z], [x, y + 0.04 * size, z], 0.0016 * size, 0.001 * size, 4)
+    tube(gold, [x, y, z], [x, y + 0.04 * size, z], 0.0016 * size, 0.001 * size, 4)
     for (let i = 0; i < 3; i++)
       for (const s of [-1, 1]) {
         const h = y + (0.012 * i + 0.004) * size
-        b.pole(gold, [x, h, z], [x + 0.009 * size * s, h + 0.011 * size, z], 0.0039 * size, 0.0012 * size, 5)
+        tube(gold, [x, h, z], [x + 0.009 * size * s, h + 0.011 * size, z], 0.0039 * size, 0.0012 * size, 5)
       }
   }
 
@@ -172,7 +201,7 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
       const x = s * 0.048,
         y = 0.073 + 0.075 * i,
         z = -0.123 - 0.005 * i
-      b.pole(0x5e4936, [x, y, z + 0.012], [x, y, z - 0.002], 0.009, 0.008, 7)
+      tube(0x5e4936, [x, y, z + 0.012], [x, y, z - 0.002], 0.009, 0.008, 7)
     }
   wheat(-0.089, 0.31, -0.14, 0.96)
   bind(rig.coat, brass)
@@ -224,15 +253,15 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
       ],
       8,
     )
-    b.pole(0x924931, [s * 0.099, 0.123, 0], [s * 0.098, 0.146, -0.002], 0.006, 0.008, 6)
+    tube(0x924931, [s * 0.099, 0.123, 0], [s * 0.098, 0.146, -0.002], 0.006, 0.008, 6)
   }
   bind(rig.head, thin)
   const eyeFrom = b.p.length
   for (const s of [-1, 1]) {
     const x = s * 0.034
-    b.pole(0xe6c6a6, [x - 0.012, eyes, -0.108], [x + 0.012, eyes, -0.108], 0.006, 0.007, 8)
-    b.pole(0x342119, [x, eyes, -0.111], [x, eyes, -0.117], 0.0061, 0.0054, 8)
-    b.pole(0xffe6c6, [x + 0.001, eyes + 0.002, -0.117], [x + 0.001, eyes + 0.002, -0.118], 0.0015, 0.0013, 5)
+    tube(0xe6c6a6, [x - 0.012, eyes, -0.108], [x + 0.012, eyes, -0.108], 0.006, 0.007, 8)
+    tube(0x342119, [x, eyes, -0.111], [x, eyes, -0.117], 0.0061, 0.0054, 8)
+    tube(0xffe6c6, [x + 0.001, eyes + 0.002, -0.117], [x + 0.001, eyes + 0.002, -0.118], 0.0015, 0.0013, 5)
   }
   const eyeTo = b.p.length
   for (const s of [-1, 1]) {
@@ -246,8 +275,8 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
       ],
       0.004,
     )
-    b.pole(hair, [s * 0.076, 0.137, -0.031], [s * 0.064, 0.204, -0.021], 0.012, 0.026, 7)
-    b.pole(0x462822, [s * 0.004, 0.091, -0.124], [s * 0.033, 0.073, -0.112], 0.008, 0.003, 6)
+    tube(hair, [s * 0.076, 0.137, -0.031], [s * 0.064, 0.204, -0.021], 0.012, 0.026, 7)
+    tube(0x462822, [s * 0.004, 0.091, -0.124], [s * 0.033, 0.073, -0.112], 0.008, 0.003, 6)
   }
   loft(
     hair,
@@ -439,7 +468,7 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
       14,
     )
     for (let i = 0; i < 3; i++)
-      b.pole(
+      tube(
         0xceb08a,
         [-0.032, 0.079 + i * 0.012, -0.068 + i * 0.014],
         [0.032, 0.084 + i * 0.012, -0.063 + i * 0.014],
@@ -465,7 +494,7 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
     for (let i = 0; i < 4; i++) {
       const y = 0.03 - 0.0193 * i
       const length = j === 0 ? 0.035 : j === 1 ? 0.025 : i === 3 ? 0.014 : 0.023
-      b.pole(
+      tube(
         shade(complexion, j === 1 ? 1.048 : 1),
         [0, y, 0.005],
         [0, y, -length - 0.004],
@@ -505,7 +534,7 @@ export function bakerModel(b: Batch, head: ReturnType<typeof readHead>, rig: Bak
       ],
       0.0097,
     )
-  b.pole(0xc87e57, [0.018, 0.019, -0.017], [0.033, 0.016, -0.081], 0.015, 0.011, 7)
+  tube(0xc87e57, [0.018, 0.019, -0.017], [0.033, 0.016, -0.081], 0.015, 0.011, 7)
   bind(rig.carry.palm, thin)
 
   // Two folded lengths of linen fall on opposite sides of the carrying arm.

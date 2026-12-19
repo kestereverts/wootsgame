@@ -18,7 +18,8 @@ export function bakerShot(camera: Entity, front: Entity) {
     if (!first || first.door === 2 || (t - first.end > 160 && path.leaving)) return
     const door = path.leaving ? t - first.end : (first.end || 301) - t
     const arrival = Math.hypot(run.x - stops[1].x, run.z - stops[1].z)
-    if (!path.leaving && split && t - split > 10 * hz && arrival > 63) return
+    if (!path.leaving && split && t - split > 10 * hz && arrival > 63 && (run.z > 37 || path.passedBend > 29))
+      return
     const space = front.getWorldTransform()
     if (door > (path.leaving ? -50 : -8)) {
       eye.set(path.leaving ? 2.598 : 3.43, 1.16, path.leaving ? -12.02 : -11.24)

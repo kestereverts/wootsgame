@@ -28,6 +28,8 @@ export class BakerSteps {
   time = 0
   seat = 0
   standing = 0
+  approaching = 0
+  passedBend = 0
   leaving = false
   visible = true
   private event = -2
@@ -129,7 +131,7 @@ export class BakerSteps {
       this.add(at(0.051), 1, 'floor', -0.252, row - 0.409, 1.43)
       for (let i = 0; i < 16; i++) {
         const side = i % 2 ? 1 : -1
-        this.add(at(0.097 + 0.051 * i), side, 'floor', -side * 0.082, -6.149 + i * 0.563, Math.PI)
+        this.add(at(0.097 + 0.051 * i), side, 'floor', -side * 0.082, -6.149 + i * 0.563, i ? Math.PI : 2.273)
       }
       this.add(at(0.911), -1, 'floor', 0.237, door - 0.126, 1.985)
     }
@@ -198,14 +200,18 @@ export class BakerSteps {
     }
     this.time = t
     this.seat = 0
+    this.approaching = this.leaving ? 1 : 0
+    this.passedBend = 0
     if (this.leaving || r.event < 0 || t < this.standing) return
     // Fold the apron while standing beside the empty aisle seat. On approach,
     // undo the sidestep as a function of distance, even after a replay seek.
     const departed = bus.splitTicks[0] ?? 0
     const next = stops[1]
     const distance = Math.hypot(bus.x - next.x, bus.z - next.z)
+    this.approaching = smooth((80 - distance) / 42)
+    this.passedBend = Math.max(0, Math.hypot(bus.x - stops[0].x, bus.z - stops[0].z) - 108)
     const settle = departed ? Math.max(0, t - departed - 8 * hz) : 0
-    this.seat = Math.min(seatTime, settle, Math.max(0, (distance - 38) * 10))
+    this.seat = Math.min(seatTime, settle, this.passedBend * 8, Math.max(0, (distance - 38) * 10))
     this.time = this.standing + this.seat
   }
 }

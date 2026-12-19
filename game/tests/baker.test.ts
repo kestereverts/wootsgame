@@ -98,3 +98,53 @@ test('One shot per live landing, with no end cue, stale catch-up, pause, seek or
   expect(samples.at(-1)).toBe(cues.city.heel.start)
   expect(samples).toHaveLength(4)
 })
+
+test('The baker turns out of the row without reversing direction or dragging the linen through the pole', () => {
+  for (const door of [frontDoor, rearDoor]) {
+    const { bus, pose, rig, local } = bakery()
+    bus.stop = 1
+    bus.passengers.queue(1, door, 4000, 96, 60, 8, 0, 0, 0, 0.145, 0.145)
+    let change = 0,
+      clearance = Infinity
+    const facing = new Vec3(),
+      point = new Vec3()
+    for (let t = 4000; t <= 4080; t++) {
+      pose(t)
+      if (t > 4000) change = Math.max(change, facing.distance(rig.coat.right))
+      facing.copy(rig.coat.right)
+      for (const p of [
+        rig.carry.palm.point(point, 0, 0, -0.087).clone(),
+        rig.apron.point(point, 0, -0.145, -0.121),
+      ]) {
+        const { x, z } = local(p)
+        clearance = Math.min(clearance, Math.hypot(x + 0.49, z + 6.76))
+      }
+    }
+    expect(change).toBeLessThan(0.1)
+    expect(clearance).toBeGreaterThan(0.05)
+  }
+})
+
+test('Remain standing through the first bend, then sit and rise for Ville Haute', () => {
+  const { bus, pose, rig } = bakery()
+  bus.splitTicks[0] = 757
+  bus.stop = 1
+  bus.z = 18
+  bus.body.roll = -0.016
+  pose(2200)
+  expect(rig.sit).toBe(0)
+  expect(rig.grip).toBe(1)
+  bus.z = -36
+  bus.body.roll = 0
+  pose(2730)
+  expect(rig.sit).toBe(1)
+  expect(rig.grip).toBe(0)
+  bus.x = stops[1].x
+  bus.z = stops[1].z + 28
+  bus.body.pitch = -0.0038
+  bus.body.acceleration = -4
+  pose(4430)
+  expect(rig.sit).toBe(0)
+  expect(rig.grip).toBe(1)
+  expect(rig.head.origin.z).toBeLessThan(rig.pelvis.origin.z - 0.1)
+})
