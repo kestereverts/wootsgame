@@ -109,4 +109,12 @@ The browser check transforms model vertices into world coordinates after a rende
 
 The [Bangkok browser check](../tests/bangkok-browser.ts) samples both tyre meshes at rest, in a wheelie and during a junction crossover. It also checks the axle assignment and rotation radius of every vertex on the five [traffic models](scripts/bangkok/README.md). The [four generated texture sheets](textures/bangkok.md) and [nine surface scans](textures/README.md) ship as WebP files.
 
-The [Line 10 browser check](../tests/line-browser.ts) measures the doors and wheels through a kneel and plays both legs from keyboard events. [Fleet animation](../src/city/fleet.ts) packs rigid surfaces per moving frame and retains the eight joint targets. The bus export contains 63,245 triangles of stored geometry. Multiple wheels and seats share the meshes. The runtime budget includes their repeated draws, the separate driver, passengers, shadows and extra cameras.
+The [Line 10 browser check](../tests/line-browser.ts) measures the doors and wheels through a kneel and plays both legs from keyboard events. [Fleet animation](../src/city/fleet.ts) packs rigid surfaces per moving frame and retains the eight joint targets. The bus export contains 62,365 triangles of stored geometry. Wheels, seats and handgrips share meshes. The runtime budget includes their repeated draws, the separate driver, passengers, shadows and extra cameras.
+
+### Moving fittings
+
+Keep the collar on `Service fittings` in [machinery.py](scripts/machinery.py). The `Exhaust stack` pivots inside it. The [jet and its light](../src/world/exhaust.ts) follow the elbow. [The feeder](scripts/vehicles.py) pivots at the chassis pin and meets the header at (0, 0.582, −2.56) m. Preserve the header's original vertex coordinates for cutter wear and its child reel. The [linkage](../src/world/implements.ts) uses the simulated ground profile and solves the arc to this joint.
+
+In [cab.py](scripts/bus/cab.py), `Split mirrors` holds the fixed brackets. Keep each housing and its glass on the same arm. Each live camera rides its own arm. The [saloon](scripts/bus/saloon.py) reuses one grip at twelve rail pivots, six per suspension. [Strap motion](../src/city/straps.ts) uses the same front and rear lateral loads as the passengers and submits all twelve transforms together. The driver leans from the waist on a separate copy of the seated mesh.
+
+Both rigs consume the 120 Hz presentation traces during play and replay seeks. Only live, pre-start idle motion uses frame time. If the vehicle modelling scripts change together, regenerate the affected Blender scenes and GLBs from the combined scripts, rebake the bus interior and refresh the manifest.

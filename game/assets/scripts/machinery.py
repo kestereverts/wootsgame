@@ -273,14 +273,16 @@ def fittings():
     for i in range(-5, 6):
         parts.box(0x302E2A, (i * 0.181, 1.076, 5.17), (0.17, 0.18, 0.052), rot=rotation(-0.327, "X"))
     registration(parts)
-    parts.rod(IRON, (1.243, 2.94, 2.931), (1.243, 4.139, 2.931), 0.132, 18)
     parts.rod(STEEL, (1.243, 3.694, 2.931), (1.243, 3.754, 2.931), 0.143, 16)
-    parts.tube(
+    stack = Part("Exhaust stack", (1.243, 3.724, 2.931), trim)
+    stack.rod(IRON, (1.243, 2.94, 2.931), (1.243, 4.139, 2.931), 0.132, 18)
+    stack.tube(
         BLACK,
         [(1.243, 4.123, 2.931), (1.243, 4.235, 2.96), (1.243, 4.309, 3.05), (1.243, 4.358, 3.224)],
         [0.114] * 4,
         16,
     )
+    stack.finish()
     for i in range(7):
         y = 0.39 + i * 0.307
         parts.box(STEEL, (-1.823, y, 1.516), (0.519, 0.048, 0.555))

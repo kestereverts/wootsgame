@@ -57,9 +57,11 @@ def mirror(p, center, eye, aim, width, height, radius):
 
 
 def mirrors(body, where):
-    p = Piece("Split mirrors", body, trim, where=where)
+    brackets = Piece("Split mirrors", body, trim, where=where)
     eye = (-0.70, 1.92, 1.45)
     for sign in (-1, 1):
+        pivot = (sign * 1.268, 2.555, 0.355)
+        p = Piece("Mirror L" if sign < 0 else "Mirror R", body, trim, pivot, where)
         reach = -0.22 if sign == 1 else -0.015
         top_y = 2.19 if sign == 1 else 2.08
         low_y = 1.86 if sign == 1 else 1.76
@@ -90,10 +92,10 @@ def mirrors(body, where):
         )
         p.use(trim).rod(0x292D30, (sign * 1.423, 2.658, reach + 0.028), (sign * 1.48, 2.649, reach), 0.031, 9)
         p.use(metal).rod(IRON, (sign * 1.59, 2.471, reach), (sign * 1.59, 2.514, reach), 0.026, 9)
-        p.use(trim).panel(0x282C30, (sign * 1.268, 2.555, 0.355), 0.112, 0.215, 0.026, 0.028, Z, Y, 2)
+        brackets.use(trim).panel(0x282C30, pivot, 0.112, 0.215, 0.026, 0.028, Z, Y, 2)
         for dy in (-0.078, 0.078):
             for dz in (-0.032, 0.032):
-                p.use(metal).rod(
+                brackets.use(metal).rod(
                     RIM,
                     (sign * 1.278, 2.555 + dy, 0.355 + dz),
                     (sign * 1.285, 2.555 + dy, 0.355 + dz),
@@ -105,9 +107,12 @@ def mirrors(body, where):
         )
         mirror(p, (sign * 1.535, top_y, reach + 0.052), eye, (sign * 1.369, 1.04, 11.50), 0.252, 0.415, 0.046)
         mirror(p, (sign * 1.535, low_y, reach + 0.052), eye, (sign * 1.40, 0.22, 2.3), 0.250, 0.205, 0.040)
+        p.finish()
 
     mx = -0.36
-    p.use(trim).rod(DARK, (mx, 2.665, 0.45), (mx, 2.625, 0.45), 0.032, 10)
+    brackets.use(trim).rod(DARK, (mx, 2.665, 0.45), (mx, 2.625, 0.45), 0.032, 10)
+    brackets.finish()
+    p = Piece("Mirror aisle", body, trim, (mx, 2.625, 0.45), where)
     p.use(trim).pipe(SEAL, [(mx, 2.63, 0.45), (mx, 2.31, 0.45), (mx, 2.25, 0.395)], 0.013, 7)
     p.use(rubber).ball(DARK, (mx, 2.25, 0.395), (0.022, 0.022, 0.022), 8)
     mirror(p, (mx, 2.21, 0.451), eye, (0, 1.27, 8.48), 0.395, 0.128, 0.044)

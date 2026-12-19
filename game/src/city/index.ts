@@ -135,13 +135,14 @@ export async function buildCity(
       pan = 0,
       tilt = 0,
       zoom = 1,
+      idleSeconds = 0,
     ) {
       if (direction === 'replay' && mode === 'chase' && !look) {
         if (run.x > 225 && run.x < 301 && run.z < -236) mode = 'saloon'
         else if (run.x < 0 && run.z <= -17 && run.z > -78) mode = 'cab'
         else if (run.z > 405 && run.x > 548 && run.x < 582) mode = 'high'
       }
-      const eye = bus.update(run, mode === 'cab' || mode === 'kerb', mode === 'saloon')
+      const eye = bus.update(run, mode === 'cab' || mode === 'kerb', mode === 'saloon', idleSeconds)
       view(run, eye, mode, look, direction)
       if (pan) camera.rotate(0, -pan, 0)
       if (tilt) camera.rotateLocal(tilt, 0, 0)
@@ -158,7 +159,7 @@ export async function buildCity(
       reflect.update(mode, q)
       return mode
     }
-    return { root, update, sun: light.sun, atlas }
+    return { root, update, trace: bus.trace, sun: light.sun, atlas }
   } finally {
     app.off('destroy', cancel)
   }

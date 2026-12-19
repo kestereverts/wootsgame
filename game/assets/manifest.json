@@ -27,8 +27,8 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "c3c1ed212713c784fd003d734c3a9a7a33bc1db6814b30848b472e0e8c812148",
-    "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
+    "build.py": "13d56e6f62c04893804f609255ab3777e475f7bb848b4f4e4e999785155f69b1",
+    "bus/cab.py": "fac9c6ffc6689a14f3ab555ed41593faf5fbfd010d5800092238672d4a226c0d",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
     "bus/finishes.py": "1f478b40d1a24addb32a988555ac35187c2f986d289599de60236f525d8dea30",
@@ -37,7 +37,7 @@
     "bus/parts.py": "1f172005095ea92ffea46ac7a0a00bae39c43c690656917f38186f1040e815e8",
     "bus/review.py": "51bf7f9731a17bbbdd515fd5bc4d219abee4924aebb33f36cfbebfe90c758ac7",
     "bus/running.py": "da49f103309f418323c03c2ce2a5d9b0438677af55d12ae523841a0d56e80eb7",
-    "bus/saloon.py": "b8492c86ea01709e7696a1ce8676855cbd0434851674178fa160d3145657d832",
+    "bus/saloon.py": "2cff955058b97338235eab5668a72861f70c500b39691c12edc4ee01ba80fe1b",
     "bus/shell.py": "fe830c92622f03548c38a4e14ce7a9cf9f0e36a947e449e907f497943a32b273",
     "bus/studio.py": "5087c7b1b858f710a8777a73433aaed6b2402588f20870e585c5b57946cb0a4d",
     "driver.py": "04a8db38a03369d53e4aa86ed84cb47c00baef80db225627b98f108d858368c9",
@@ -51,10 +51,10 @@
     "export.py": "2cf67fca030e842b8dd7a7c320e97f2376dc2faa6196b2206d7f7119a66914c0",
     "extract_head.py": "46b19d295108f0104716cf6ac383a07d16922d24614d5df1fe72b06a60d9c945",
     "geometry.py": "7df824b8fe19e5e2eafa9f380a59e72d674a24706a3f88c4e983cb737ce679e6",
-    "machinery.py": "3763b8992862adf638221d5ef7a4109fb5ab57f19155d77cd0db04ab24c147fa",
+    "machinery.py": "f42f65b49be4a4469f928fd8dc5cfd092f9c6364c96bd1b817e947b48d6a871f",
     "occlusion.py": "0f02034912b129fb6cd753ea8ae634cdf131dc6e349ef9c62437147ec54182a7",
     "people.py": "84551f7648920e3b8147561b9649a680b09ddb693128e429145137744a52dd64",
-    "vehicles.py": "ca9c2bf419dfd8802e47fb1e5dde30230fbd690614478ad3cedd7f3c011442d9"
+    "vehicles.py": "cc81110fc0b03bbe3a9cf2e63b1c726afc09838bd7667fe4e74099c0a2a1b45f"
   },
   "assets": [
     {
@@ -181,7 +181,7 @@
     },
     {
       "source": "assets/blender/bus.blend",
-      "sourceSha256": "35508a7679ba39bac5ea76df0b6f7eeda8153fa842bc0d762912718f8a855c34",
+      "sourceSha256": "93faf71fcb4bbf2299b061a9667ff3a3370d5622809652c11f654c2039e42a62",
       "origin": "Original for woot's game, Blender 5.3.1",
       "usage": "Project-owned artwork",
       "export": "public/models/bus.glb.gz",
@@ -206,6 +206,9 @@
         "Front · saloon glass",
         "Front · threshold",
         "Kneel switch",
+        "Mirror L",
+        "Mirror R",
+        "Mirror aisle",
         "Rear door A",
         "Rear door B",
         "Rear ventilator",
@@ -252,18 +255,30 @@
         "Steer L",
         "Steer R",
         "Steering wheel",
+        "Strap 01",
+        "Strap 02",
+        "Strap 03",
+        "Strap 04",
+        "Strap 05",
+        "Strap 06",
+        "Strap 07",
+        "Strap 08",
+        "Strap 09",
+        "Strap 10",
+        "Strap 11",
+        "Strap 12",
         "Tip bracket 17",
         "Tip bracket 18"
       ],
-      "triangles": 63245,
-      "glbBytes": 3552988,
-      "glbSha256": "e2283793c87f1b500a8d4f6b1e2d0260743db10ad78ea2bfdb3b5bf3d69e7184",
-      "sha256": "1c1380c035fc754e9c252f8c7e8d79ac7b3970d787978fabb31e02fb46a43e83",
-      "bytes": 761352
+      "triangles": 62365,
+      "glbBytes": 3516176,
+      "glbSha256": "089c8c81a1187cdedc956f597d1ca92508a19c2782a5f621371350c9db89daf0",
+      "sha256": "e4b1f89d7ed6a7100d9739022a497d76210247d290b20d9fa9d51e03534de9a3",
+      "bytes": 754024
     },
     {
       "source": "assets/blender/combine.blend",
-      "sourceSha256": "951d0803d85aa11f16ec43acbe2f7125d91283830d766906a8f9e4fb8fcd26f3",
+      "sourceSha256": "dd2e5de6b4b35609fe54be73c1c653a5451cdf5331f82d8aacb9701b7673743c",
       "origin": "Original for woot's game, Blender 5.3.1",
       "usage": "Original with CC0 head",
       "export": "public/models/combine.glb.gz",
@@ -274,6 +289,8 @@
         "Driver",
         "Driver head",
         "Engine panels",
+        "Exhaust stack",
+        "Feeder",
         "FrontLeft",
         "FrontRight",
         "Glazing",
@@ -288,10 +305,10 @@
         "Tank frame"
       ],
       "triangles": 61750,
-      "glbBytes": 2492920,
-      "glbSha256": "3cd982876cbda8b9964af956b2806138b7635782c585f2c068f925872b522c5c",
-      "sha256": "4afd5a640889f7638ff37aa476a092917d11b9f02d0462735cd333e84f271532",
-      "bytes": 739786
+      "glbBytes": 2494708,
+      "glbSha256": "b4d15406638cd69d9e3355228c9ad5bf6ce6954c0de5fc58f802c25de6cb7c86",
+      "sha256": "6983ceb843b9458042f008ba2d89f7d7b37357e5182f27a7dbce9eaf3c463207",
+      "bytes": 740236
     },
     {
       "source": "assets/blender/truck.blend",
@@ -806,7 +823,7 @@
       "source": "assets/scripts/bus/lighting.py",
       "sourceSha256": "a642aefb45576915a5b52ad55e8aed16930f82bc4b59beb93319071468a5be8b",
       "inputs": {
-        "assets/blender/bus.blend": "35508a7679ba39bac5ea76df0b6f7eeda8153fa842bc0d762912718f8a855c34"
+        "assets/blender/bus.blend": "93faf71fcb4bbf2299b061a9667ff3a3370d5622809652c11f654c2039e42a62"
       },
       "origin": "Fleet 317 saloon and diffusers",
       "usage": "Project-owned artwork",

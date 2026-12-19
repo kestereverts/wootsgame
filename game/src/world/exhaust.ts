@@ -103,7 +103,7 @@ const fragment = `
   }
 `
 
-export function exhaust(app: AppBase, mounts: Entity) {
+export function exhaust(app: AppBase, stack: Entity) {
   const half = new Vec3(1.5, 1.5, 3.2)
   const mesh = Mesh.fromGeometry(app.graphicsDevice, new BoxGeometry({ halfExtents: half }))
   const material = new ShaderMaterial({
@@ -121,9 +121,9 @@ export function exhaust(app: AppBase, mounts: Entity) {
   const instance = new MeshInstance(mesh, material)
   instance.setCustomAabb(new BoundingBox(new Vec3(0, 0, 2.9), half))
   jet.addComponent('render', { meshInstances: [instance], castShadows: false, receiveShadows: false })
-  mounts.addChild(jet)
-  // End of the black elbow in assets/scripts/machinery.py, in chassis coordinates.
-  jet.setLocalPosition(1.243, 4.358, 3.224)
+  stack.addChild(jet)
+  // The elbow ends 634 mm above and 293 mm aft of the collar in machinery.py.
+  jet.setLocalPosition(0, 0.634, 0.293)
   jet.setLocalEulerAngles(-30, 0, 0)
   instance.cull = false
   app.once('frameend', () => {
@@ -134,13 +134,10 @@ export function exhaust(app: AppBase, mounts: Entity) {
   const source = new Float32Array(4)
   const hot = new Vec3(0, -0.29, 2.9),
     world = new Vec3()
-  let ignition = -1
-  return (run: View, priming: boolean) => {
+  return (run: View, priming: boolean, kick: number) => {
     jet.enabled = priming || run.boosting
     if (run.boosting) {
-      if (ignition < 0) ignition = run.ticks
       const time = run.ticks / hz
-      const kick = Math.exp((-12 * (run.ticks - ignition)) / hz)
       const pulse = 0.28 * Math.sin(time * 23) + 0.19 * Math.sin(time * 41)
       params[0] = time
       params[1] = 4.55 + pulse + 0.93 * kick + 0.06 * Math.min(7.5, run.speed)
@@ -153,7 +150,6 @@ export function exhaust(app: AppBase, mounts: Entity) {
       source[3] = 1.0 + pulse * 0.46 + kick
       material.setParameter('jetParams', params)
     } else {
-      ignition = -1
       source[3] = 0
     }
     spill.setValue(source)
