@@ -4,6 +4,7 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "scripts": {
+    "api": "bun server/index.ts",
     "dev": "bun run --bun vite",
     "preview": "bun run --bun vite preview",
     "lint": "bun run --bun biome check --error-on-warnings && bun run lint:gpu",
@@ -19,7 +20,7 @@
     "headroom": "bun run tests/headroom.ts",
     "test:unsupported": "bun run tests/unsupported-browser.ts",
     "test:webgpu": "bun run tests/webgpu-smoke.ts && bun run tests/webgpu-browser.ts && bun run tests/loading-browser.ts",
-    "test:browser": "bun run test:webgpu && bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts && bun run tests/practice-browser.ts && bun run tests/lighting-browser.ts && bun run tests/audio-browser.ts",
+    "test:browser": "bun run test:webgpu && bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts && bun run tests/practice-browser.ts && bun run tests/lighting-browser.ts && bun run tests/audio-browser.ts && bun run tests/community-browser.ts && bun run tests/replay-controls-browser.ts",
     "assets": "python3 assets/scripts/build.py",
     "assets:audio": "python3 assets/scripts/build.py --audio",
     "listen": "bun tests/listen.ts",

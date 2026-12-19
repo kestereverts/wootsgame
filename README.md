@@ -111,7 +111,7 @@ The clock starts on your first driving or harvesting input. It continues through
 | Bus | The last passenger steps off at the station |
 | Bangkok | The rear wheel crosses the line at Talat Noi |
 
-Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat.
+Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat. Choose **Share replay or post time** for an unlisted link or a public leaderboard entry. See the [replay service](game/server/README.md) for hosting.
 
 > **Speedrun · 09:37.617**
 >

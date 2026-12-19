@@ -1,8 +1,19 @@
-import { defineConfig, parseSync, Visitor } from 'vite'
+import { defineConfig, type PreviewServer, parseSync, Visitor, type ViteDevServer } from 'vite'
 import { compactTemplate } from './compact-wgsl.ts'
+
+async function runs(server: PreviewServer | ViteDevServer) {
+  const { runService } = await import('./server/api.ts')
+  const service = runService()
+  server.middlewares.use((req, res, next) => {
+    if (req.url?.startsWith('/api/')) service.request(req, res)
+    else next()
+  })
+  server.httpServer?.once('close', service.close)
+}
 
 const shared = defineConfig({
   plugins: [
+    { name: 'woot-runs', configureServer: runs, configurePreviewServer: runs },
     {
       name: 'compact-night-wgsl',
       apply: 'build',

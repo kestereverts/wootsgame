@@ -4,7 +4,7 @@
 
 ## Main game decisions
 
-- Open on a live cinematic view of the field with a minimal menu. Offer a speedrun and individual practice. Store settings, versioned replays and personal bests locally. Allow sharing results. Online leaderboards are planned for later. Keep the commands needed to verify a run independently.
+- Open on a live cinematic view of the field with a minimal menu. Offer a speedrun and individual practice. Store settings, versioned replays and personal bests locally. Share only on request. Accept a public time or an unlisted link after replaying the controls on the server. Separate the four leaderboards by mode and rules version. Keep scores visible when old replays are no longer compatible.
 - Prioritise competitive desktop play. Support keyboard and gamepad, with best-effort touch on mobile. English is the default. Ship Luxembourgish alongside it. Use environmental and mechanical sound with restrained cinematic music.
 - Use one fixed speedrun seed for fair comparisons. Generate fresh 128-bit seeds with browser crypto only for deliberately new courses outside the simulation. Use versioned, independently derived xoshiro128** streams for seeded variation. Cosmetic choices must never advance gameplay streams. Reset streams on retry.
 - Build a fictional, convincing Gutland and a modern yellow combine. Default to the chase camera, with elevated planning and first-person cab views, instruments and working mirrors. Use the actual [art references](../ART-DIRECTION.md) during development. Follow the [asset pipeline](../game/assets/README.md).
@@ -91,7 +91,7 @@ Keep package versions in each project's manifest and lockfile. CI is optional an
 
 **The main game requires WebGPU.** Serve it over HTTPS or use localhost on the development machine. Create the [WebGPU device](../game/src/graphics.ts) directly and pass it to PlayCanvas `AppBase` with the components and asset handlers the game uses. The general device helper in 2.24.4 can silently select WebGL2. Use native WGSL for custom materials, shader chunks and camera effects. All quality levels run on WebGPU. Gutland and Line 10 as standalone prototypes keep their own renderers.
 
-Validate the first frames before enabling input. On device loss, clear held commands and pause play. Validate the rebuilt resources and a rendered frame before showing the pause menu again. If WebGPU is unavailable or recovery fails, explain the problem in the selected language and offer a reload. Preserve settings, records, simulation rules and replay formats.
+Show the illustrated sunrise while starting the engine. Cover practice transitions with the selected job until its first frame has been submitted. Validate the first frames before enabling input. On device loss, clear held commands and pause play. Validate the rebuilt resources and a rendered frame before showing the pause menu again. If WebGPU is unavailable or recovery fails, explain the problem in the selected language and offer a reload. Preserve settings, records, simulation rules and replay formats.
 
 The [manual workflow](../.github/workflows/verify.yml) runs CPU checks, the production build and expected startup failures separately from positive rendering checks. By default a software WebGPU adapter draws all three jobs and exercises recovery, retry and overlapping practice loads. Set the repository variable `WEBGPU_RUNNER` to a trusted runner label with Bun support, Chrome and working hardware WebGPU for the full playthrough. Only hardware runs count towards performance comparisons.
 

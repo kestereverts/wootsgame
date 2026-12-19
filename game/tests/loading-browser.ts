@@ -46,8 +46,11 @@ for (const delayed of ['bus', 'bangkok'] as const) {
         assert.ok(restored, `Missing full-resolution atlas ${name}`)
       }
       async function change(job: 'bus' | 'bangkok') {
-        await click('pause')
-        await click('home')
+        if (await page.locator('#cityLoad').isVisible()) await click('cancelLoad')
+        else {
+          await click('pause')
+          await click('home')
+        }
         await click('practice')
         await click(job)
       }
@@ -59,6 +62,12 @@ for (const delayed of ['bus', 'bangkok'] as const) {
       await click('practice')
       await click(delayed)
       await pending
+      await page.waitForFunction(() => window.landscape.root.findByName('Gutland')?.enabled === false)
+      assert.ok(await page.locator('#cityLoad').isVisible())
+      assert.ok(await page.locator('#playing').isHidden())
+      assert.equal(await page.locator('#loadJob').textContent(), delayed === 'bus' ? 'Line 10' : 'Bangkok')
+      assert.equal(await page.locator('#clock').textContent(), '00:00.000')
+      if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/load-${delayed}.jpg` })
       const delivered = page.waitForResponse(texture)
       await change(other)
       assert.ok((await delivered).ok())

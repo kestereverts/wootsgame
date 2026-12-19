@@ -80,6 +80,8 @@ export function controls(
     previous = 0,
     waitForRelease = true
   function keydown(event: KeyboardEvent) {
+    if (event.target instanceof HTMLInputElement && event.target.type === 'text' && event.code !== 'Escape')
+      return
     if (event.altKey || event.ctrlKey || event.metaKey) return
     const { code } = event
     const confirm = code === 'Enter' || code === 'NumpadEnter'
@@ -236,6 +238,10 @@ export function controls(
       }
       return
     }
+    if (pressed & 4096) dispatch('up')
+    if (pressed & 8192) dispatch('down')
+    if (pressed & 16384) dispatch('left')
+    if (pressed & 32768) dispatch('right')
     padDrive = Math.abs(drive) < 0.04 ? 0 : drive
     padTurn = turn
     padLook = axis(pad.axes[2] ?? 0) * Math.PI

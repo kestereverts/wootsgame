@@ -60,7 +60,7 @@ export async function buildBangkok(
   const controller = new AbortController()
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
-  const next = () => sceneStep(app, controller.signal, !!preheat)
+  const next = () => sceneStep(app, controller.signal, preheat)
   try {
     function image(name: string) {
       return new Asset(`Bangkok · ${name}`, 'texture', { url: `./textures/${name}.webp` }, { srgb: false })

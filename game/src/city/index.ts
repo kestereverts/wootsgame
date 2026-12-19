@@ -70,7 +70,7 @@ export async function buildCity(
     }
     const next = () => {
       stage()
-      return sceneStep(app, abort.signal, !!preheat)
+      return sceneStep(app, abort.signal, preheat)
     }
     // Keep the first field frames free of long construction tasks. In
     // practice the clock is stopped, so finish the same batches immediately.

@@ -36,7 +36,11 @@ await inspect(
     const press = (name: string) => page.keyboard.press(name)
     const text = (id: string) => page.locator(`#${id}`).textContent()
     const waitForCity = () =>
-      page.waitForFunction(() => window.landscape.root.findByName('Luxembourg City')?.enabled)
+      page.waitForFunction(
+        () =>
+          window.landscape.root.findByName('Luxembourg City')?.enabled &&
+          document.getElementById('cityLoad')?.hidden,
+      )
     const stored = (r: Replay) => page.evaluate((k) => localStorage.getItem(k), key(r))
     const frame = () =>
       page.evaluate(() => new Promise<void>((resolve) => window.landscape.once('frameend', () => resolve())))
