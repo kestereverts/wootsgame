@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Entity, Mat4, Vec3 } from 'playcanvas'
-import { bakerFootsteps } from '../src/audio/baker.ts'
+import { footsteps } from '../src/audio/footsteps.ts'
 import { cues } from '../src/audio/voices.ts'
-import { BakerRig } from '../src/city/baker-rig.ts'
-import { isBaker, row } from '../src/city/baker-steps.ts'
+import { row } from '../src/city/baker-steps.ts'
+import { isBaker } from '../src/city/footprints.ts'
+import { RiderRig } from '../src/city/rider-rig.ts'
 import { rollAngle } from '../src/simulation/articulation.ts'
 import { Bus } from '../src/simulation/bus.ts'
 import { frontDoor, rearDoor } from '../src/simulation/passengers.ts'
@@ -14,7 +15,7 @@ function bakery(gap = 0.145, door = frontDoor) {
   bus.passengers.queue(0, door, 145, 96, 60, 0, 0, 0, 1, gap, gap)
   const rider = bus.passengers.riders.find(isBaker)
   if (!rider) throw new Error('Baker missing')
-  const rig = new BakerRig()
+  const rig = new RiderRig(rider)
   const seat = new Vec3(-0.961, 0.406, row)
   const frame = { front: new Entity(), back: new Entity() }
   const floor = elevation(bus.x, bus.z)
@@ -88,8 +89,9 @@ test('Only a wide arrival calls for an asphalt step, and the rear threshold foll
 
 test('One shot per live landing, with no end cue, stale catch-up, pause, seek or restart burst', () => {
   const { bus, rider } = bakery()
+  bus.passengers.riders.length = 1
   const samples: number[] = []
-  const listen = () => bakerFootsteps({ shot: (_, clip) => samples.push(clip.start) })
+  const listen = () => footsteps({ shot: (_, clip) => samples.push(clip.start) })
   let steps = listen()
   const at = (t: number) => {
     bus.ticks = t

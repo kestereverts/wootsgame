@@ -13,7 +13,7 @@ import { elevation } from '../simulation/streets.ts'
 import { draw, only } from '../world/mesh.ts'
 import { projection } from '../world/projection.ts'
 
-const limit = 68
+const limit = 30 * 2 + 11 + 9
 export function contacts(app: AppBase, detail: number) {
   const material = new ShaderMaterial({
     uniqueName: 'KerbContact',

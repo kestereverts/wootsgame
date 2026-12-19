@@ -1,0 +1,143 @@
+import { expect, test } from 'bun:test'
+import { Entity, Vec3 } from 'playcanvas'
+import { footsteps } from '../src/audio/footsteps.ts'
+import { type FootContact, locate } from '../src/city/foot-contact.ts'
+import { RiderRig } from '../src/city/rider-rig.ts'
+import { routeFor, seatX } from '../src/city/rider-steps.ts'
+import { halfWidth, rollAngle } from '../src/simulation/articulation.ts'
+import { Bus } from '../src/simulation/bus.ts'
+import { frontDoor, rearDoor, seatStation } from '../src/simulation/passengers.ts'
+import { elevation } from '../src/simulation/streets.ts'
+
+function board(number: number) {
+  const b = new Bus()
+  b.kneel = 1
+  b.body.h = 0.031
+  b.body.tail = -0.074
+  b.body.roll = 0.005
+  b.body.rearRoll = -0.01
+  b.body.pitch = 0.003
+  b.passengers.queue(0, 3, 145, 96, 60, 0, b.body.h, b.body.tail, 1, 0.145, 0.81)
+  const rider = b.passengers.riders.find((r) => r.board === 0 && r.seat === number)
+  if (!rider) throw new Error('Unassigned rider')
+  const body = new RiderRig(rider)
+  const chassis = new Entity(),
+    front = new Entity(),
+    back = new Entity(),
+    trailer = new Entity()
+  chassis.addChild(front)
+  chassis.addChild(trailer)
+  trailer.addChild(back)
+  const deg = 180 / Math.PI
+  chassis.setPosition(b.x, elevation(b.x, b.z), b.z)
+  chassis.setEulerAngles(0, -b.body.h * deg, 0)
+  trailer.setLocalEulerAngles(0, (b.body.h - b.body.tail) * deg, 0)
+  for (const section of [front, back]) {
+    section.setLocalPosition(halfWidth * (Math.cos(rollAngle) - 1), 0.28, 0)
+    section.setLocalEulerAngles(
+      b.body.pitch * deg,
+      0,
+      ((section === front ? b.body.roll : b.body.rearRoll) - rollAngle) * deg,
+    )
+  }
+  const seat = new Vec3(seatX(number), number > 24 ? 1.137 : 0.406, seatStation(number))
+  const pose = (t: number) => {
+    b.ticks = t
+    body.update(b, rider, { front, back }, seat, { place() {}, submit() {} })
+  }
+  pose(200)
+  return { b, body, back, rider, pose }
+}
+
+test('Both queues and the one-door terminus plan one threshold crossing per ticket', () => {
+  const b = new Bus()
+  let crossings = 0,
+    joint = false
+  for (const stop of [0, 1, 2, 3]) {
+    b.ticks = 1200 + stop * 3000
+    b.stop = stop
+    b.passengers.queue(stop, stop === 3 ? frontDoor : 3, b.ticks, 96, 84, 0, 0, 0, 0, 0.138, 0.19)
+    for (const rider of b.passengers.riders) {
+      if (rider.event !== stop) continue
+      const track = routeFor(rider)
+      track.update(b, rider)
+      const sill = track.prints.filter((p) => p.support === 'sill')
+      expect(sill).toHaveLength(1)
+      expect(sill[0]?.at).toBeGreaterThan(rider.start)
+      expect(sill[0]?.at).toBeLessThan(rider.end)
+      if (stop === 3 && rider.seat === 26)
+        joint = track.prints.some((p) => p.support === 'floor' && Math.abs(p.z) < 0.8)
+      crossings++
+    }
+  }
+  expect(crossings).toBe(60)
+  expect(joint).toBe(true)
+})
+
+test('The offline contact and the shoe agree through a wide gap, articulated kneel and rear steps', () => {
+  const { b, body, rider, pose } = board(26)
+  expect(rider.door).toBe(rearDoor)
+  const contact: FootContact = { support: 'floor', x: 0, y: 0, z: 0 }
+  const landings = body.path.prints.filter(
+    (p) => p.support === 'road' || p.support === 'sill' || (p.support === 'floor' && p.z >= 5.28),
+  )
+  expect(landings.some((p) => p.support === 'road')).toBe(true)
+  expect(landings.filter((p) => p.z >= 5.28 && p.support === 'floor').length).toBeGreaterThanOrEqual(3)
+  for (const mark of landings) {
+    pose(mark.at)
+    const shoe = mark.side < 0 ? body.left : body.right
+    locate(contact, mark, body.path.stop, b)
+    expect(shoe.sole.origin.distance(new Vec3(contact.x, contact.y, contact.z))).toBeLessThan(0.00002)
+  }
+})
+
+test('A rear-lobby rider holds a real pole under braking and roll while the occupied hand stays free of it', () => {
+  const { b, body, back, pose } = board(19)
+  b.stop = 1
+  b.splitTicks[0] = 757
+  b.body.pitch = 0
+  b.body.rearRoll = 0
+  pose(1250)
+  const hip = body.pelvis.origin.clone()
+  const planted = body.right.sole.origin.clone()
+  expect(body.grip).toBe(0)
+  b.body.rearRoll = 0.023
+  pose(1267)
+  const pole = back.getWorldTransform().transformPoint(new Vec3(0.568, 1.319, 2.132))
+  expect(body.grip).toBe(1)
+  expect(body.free.palm.origin.distance(pole)).toBeLessThan(0.00002)
+  expect(body.carry.palm.origin.distance(pole)).toBeGreaterThan(0.1)
+  expect(body.pelvis.origin.distance(hip)).toBeGreaterThan(0.012)
+  b.body.rearRoll = 0
+  b.body.pitch = -0.0038
+  b.body.acceleration = -4
+  pose(1342)
+  expect(body.grip).toBe(1)
+  expect(body.right.sole.origin.distance(planted)).toBeLessThan(0.00001)
+  expect(body.head.origin.z).toBeLessThan(hip.z - 0.058)
+})
+
+test('A crowded frame produces one supported cue per landing and no pause or seek burst', () => {
+  const { b } = board(19)
+  const sounds: FootContact[] = []
+  const play = footsteps({
+    shot(_time, _clip, level, _rate, _pan, contact) {
+      if (!contact) throw new Error('Missing support')
+      expect(level).toBeLessThan(0.29)
+      sounds.push({ ...contact })
+    },
+  })
+  const advance = (t: number) => {
+    b.ticks = t
+    play(0, b, true)
+  }
+  advance(245)
+  advance(261)
+  const count = sounds.length
+  expect(sounds.some((p) => p.support === 'road')).toBe(true)
+  expect(sounds.some((p) => p.support === 'sill')).toBe(true)
+  advance(261)
+  advance(1700)
+  advance(250)
+  expect(sounds).toHaveLength(count)
+})

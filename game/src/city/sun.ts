@@ -26,10 +26,10 @@ import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { declarations, skyFunctions, vertexWGSL } from '../world/sky.ts'
-import { bakerLight } from './baker-light.ts'
 import { altitude, azimuth } from './daylight.ts'
 import type { CityMaps } from './index.ts'
 import { cabin, indirect, shopLight, type volumes } from './indirect.ts'
+import { passengerFibres, passengerLight } from './passenger-light.ts'
 
 const sunVector = new Float32Array([
   Math.sin(azimuth) * Math.cos(altitude),
@@ -606,7 +606,11 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
 `,
     { textures: { tarmac: maps.asphalt } },
   )
-  const passengers = material('Passengers', bakerLight, { interior: true })
+  const passengers = material('Passengers', passengerLight, { interior: true })
+  if (passengerFibres) {
+    const chunks = passengers.getShaderChunks(SHADERLANGUAGE_WGSL)
+    chunks.set('litUserDeclarationPS', (chunks.get('litUserDeclarationPS') ?? '') + passengerFibres)
+  }
   const solid = material('Street furniture', 'if (vVertexColor.a<0.5)  { color+=litArgs_albedo*6.37; }')
   for (const m of materials) m.update()
   const mist = app.graphicsDevice.scope.resolve('luxMist')

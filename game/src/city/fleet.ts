@@ -25,6 +25,7 @@ import { type BusView, revs } from '../simulation/bus.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { vapour } from '../world/vapour.ts'
+import { exposeTreads } from './passenger-floor.ts'
 import type { CityLight } from './sun.ts'
 
 const deg = 180 / Math.PI
@@ -120,6 +121,7 @@ class Panels {
     const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
     const base = this.positions.length / 3,
       vec = new Vec3()
+    if (mi.node.name === 'Rear · low floor') exposeTreads(p, n, c, indices)
     for (let i = 0; i < p.length / 3; i++) {
       vec.set(p[i * 3] ?? 0, p[i * 3 + 1] ?? 0, p[i * 3 + 2] ?? 0)
       transform.transformPoint(vec, vec)

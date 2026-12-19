@@ -3,48 +3,13 @@ import { hz } from '../simulation/harvest.ts'
 import { doorZ, frontDoor, seatStation } from '../simulation/passengers.ts'
 import { smooth, stops } from '../simulation/streets.ts'
 
-export type Rider = BusView['passengers']['riders'][number]
-export const isBaker = (r: Rider) => r.board === 0 && r.seat === 1
-export const row = seatStation(1)
-export type Support = 'pavement' | 'road' | 'sill' | 'floor'
-export type Footprint = {
-  at: number
-  lift: number
-  side: number
-  support: Support
-  x: number
-  z: number
-  h: number
-}
+import { Footprints, type Rider } from './footprints.ts'
 
+export const row = seatStation(1)
 const across = Math.PI / 2
 const seatTime = 192
-const maxAge = 760
 
-// Sole centres in metres. Street coordinates are relative to the stop's kerb,
-// bus coordinates to the sprung floor at the hinge. Negative Z is forward in both.
-export class BakerSteps {
-  readonly prints: Footprint[] = []
-  time = 0
-  seat = 0
-  standing = 0
-  approaching = 0
-  passedBend = 0
-  leaving = false
-  visible = true
-  private event = -2
-  private start = 0
-  private end = 0
-  private gap = 0
-  private landing = 0
-  private door = 0
-
-  private add(at: number, side: number, support: Support, x: number, z: number, h: number, swing = 36) {
-    const last = this.prints.at(-1)
-    const lift = Math.max(at - swing, (last?.at ?? -Infinity) + 4)
-    this.prints.push({ at, lift, side, support, x, z, h })
-  }
-
+export class BakerSteps extends Footprints {
   private stance(right: number, left: number) {
     this.add(right, 1, 'floor', -0.588, row - 0.385, -0.11)
     this.add(left, -1, 'floor', -0.842, row - 0.295, -0.14)
@@ -173,35 +138,12 @@ export class BakerSteps {
     }
   }
 
-  update(bus: BusView, r: Rider) {
+  protected plan(r: Rider, roads: number) {
+    if (this.leaving) this.alight(r, -doorZ(r.door), roads)
+    else this.board(r, -doorZ(r.door), roads)
+  }
+  protected sample(bus: BusView, r: Rider) {
     const t = bus.ticks
-    this.visible = bus.stop <= r.leave || t - r.end <= maxAge
-    if (!this.visible) return
-    if (
-      this.event !== r.event ||
-      this.start !== r.start ||
-      this.end !== r.end ||
-      this.door !== r.door ||
-      this.gap !== r.gap ||
-      this.landing !== r.landing
-    ) {
-      this.event = r.event
-      this.start = r.start
-      this.end = r.end
-      this.door = r.door
-      this.gap = r.gap
-      this.landing = r.landing
-      this.leaving = r.event === r.leave
-      this.standing = this.leaving ? r.start - r.walk : r.end + r.walk
-      const roads = r.gap > 0.56 ? Math.max(1, Math.round((r.gap - 0.12) / 0.51)) : 0
-      this.prints.length = 0
-      if (this.leaving) this.alight(r, -doorZ(r.door), roads)
-      else this.board(r, -doorZ(r.door), roads)
-    }
-    this.time = t
-    this.seat = 0
-    this.approaching = this.leaving ? 1 : 0
-    this.passedBend = 0
     if (this.leaving || r.event < 0 || t < this.standing) return
     // Fold the apron while standing beside the empty aisle seat. On approach,
     // undo the sidestep as a function of distance, even after a replay seek.
@@ -213,5 +155,6 @@ export class BakerSteps {
     const settle = departed ? Math.max(0, t - departed - 8 * hz) : 0
     this.seat = Math.min(seatTime, settle, this.passedBend * 8, Math.max(0, (distance - 38) * 10))
     this.time = this.standing + this.seat
+    this.sitting = smooth((this.seat - 87) / 98)
   }
 }

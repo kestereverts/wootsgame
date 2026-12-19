@@ -2,14 +2,14 @@ import { type Entity, Vec3 } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
 import { smooth, stops } from '../simulation/streets.ts'
-import type { BakerRig } from './baker-rig.ts'
+import type { RiderRig } from './rider-rig.ts'
 
 // Opt-in review angles for the automatic Watch camera only.
 export function bakerShot(camera: Entity, front: Entity) {
   const eye = new Vec3(),
     target = new Vec3()
   const side = new URLSearchParams(location.search).get('baker') === 'side'
-  return (run: BusView, baker: BakerRig) => {
+  return (run: BusView, baker: RiderRig) => {
     const { path } = baker
     const lens = camera.camera
     if (!lens || !path.visible) return

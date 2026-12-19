@@ -3,12 +3,18 @@ import { angle } from '../simulation/articulation.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
 import { rearDoor } from '../simulation/passengers.ts'
-import { elevation, smooth, stops } from '../simulation/streets.ts'
-import { BakerSteps, type Footprint, type Rider } from './baker-steps.ts'
+import { smooth, type stops } from '../simulation/streets.ts'
 import type { Contacts } from './contact.ts'
 import type { fleet } from './fleet.ts'
+import { heightOf, streetPoint } from './foot-contact.ts'
+import type { Footprint, Footprints, Rider } from './footprints.ts'
+import { byPost, facing, routeFor } from './rider-steps.ts'
+import { dress, type Look } from './shift.ts'
 
 type Rig = Pick<Awaited<ReturnType<typeof fleet>>, 'front' | 'back'>
+// Stations of the gold uprights in saloon.py, relative to the hinge.
+const forwardPoles = [-6.76, -5.757, -4.132, -2.458, -1.027]
+const aftPoles = [0.98, 2.132, 3.865, 5.362]
 const clamp = (x: number, limit = 1) => Math.max(-limit, Math.min(limit, x))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -70,14 +76,7 @@ class Foot {
   private anchor(out: Frame, mark: Footprint, stop: (typeof stops)[number], rig: Rig) {
     const { x, z, h, support } = mark
     if (support === 'pavement' || support === 'road') {
-      const c = Math.cos(stop.h),
-        s = Math.sin(stop.h)
-      const px = stop.kerb.x + c * x - s * z,
-        pz = stop.kerb.z + s * x + c * z
-      const tile = Math.min(Math.abs(z + 9), Math.abs(z - 3)) < 1.07
-      const pavement = stop.height + (tile && x < 0.68 ? 0.008 : 0)
-      const road = tile && x > -0.23 ? 0.026 : 0
-      out.origin.set(px, elevation(px, pz) + (support === 'road' ? road : pavement), pz)
+      streetPoint(out.origin, mark, stop)
       out.orient(stop.h + h)
       return
     }
@@ -86,7 +85,7 @@ class Foot {
     out.orient(h)
     if (Math.abs(z) < 0.8) {
       // The bellows floor spans the two moving end plates, including during a kneel.
-      const y = Math.abs(z) < 0.15 ? 0.0095 : 0.002
+      const y = heightOf(mark)
       out.origin.set(x, y, -0.8)
       out.transform(front)
       this.edge.orient(h)
@@ -94,12 +93,12 @@ class Foot {
       this.edge.transform(rear)
       out.blend(out, this.edge, (z + 0.8) / 1.6)
     } else {
-      out.origin.set(x, support === 'sill' ? 0.0025 : 0, z)
+      out.origin.set(x, heightOf(mark), z)
       out.transform(z < 0 ? front : rear)
     }
   }
 
-  place(path: BakerSteps, side: number, rig: Rig, shadows: Contacts) {
+  place(path: Footprints, side: number, rig: Rig, shadows: Contacts) {
     const t = path.time
     let current: Footprint | undefined, next: Footprint | undefined
     for (const print of path.prints) {
@@ -111,7 +110,7 @@ class Foot {
       current = print
     }
     if (!current) throw new Error('Missing starting footprint')
-    const stop = path.leaving ? stops[1] : stops[0]
+    const stop = path.stop
     const from = this.from,
       to = this.to
     this.anchor(from, current, stop, rig)
@@ -151,7 +150,7 @@ class Foot {
       base = beneath.origin
     const plane = base.y + ((base.x - shoe.origin.x) * n.x + (base.z - shoe.origin.z) * n.z) / n.y
     const height = Math.abs(shoe.origin.y - plane)
-    const crossing = current.support !== target.support
+    const crossing = current.support !== target.support || Math.abs(dy) > 0.06
     const fade = 1 - smooth(Math.max(height / 0.119, crossing ? arc * 1.68 : 0))
     if (fade > 0)
       shadows.place(
@@ -185,8 +184,14 @@ export const thigh = 0.435,
   sleeve = 0.298,
   forearm = 0.259
 
-export class BakerRig {
-  readonly path = new BakerSteps()
+export class RiderRig {
+  readonly path: Footprints
+  readonly look: Look
+
+  constructor(r: Rider) {
+    this.path = routeFor(r)
+    this.look = dress(r)
+  }
   readonly pelvis = new Frame()
   readonly coat = new Frame()
   readonly head = new Frame()
@@ -202,6 +207,7 @@ export class BakerRig {
   private readonly direction = new Vec3()
   private readonly relaxed = new Frame()
   private readonly weight = new Vec3()
+  private readonly shoulder = new Vec3()
   grip = 0
   blink = 0
   sit = 0
@@ -246,7 +252,7 @@ export class BakerRig {
   }
 
   private arm(arm: Arm, side: number) {
-    this.coat.point(arm.sleeve.origin, side * 0.194, 0.429, 0.003)
+    this.coat.point(arm.sleeve.origin, side * 0.194 * this.look.build, 0.429 * this.look.height, 0.003)
     this.bend
       .copy(this.coat.back)
       .mulScalar(0.61)
@@ -255,27 +261,112 @@ export class BakerRig {
     this.solve(arm.sleeve, arm.forearm, arm.wrist, sleeve, forearm, true)
   }
 
+  private reachRail(rig: Rig, rear: number, stance: number, force: number) {
+    const { look, coat, shoulder, rail } = this
+    const aft = rear > 0.5
+    const frame = (aft ? rig.back : rig.front).getWorldTransform()
+    const hold = look.post !== 0
+    if (hold && !stance) return 0
+    const poles = aft ? aftPoles : forwardPoles
+    coat.point(shoulder, 0.194 * look.build, 0.429 * look.height, 0.003)
+    const v = this.reach
+    let best = 0,
+      x = 0,
+      y = 0,
+      z = 0,
+      across = 0
+    for (const station of poles) {
+      if (hold && station !== look.post) continue
+      for (let sign = 1; sign >= -1; sign -= 2) {
+        if (sign < 0 && (hold || (aft && station < 3.55))) continue
+        const height = 1.285 + 0.034 * (look.id % 4) + (station > 5.3 ? 0.31 : 0)
+        const pole = sign * (aft ? 0.568 : 0.49)
+        v.set(pole, height, station)
+        frame.transformPoint(v, v)
+        v.sub(shoulder)
+        const distance = v.length()
+        if (distance > 0.63) continue
+        const reach = hold
+          ? smooth((0.63 - distance) / 0.063)
+          : smooth((0.63 - distance) / 0.217) *
+            smooth((distance - 0.134) / 0.114) *
+            smooth((v.dot(coat.right) + 0.102) / 0.161) *
+            smooth((0.216 - v.dot(coat.back)) / 0.228)
+        if (reach <= best) continue
+        best = reach
+        x = pole
+        y = height
+        z = station
+        across = Math.atan2(v.x, -v.z)
+      }
+    }
+    if (!x) return 0
+    const m = frame.data
+    const angleInFrame = across - Math.atan2(m[2] ?? 0, m[0] ?? 1)
+    rail.origin.set(x, y, z)
+    rail.orient(angleInFrame)
+    rail.transform(frame)
+    return best * (hold ? stance * force : 1 - smooth((this.sit - 0.12) / 0.48))
+  }
+
+  private luggage(yaw: number, swing: number, settle: number) {
+    const { carry, coat, apron, look, sit, flinch } = this
+    const item = look.item
+    const tuck = 0.048 * flinch + 0.022 * settle
+    if (item === 'none') {
+      coat.point(carry.wrist, -0.23 + 0.071 * sit, -0.088 + 0.206 * sit, -0.053 + 0.122 * swing - 0.218 * sit)
+      carry.palm.orient(yaw + 0.08, -1.23 + 1.074 * sit - 0.2 * swing, 0.083)
+    } else if (item === 'satchel' || item === 'bag') {
+      coat.point(carry.wrist, -0.143 + 0.047 * sit, 0.167 + 0.105 * sit + tuck, -0.164 - 0.034 * sit)
+      carry.palm.orient(yaw + 1.608, 0.652 - 0.293 * sit, 0.49)
+    } else {
+      const tea = item === 'coffee'
+      coat.point(
+        carry.wrist,
+        tea ? -0.135 : -0.041,
+        (tea ? 0.212 : 0.158) + tuck - 0.069 * sit,
+        -0.253 - 0.056 * sit,
+      )
+      carry.palm.orient(yaw + (tea ? 0.523 : 1.178), 0.17 + 0.201 * settle, tea ? 0.44 : 0.253)
+    }
+    this.arm(carry, -1)
+    carry.palm.origin.copy(carry.wrist)
+    if (item === 'coffee') {
+      carry.palm.point(apron.origin, 0.041, 0.016, -0.072)
+      apron.orient(yaw, 0.092 * flinch + 0.017 * swing, 0.036 * swing)
+    } else if (item === 'satchel' || item === 'bag') {
+      coat.point(apron.origin, -0.19 + 0.13 * sit, -0.022 + 0.196 * sit, -0.106 - 0.175 * sit)
+      apron.orient(yaw + 0.578 * (1 - sit), 0.058 * swing + 0.47 * sit, 0.071 - 0.167 * flinch)
+    } else {
+      apron.origin.lerp(carry.forearm.origin, carry.wrist, 0.55)
+      apron.origin.y += item === 'book' ? 0.103 : 0.051
+      apron.orient(yaw + 0.286, 0.063 + 0.738 * sit - 0.103 * flinch + 0.052 * swing, 0.066)
+    }
+  }
+
   private hands(rig: Rig, yaw: number, swing: number, fold: number, turn: number, tuck: number) {
     const { carry, free, coat, apron, rail, relaxed, grip, sit, flinch } = this
-    const lift = 0.038 * fold + 0.051 * flinch + 0.103 * tuck
-    coat.point(
-      carry.wrist,
-      -0.018 + 0.035 * fold - 0.073 * tuck,
-      0.18 + lift - 0.063 * sit,
-      -0.27 - 0.036 * sit + 0.104 * tuck,
-    )
-    this.arm(carry, -1)
-    carry.palm.orient(yaw + 1.07 + 0.54 * tuck, 0.109 + fold * 0.18 + 0.31 * tuck, -0.17)
-    carry.palm.origin.copy(carry.wrist)
-    apron.orient(
-      yaw + 0.26,
-      0.045 + 0.67 * sit - 0.173 * flinch + 0.056 * swing - 0.193 * tuck,
-      0.058 - 0.092 * fold,
-    )
-    apron.origin.lerp(carry.forearm.origin, carry.wrist, 0.58)
-    apron.origin.y += 0.054
-
-    const x = mix(0.264 + 0.028 * swing, 0.189, sit)
+    if (this.look.id !== 0) this.luggage(yaw, swing, fold)
+    else {
+      const lift = 0.038 * fold + 0.051 * flinch + 0.103 * tuck
+      coat.point(
+        carry.wrist,
+        -0.018 + 0.035 * fold - 0.073 * tuck,
+        0.18 + lift - 0.063 * sit,
+        -0.27 - 0.036 * sit + 0.104 * tuck,
+      )
+      this.arm(carry, -1)
+      carry.palm.orient(yaw + 1.07 + 0.54 * tuck, 0.109 + fold * 0.18 + 0.31 * tuck, -0.17)
+      carry.palm.origin.copy(carry.wrist)
+      apron.orient(
+        yaw + 0.26,
+        0.045 + 0.67 * sit - 0.173 * flinch + 0.056 * swing - 0.193 * tuck,
+        0.058 - 0.092 * fold,
+      )
+      apron.origin.lerp(carry.forearm.origin, carry.wrist, 0.58)
+      apron.origin.y += 0.054
+    }
+    const x = mix(0.264 + 0.028 * swing, this.look.id ? 0.139 : 0.189, sit)
     coat.point(
       relaxed.origin,
       x,
@@ -285,11 +376,13 @@ export class BakerRig {
     relaxed.orient(yaw - 0.088, mix(-1.28 + 0.28 * swing, -0.236, sit), 0.08)
     relaxed.origin.addScaled(relaxed.back, -0.084).addScaled(relaxed.right, -0.035)
     // saloon.py, front riser at station 3.690. Grip above the stop button.
-    rail.origin.set(-0.49, 1.297, 3.69 - 10.45)
-    rail.orient(-0.325 - 1.83 * turn)
-    rail.transform(rig.front.getWorldTransform())
+    if (!this.look.id) {
+      rail.origin.set(-0.49, 1.297, 3.69 - 10.45)
+      rail.orient(-0.325 - 1.83 * turn)
+      rail.transform(rig.front.getWorldTransform())
+    }
     const palm = free.palm
-    palm.blend(relaxed, rail, grip)
+    palm.blend(relaxed, grip > 0 ? rail : relaxed, grip)
     palm.origin.addScaled(coat.back, -0.098 * Math.sin(grip * Math.PI))
     palm.point(free.wrist, 0.034, -0.011, 0.085)
     this.arm(free, 1)
@@ -311,7 +404,8 @@ export class BakerRig {
   }
 
   update(bus: BusView, r: Rider, rig: Rig, seat: Vec3, shadows: Contacts) {
-    const { path, left, right, pelvis, coat, head } = this
+    const { path, left, right, pelvis, coat, head, look } = this
+    const baker = look.id === 0
     path.update(bus, r)
     if (!path.visible) return
     left.place(path, -1, rig, shadows)
@@ -319,8 +413,8 @@ export class BakerRig {
     const t = bus.ticks,
       body = bus.body
     const since = t - Math.max(bus.horn, bus.reply) - r.rank * 2
-    const look = bus.horn || bus.reply ? smooth(since / 38) * (1 - smooth((since - 187) / 104)) : 0
-    const sit = smooth((path.seat - 87) / 98)
+    const response = bus.horn || bus.reply ? smooth(since / 38) * (1 - smooth((since - 187) / 104)) : 0
+    const sit = path.sitting
     this.sit = sit
     const bend = Math.sin(sit * Math.PI)
     const rear = (left.rear + right.rear) * 0.5
@@ -329,71 +423,108 @@ export class BakerRig {
     const roll = mix(body.roll, body.rearRoll, rear)
     const rate = mix(body.rollRate, body.rearRollRate, rear)
     const sideG = mix(body.sideG, body.rearG, rear)
-    const sway = clamp(roll * 4.1 + rate * 0.29, 0.215) * inside
-    const pitch = clamp(body.pitch * 48 + body.acceleration * 0.011, 0.25) * inside
+    const sway = clamp(roll * 4.1 + rate * (0.29 + 0.046 * look.lead), 0.215) * inside * look.balance
+    const pitch =
+      clamp(body.pitch * 48 + body.acceleration * 0.011 + body.pitchRate * look.lead * 0.53, 0.25) *
+      inside *
+      look.balance
     const flinch =
-      smooth((body.pitchRate * 169 - 0.115) / 0.77) * smooth(body.acceleration) * inside * (1 - sit)
+      smooth((body.pitchRate * (169 + look.lead * 11) - 0.115) / 0.77) *
+      smooth(body.acceleration) *
+      inside *
+      (1 - sit)
     this.flinch = flinch
     const bracing = smooth((Math.abs(roll) + Math.abs(rate) * 0.035 - 0.002) / 0.008)
     const brake = smooth((-pitch - 0.018) / 0.122)
-    const phase = t / hz
+    const phase = t / hz + look.phase
     const breathing = Math.sin(phase * 2.43)
     const walk = left.swing + right.swing
     const shift = left.swing - right.swing
-    const gait = clamp((right.stride - left.stride) * 3)
+    const gait = baker
+      ? clamp((right.stride - left.stride) * 3)
+      : clamp(
+          ((right.ankle.z - left.ankle.z) * Math.cos(right.heading) -
+            (right.ankle.x - left.ankle.x) * Math.sin(right.heading)) *
+            1.56,
+        )
     const strideYaw = left.heading + 0.5 * angle(right.heading - left.heading)
-    const yaw = strideYaw + angle(section - strideYaw) * sit
+    const yaw = strideYaw + angle(section + facing(r.seat) - strideYaw) * sit
     const cross = Math.cos(section - yaw),
       forward = Math.sin(section - yaw)
     const power = pitch + flinch * 0.137
     const lean = power * cross - sway * forward
     const lateral = sway * cross + power * forward
-    const lift = 0.923 + 0.011 * walk - 0.058 * flinch - 0.035 * brake - 0.016 * bracing
+    const lift =
+      0.923 + (look.height - 1) * 0.32 + 0.011 * walk - 0.058 * flinch - 0.035 * brake - 0.016 * bracing
     const hip = pelvis.origin.lerp(left.centre, right.centre, 0.5)
     hip.y = (left.floor + right.floor) * 0.5 + lift
     pelvis.orient(yaw + 0.053 * gait, 0, 0.038 * shift)
     hip.addScaled(pelvis.back, 0.045 + 0.244 * lean + 0.047 * flinch)
     hip.addScaled(pelvis.right, shift * 0.037 - 0.28 * lateral + 0.004 * breathing)
     const near = path.leaving ? path.standing - t : t - path.standing
-    const sidestep = path.leaving || r.door === rearDoor
+    const sidestep = baker && (path.leaving || r.door === rearDoor)
     const tuck = sidestep ? smooth(-near / 24) * smooth((89 + near) / 26) : 0
     if (tuck) {
       const stepBack = 0.147 * smooth(-near / 37) * smooth((78 + near) / 23)
       hip.x -= Math.sin(section) * stepBack
       hip.z += Math.cos(section) * stepBack
     }
+    if (byPost(r.seat) && !look.post && inside > 0.98 && sit < 1) {
+      // The posts in rows two and four run through the middle of the footwell.
+      // Turn the hips behind the post before sliding onto the cushion.
+      const m = rig.front.getWorldTransform()
+      this.weight.set(Math.sign(seat.x) * 0.49, 0.9, seat.z - 0.412)
+      m.transformPoint(this.weight, this.weight)
+      const dx = hip.x - this.weight.x,
+        dz = hip.z - this.weight.z
+      const side = dx * Math.cos(section) + dz * Math.sin(section)
+      const aft = dz * Math.cos(section) - dx * Math.sin(section)
+      const shift =
+        smooth((0.365 - Math.abs(side)) / 0.228) * smooth((aft + 0.29) / 0.28) * Math.max(0, 0.217 - aft)
+      hip.x -= Math.sin(section) * shift
+      hip.z += Math.cos(section) * shift
+    }
     if (sit) {
       this.weight.set(seat.x + 0.009, seat.y + 0.139, seat.z - 0.013)
-      rig.front.getWorldTransform().transformPoint(this.weight, this.weight)
+      const sectionFrame = seat.z > 0 ? rig.back : rig.front
+      sectionFrame.getWorldTransform().transformPoint(this.weight, this.weight)
       hip.lerp(hip, this.weight, sit)
     }
     hip.y = Math.min(hip.y, this.reachLimit(left, -1), this.reachLimit(right, 1))
     this.leg(left, -1)
     this.leg(right, 1)
 
-    const facing = smooth((near + 118) / 96)
-    const sinceDeparture = bus.splitTicks[0] ? t - bus.splitTicks[0] : 0
+    const finishTurn = smooth((near + 118) / 96)
+    const split = bus.splitTicks[r.board] ?? 0
+    const sinceDeparture = split ? t - split : 0
     const waiting = path.leaving ? 1 : 1 - smooth((sinceDeparture - 149) / 58)
     const take = sidestep ? smooth((near + 69) / 47) : smooth((near + 135) / 52)
     const interest = Math.max(waiting, bracing, brake, flinch, path.approaching)
     this.grip = r.event < 0 ? 0 : take * interest * (1 - smooth((path.seat - 10) / 66))
-    const fold = smooth((near - 5) / 57) * (1 - smooth((near - 87) / 58))
+    const fold = baker
+      ? smooth((near - 5) / 57) * (1 - smooth((near - 87) / 58))
+      : 0.4 * (1 + Math.sin(phase * 1.231))
     const nod = Math.sin(phase * 1.15)
-    const rollTorso = mix(lateral * 0.93, -clamp(sideG * 0.593, 0.18), sit)
+    const rollTorso = mix(lateral * 0.93, baker ? -clamp(sideG * 0.593, 0.18) : lateral * 0.768, sit)
     const flex = -0.031 + breathing * 0.009 - walk * 0.041 - 0.421 * bend + lean * (1 - 0.37 * sit)
-    const chest = yaw - 0.081 * gait + 0.089 * this.grip - 0.119 * fold
+    const chest = yaw - 0.081 * gait + (baker ? 0.089 * this.grip : 0.037 * nod) - 0.119 * fold
     coat.origin.copy(hip)
     coat.orient(chest, flex, rollTorso - 0.037 * shift)
-    coat.point(head.origin, 0, 0.524 + breathing * 0.003, -0.015)
-    const glance = 0.109 * nod + 0.182 * Math.sin(phase * 0.724) - look * 0.826
+    if (!baker) {
+      const stance = look.post ? smooth((near + 139) / 64) : 0
+      const onBoard = inside > 0.99 && r.event >= 0 && sit < 0.6
+      this.grip = onBoard ? this.reachRail(rig, rear, stance, interest) : 0
+    }
+    coat.point(head.origin, 0, 0.524 * look.height + breathing * 0.003, -0.015)
+    const glance = 0.109 * nod + 0.182 * Math.sin(phase * 0.724) - response * (facing(r.seat) ? 1.21 : 0.826)
     const watchStep = r.event < 0 ? 0 : 1 - smooth((Math.abs(t - (path.leaving ? r.end : r.start)) - 19) / 61)
     const turn = 0.432 * angle(right.heading - left.heading) * shift
     head.orient(
       chest + glance + turn - fold * 0.28,
-      0.52 * flex - 0.294 * fold - 0.23 * watchStep + 0.025 * nod - flinch * 0.119,
+      0.52 * flex - (baker ? 0.294 : 0.128) * fold - 0.23 * watchStep + 0.025 * nod - flinch * 0.119,
       rollTorso * 0.66 + 0.021 * breathing,
     )
-    this.blink = smooth(1 - Math.abs(((t + 123) % 491) - 416) / 11)
-    this.hands(rig, chest, gait, fold, sidestep ? 0 : 1 - facing, tuck)
+    this.blink = smooth(1 - Math.abs(((t + 123 + look.id * 87) % (491 + look.id * 3)) - 416) / 11)
+    this.hands(rig, chest, gait, fold, sidestep ? 0 : 1 - finishTurn, tuck)
   }
 }

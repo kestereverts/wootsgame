@@ -1,29 +1,23 @@
-import { type AppBase, BoundingBox, Mesh, Vec3 } from 'playcanvas'
+import { type AppBase, BoundingBox, calculateNormals, Mesh, Vec3 } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
-import { doorZ, homeDoor } from '../simulation/passengers.ts'
-import { elevation, smooth, stops } from '../simulation/streets.ts'
+import { elevation, smooth } from '../simulation/streets.ts'
 import { face, readHead, ring } from '../world/faces.ts'
 import { Batch, draw, shade } from '../world/mesh.ts'
-import { bakerModel } from './baker-model.ts'
-import { BakerRig } from './baker-rig.ts'
-import { isBaker } from './baker-steps.ts'
 import type { Contacts } from './contact.ts'
 import type { fleet } from './fleet.ts'
+import { isBaker } from './footprints.ts'
+import { passengerModel } from './passenger-model.ts'
+import { RiderRig } from './rider-rig.ts'
 import type { CityLight } from './sun.ts'
 
 type Rig = Awaited<ReturnType<typeof fleet>>
-type Rider = BusView['passengers']['riders'][number]
 const colours = [0x3f695f, 0x762e35, 0xf0d4ae, 0xae6d35, 0x203545, 0x69667b, 0x415871, 0x6a4839]
 const skins = [0xe8a97a, 0x9c5e40, 0xc28357, 0xffccb0, 0x83533c, 0xe89c70]
 const hair = [0x382824, 0x74513d, 0xc8b48f, 0x2d2726, 0x38241e, 0x302722, 0xb68449]
 function figure(b: Batch, id: number, head: ReturnType<typeof readHead>) {
-  const baker = id <= 8
-  const apron = baker && (id === 4 || id === 7),
-    late = id > 8 && id <= 24
-  const bakerCloth = [0xe9dac7, 0xf5ebca, 0x546371, 0x8c534c, 0x45736e, 0x354858, 0xffddb4, 0x7d583d]
   const skin = skins[id % skins.length] ?? 0xcc986e
-  const coat = baker ? (bakerCloth[id - 1] ?? 0x566976) : (colours[id % 8] ?? 0xa36533)
+  const coat = colours[id % 8] ?? 0xa36533
   const top = hair[id % hair.length] ?? 0x422a21
   const jeans = id % 3 === 0 ? 0x403333 : 0x253342
   const sections: number[] = []
@@ -61,53 +55,7 @@ function figure(b: Batch, id: number, head: ReturnType<typeof readHead>) {
   )
   for (const s of [-1, 1])
     b.pole(shade(coat, 0.784), [0.055 * s, 1.366, -0.118], [0.083 * s, 1.413, -0.034], 0.036, 0.025, 4)
-  if (apron) {
-    ring(
-      b,
-      0xf5e2ce,
-      [
-        [0, 1.673, 0, 0.113, 0.132],
-        [0, 1.711, 0, 0.117, 0.136],
-      ],
-      9,
-    )
-    ring(
-      b,
-      0xf6e9d8,
-      [
-        [0, 1.681, 0, 0.115, 0.137],
-        [0, 1.777, 0, 0.139, 0.161],
-        [0, 1.828, 0, 0.118, 0.123],
-      ],
-      10,
-    )
-    b.box(0xe4d6c6, 0, 1.014, -0.141, 0.267, 0.37, 0.017, 0, 0.74)
-    b.box(0xc5ac91, 0, 0.963, -0.155, 0.187, 0.076, 0.008)
-    b.box(0x98603f, 0, 1.126, -0.152, 0.089, 0.059, 0.01)
-  } else if (late && id % 3 === 1) {
-    const scarf = id % 2 ? 0xf9bd53 : 0xb43436
-    ring(
-      b,
-      scarf,
-      [
-        [0, 1.383, -0.01, 0.12, 0.125],
-        [0, 1.44, 0.001, 0.137, 0.129],
-        [0, 1.478, 0, 0.101, 0.09],
-      ],
-      10,
-    )
-    b.box(scarf, 0.071, 1.264, -0.141, 0.079, 0.335, 0.043, 0.041, 0.72)
-    ring(
-      b,
-      shade(scarf, 0.83),
-      [
-        [0, 1.666, 0, 0.114, 0.139],
-        [0, 1.711, 0, 0.139, 0.133],
-        [0, 1.797, 0.012, 0.063, 0.096],
-      ],
-      9,
-    )
-  } else if (id >= 31 && id % 2 === 0) {
+  if (id % 2 === 0) {
     ring(b, shade(coat, 0.722), [
       [0, 1.681, -0.021, 0.133, 0.154],
       [0, 1.728, 0, 0.119, 0.13],
@@ -217,13 +165,10 @@ function stance(): Pose {
 function meshCrowd(
   app: AppBase,
   m: CityLight,
-  figures: (Figure | ReturnType<typeof bakerModel>)[],
+  figures: (Figure | ReturnType<typeof passengerModel>)[],
   b: Batch,
 ) {
-  const source = b.mesh(app)
-  const normals: number[] = []
-  source.getNormals(normals)
-  source.destroy()
+  const normals = calculateNormals(b.p, b.indices)
   const vertices = new Float32Array(b.p.length)
   const ns = new Float32Array(normals.length)
   const coords = new Float32Array(b.p)
@@ -241,6 +186,7 @@ function meshCrowd(
   const mi = entity.render?.meshInstances[0]
   if (!mi) throw new Error('Empty passenger mesh')
   const bounds = new BoundingBox(new Vec3(), new Vec3(98, 7, 98))
+  let count = 0
   function rig(person: Figure, pose: Pose) {
     const { sit, h, lean, stride, walk } = pose
     const c = Math.cos(h),
@@ -336,140 +282,24 @@ function meshCrowd(
       }
     }
     if (changed) {
-      let count = 0,
-        start = 0
+      count = 0
+      let start = 0
       for (let i = 0; i < figures.length; i++) {
         const end = figures[i]?.lastIndex ?? start
         if (visible[i]) for (let j = start; j < end; j++) active[count++] = indices[j] ?? 0
         start = end
       }
       model.setIndices(active)
-      model.update(undefined, false)
-      const primitive = model.primitive[0]
-      if (primitive) primitive.count = count
     }
     bounds.center.set(run.x, elevation(run.x, run.z), run.z)
     mi?.setCustomAabb(bounds)
     model.setPositions(vertices)
     model.setNormals(ns)
     model.update(undefined, false)
+    const primitive = model.primitive[0]
+    if (primitive) primitive.count = count
   }
   return { entity, update }
-}
-
-const local = new Vec3()
-function aboard(pose: Pose, fleet: Rig, run: BusView, x: number, z: number, yaw: number, raised = 0) {
-  const section = z <= 0 ? fleet.front : fleet.back
-  local.set(x, raised, z)
-  section.getWorldTransform().transformPoint(local, local)
-  pose.x = local.x
-  pose.y = local.y
-  pose.z = local.z
-  pose.h = (z <= 0 ? run.body.h : run.body.tail) + yaw
-}
-
-function passenger(pose: Pose, seat: Vec3, r: Rider, bus: BusView, rig: Rig) {
-  const t = bus.ticks
-  pose.stride = t * 0.0561 + r.seat * 1.214
-  pose.lean = -bus.body.pitch * 2 - 0.037 + 0.009 * Math.sin(pose.stride * 0.198)
-  pose.sit = pose.walk = pose.sway = 0
-  pose.turn = 0.061 * Math.cos(pose.stride * 0.089)
-  const exiting = r.event === r.leave
-  if (bus.stop < r.board || (bus.stop > r.leave && (!exiting || t - r.end > 760))) {
-    pose.y = -500
-    return
-  }
-  const stop = stops[r.event < 0 ? r.board : r.event]
-  if (!stop) {
-    pose.y = -500
-    return
-  }
-  const door = r.door || homeDoor(r.seat)
-  const forward = doorZ(door)
-  const near = r.start > 0 ? t - r.start : -9999
-  const end = t - r.end
-  const seatYaw = r.seat >= 17 && r.seat <= 24 ? Math.PI / 2 : 0
-  const localTime = exiting ? -near : end
-  if (r.start && localTime >= r.walk) {
-    pose.sit = 1
-    const since = t - Math.max(bus.horn, bus.reply) - r.rank * 2
-    const look = bus.horn || bus.reply ? smooth(since / 38) * (1 - smooth((since - 187) / 104)) : 0
-    pose.turn += look * (seatYaw ? -1.27 : -0.826)
-    pose.sway = (seat.z > 0 ? bus.body.rearG : bus.body.sideG) * (r.seat === 1 ? 0.593 : -0.177)
-    aboard(pose, rig, bus, seat.x, seat.z, seatYaw, seat.y - 0.38)
-    return
-  }
-  const c = Math.cos(stop.h),
-    s = Math.sin(stop.h)
-  if ((!exiting && near < 0) || (exiting && end >= 0)) {
-    const approach = r.approach ? Math.max(0, 1 + near / r.approach) : 0
-    const onward = bus.stop === 3 ? smooth((end - 115) / 308) * (0.73 + 0.777 * (r.seat % 4)) : 0
-    const side = exiting
-      ? 0.36 + smooth(end / 111) * (0.47 + 0.247 * (r.rank % 3)) + onward
-      : r.pavement + (0.36 - r.pavement) * approach
-    const sign = door === 1 ? 1 : -1
-    const along = exiting
-      ? r.landing + sign * end * (0.01086 + 0.00112 * (r.seat % 4))
-      : r.waiting + (r.landing - r.waiting) * approach
-    pose.x = stop.kerb.x + side * c + along * s
-    pose.z = stop.kerb.z + side * s - along * c
-    pose.y = elevation(pose.x, pose.z) + (along > 18 || along < -18 ? 0.155 : stop.height)
-    const direction = exiting
-      ? sign === 1
-        ? 0
-        : Math.PI
-      : Math.atan2(0.36 - r.pavement, r.landing - r.waiting)
-    const turn = exiting ? smooth(end / 36) : smooth(approach * 6) * smooth((1 - approach) * 6)
-    const initial = exiting
-      ? Math.PI * 0.5
-      : -Math.PI * 0.5 +
-        (0.267 * Math.cos(r.rank * 2.731) + 0.128 * Math.sin(pose.stride * 0.091)) * (1 - approach)
-    pose.h = stop.h + initial + (direction - initial) * turn
-    pose.walk = exiting ? 1 : smooth(approach * 7)
-    return
-  }
-  if (near >= 0 && end < 0) {
-    const fraction = near / (r.end - r.start)
-    const amount = exiting ? 1 - fraction : fraction
-    aboard(pose, rig, bus, 0.385, -forward, exiting ? Math.PI / 2 : -Math.PI / 2)
-    pose.x += (stop.kerb.x + 0.36 * c + r.landing * s - pose.x) * (1 - amount)
-    pose.z += (stop.kerb.z + 0.36 * s - r.landing * c - pose.z) * (1 - amount)
-    const ground = elevation(stop.kerb.x, stop.kerb.z)
-    if (r.gap > 0.56) {
-      // Step down off the pavement before stepping up into a bus parked wide.
-      const travelled = amount * (0.36 + r.gap + 0.89)
-      const pavement = 1 - smooth((travelled - 0.16) / 0.4)
-      const floor = smooth((travelled - 0.36 - r.gap + 0.3) / 0.6)
-      pose.y = ground + stop.height * pavement + (pose.y - ground) * floor
-    } else {
-      pose.y += (ground + stop.height - pose.y) * (1 - smooth(amount * 2.1 - 0.158))
-    }
-    pose.walk = 1
-    pose.lean = -0.069 * Math.sin(Math.PI * amount)
-    return
-  }
-  const arc = Math.max(0, localTime / r.walk) * (1.11 + Math.abs(seat.z + forward))
-  const easeIn = smooth(arc / 0.414),
-    easeOut = smooth((r.walk - localTime) / 67)
-  const step = Math.max(0, Math.min(1, (arc - 0.392) / Math.abs(seat.z + forward)))
-  const intoSeat = 1 - easeOut
-  const tx = 0.385 * (1 - easeIn) + seat.x * intoSeat
-  const tz = -forward + (seat.z + forward) * step
-  const yaw = seat.z + forward < 0 ? 0 : Math.PI
-  pose.sit = smooth((intoSeat - 0.362) / 0.638)
-  pose.walk = easeOut
-  pose.lean -= 0.124 * Math.sin(intoSeat * Math.PI)
-  const turn =
-    (exiting ? Math.PI / 2 : -Math.PI / 2) * (1 - easeIn) + (exiting ? yaw - Math.PI : yaw) * easeIn
-  aboard(
-    pose,
-    rig,
-    bus,
-    tx,
-    tz,
-    turn * easeOut + seatYaw * intoSeat,
-    smooth((tz - 5.24) / 0.78) * 0.729 + 0.03 * intoSeat,
-  )
 }
 
 type Footpath = readonly [number, number, number, number, number?]
@@ -547,19 +377,22 @@ export function crowd(
 ) {
   const b = new Batch()
   const head = readHead(bytes)
-  const baker = new BakerRig()
-  const riders = run.passengers.riders.map((r, i) => {
+  const riders = run.passengers.riders.map((r) => {
     const chair = rig.model.findByName(`Seat ${String(r.seat).padStart(2, '0')}`)
     if (!chair) throw new Error('Unassigned seat')
     const seat = chair.getLocalPosition().clone()
-    if (r.seat === 17 || r.seat === 18) seat.x += 0.22
+    if (r.seat === 17 || r.seat === 18) seat.x += 0.207
+    const body = new RiderRig(r)
     return {
       r,
       seat,
       pose: stance(),
-      figure: isBaker(r) ? bakerModel(b, head, baker) : figure(b, i + 1, head),
+      body,
+      figure: passengerModel(b, head, body),
     }
   })
+  const baker = riders.find((item) => isBaker(item.r))?.body
+  if (!baker) throw new Error('Missing early shift worker')
   const pavement = Array.from({ length: 11 }, stance)
   const cluster = meshCrowd(
     app,
@@ -570,26 +403,12 @@ export function crowd(
   const poses = [...riders.map((x) => x.pose), ...pavement]
   return () => {
     for (const item of riders) {
-      const { r, pose } = item
-      if (isBaker(r)) {
-        baker.update(run, r, rig, item.seat, occlusion)
-        const p = baker.pelvis.origin
-        pose.x = p.x
-        pose.y = baker.path.visible ? p.y : -500
-        pose.z = p.z
-        continue
-      }
-      passenger(pose, item.seat, r, run, rig)
-      if (
-        pose.y > -80 &&
-        !pose.sit &&
-        Math.hypot(run.x - pose.x, run.z - pose.z) < 45 &&
-        (r.event < 0 ||
-          (r.event === r.board && run.ticks < r.start) ||
-          (r.event === r.leave && run.ticks >= r.end))
-      ) {
-        occlusion.place(pose.x, pose.y + 0.013, pose.z, pose.h, 0.361, 0.442, 0.687)
-      }
+      const { r, pose, body } = item
+      body.update(run, r, rig, item.seat, occlusion)
+      const p = body.pelvis.origin
+      pose.x = p.x
+      pose.y = body.path.visible ? p.y : -500
+      pose.z = p.z
     }
     streetLife(pavement, run, occlusion)
     cluster.update(poses, run)

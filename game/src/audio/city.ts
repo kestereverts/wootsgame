@@ -1,12 +1,11 @@
-import { isBaker } from '../city/baker-steps.ts'
 import { expressX, railZ } from '../city/timetable.ts'
 import { angle } from '../simulation/articulation.ts'
 import { automaticGear, type BusView, revs } from '../simulation/bus.ts'
 import { throttle } from '../simulation/commands.ts'
 import { hz } from '../simulation/harvest.ts'
 import { frontDoor } from '../simulation/passengers.ts'
-import { bakerFootsteps } from './baker.ts'
 import { transmission, unit } from './drive.ts'
+import { footsteps } from './footsteps.ts'
 import { cues, type Stage } from './voices.ts'
 
 export function service(stage: Stage) {
@@ -23,8 +22,7 @@ export function service(stage: Stage) {
   const express = stage.nearby(bank.express)
   const bellows = stage.local(cues.shared.spring, -0.21, stage.action)
   const cabin = stage.local(bank.interior, 0.15, stage.action)
-  const steps = [bank.step, bank.sole, bank.heel, bank.shuffle] as const
-  const baker = bakerFootsteps(stage)
+  const steps = footsteps(stage)
   const engine = transmission(false)
   let previous = 0,
     speed = 0,
@@ -87,21 +85,7 @@ export function service(stage: Stage) {
       }
       if (service === 'rising') stage.shot(t, cues.shared.bump, 0.183, 0.82)
     }
-    baker(t, run, cab)
-    if (state === 'boarding' || service === 'boarding') {
-      for (const r of run.passengers.riders) {
-        if (isBaker(r)) continue
-        if (r.event !== stop || r.end <= previous || r.end > ticks || ticks - r.end > hz * 0.18) continue
-        const rate = 0.84 + ((r.seat * 5 + stop) % 7) * 0.055
-        const x = r.door === frontDoor ? 0.51 : 0.14
-        const level = (cab ? 0.29 : 0.188) * (r.door === frontDoor ? 1 : 0.72)
-        const shoe = steps[(r.seat * 7 + stop + r.rank * 3) % 4] ?? bank.step
-        const at = t + ((r.rank * 11 + r.seat) % 7) * 0.014
-        stage.shot(at, shoe, level, rate, x)
-        if (r.rank % 3)
-          stage.shot(at + 0.172, r.seat % 2 ? bank.heel : bank.shuffle, level * 0.4, 1.12 * rate, x - 0.15)
-      }
-    }
+    steps(t, run, cab)
     if (stop !== run.stop) stage.shot(t, cues.shared.bell, 0.065, 1.187)
     if (run.refused > previous && ticks - lastRefusal > 0.76 * hz) {
       stage.shot(t, cues.shared.beep, 0.074, 0.61, 0.32)
