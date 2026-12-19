@@ -72,6 +72,8 @@ export function surround(
       v = y + side * h * 0.5
     const t = shade(tint, side === -1 ? 0.89 : 0.68)
     b.face(t, [u, y - h / 2, z - depth], [u, y + h / 2, z - depth], [u, y + h / 2, z], [u, y - h / 2, z])
+    panel(b, tint, u + (side * rim) / 2, y, z, rim, h)
+    if (builtInSillAndLintel) continue
     b.face(
       shade(tint, side === 1 ? 0.56 : 0.91),
       [x - w / 2, v, z - depth],
@@ -79,7 +81,6 @@ export function surround(
       [x + w / 2, v, z],
       [x - w / 2, v, z],
     )
-    panel(b, tint, u + (side * rim) / 2, y, z, rim, h)
-    if (!builtInSillAndLintel) panel(b, tint, x, v + (side * rim) / 2, z, w + 2 * rim, rim)
+    panel(b, tint, x, v + (side * rim) / 2, z, w + 2 * rim, rim)
   }
 }

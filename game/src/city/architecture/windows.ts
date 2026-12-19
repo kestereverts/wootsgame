@@ -93,7 +93,7 @@ function balcony(b: Batch, x: number, tint: number, projecting: boolean) {
   for (const dir of [-1, 1]) {
     const u = x + (dir * width) / 2
     b.box(iron, u, 5.432, z, 0.064, 0.966, 0.067)
-    for (const y of [5.067, 5.899]) b.box(iron, u, y, z / 2, 0.053, 0.055, z)
+    for (const y of [5.067, 5.899]) b.box(iron, u, y, (z - 0.058) / 2, 0.053, 0.055, z + 0.058)
     if (!projecting) continue
     for (let k = 1; k < 6; k++) {
       const v = (z * k) / 6
@@ -160,7 +160,7 @@ export function windowBay(
   }
   base.box(frame, x, y - 1.166, 0.035, 1.889, 0.172, 0.552)
   detail.box(shade(frame, 0.8), x, y - 1.256, 0.096, 1.716, 0.054, 0.334)
-  base.box(frame, x, y + 1.185, 0.083, 1.886, 0.211, 0.254)
+  base.box(frame, x, y + 1.185, (0.21 + depth) / 2, 1.886, 0.21, 0.21 - depth)
   if (kind % 3 !== 2) {
     detail.box(shade(frame, 0.84), x, y + 1.306, 0.134, 1.993, 0.087, 0.306)
     detail.box(frame, x, y + 1.217, 0.211, 0.202, 0.302, 0.136, 0, 1.36)
@@ -196,7 +196,7 @@ export function sideWall(
   const head = 4.46 + levels * 3.36
   const start = from ? 4.46 + (from - 1) * 3.36 : 0
   if (!from) {
-    base.box(0x9b8165, 0, 0.072, 0.047, depth, 0.718, 0.104)
+    base.box(0x9b8165, 0, 0.072, 0.047, depth - 0.418, 0.718, 0.104)
     base.box(trim, 0, 0.462, 0.061, depth, 0.106, 0.203)
     base.box(shade(trim, 0.69), 0, 3.974, 0.052, depth, 0.129, 0.143)
     d.pole(0x544d46, [-depth / 2 + 0.292, 0, 0.266], [-depth / 2 + 0.292, head, 0.266], 0.085, 0.083, 7)
