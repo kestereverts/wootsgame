@@ -4,7 +4,7 @@ import type { Entity } from 'playcanvas'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { busReplay } from './bus-route.ts'
-import { inspect } from './preview.ts'
+import { inspect, sceneReady } from './preview.ts'
 
 const folder = process.env.CAPTURES
 if (!folder) throw new Error('Supply CAPTURES directory')
@@ -19,11 +19,7 @@ await inspect(
   async (page) => {
     await page.locator('#home [data-do=records]').click()
     await page.locator('[data-do=watchBus3]').click({ timeout: 3000 })
-    await page.waitForFunction(
-      () => window.landscape.root.findByName('Luxembourg City')?.enabled,
-      undefined,
-      { timeout: 15000 },
-    )
+    await sceneReady(page, 'Luxembourg City')
     await page.evaluate(() => {
       window.landscape.autoRender = false
     })

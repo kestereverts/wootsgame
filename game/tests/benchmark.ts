@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
+import { approachRules } from '../src/simulation/approaches.ts'
+import { routeRules } from '../src/simulation/bus.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
-import { night } from './bangkok-route.ts'
+import { currentNight, night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
 import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, sceneReady } from './preview.ts'
@@ -11,7 +13,14 @@ import { installTriangleCounter } from './triangle-counter.ts'
 
 const bike = process.argv.includes('bangkok')
 const city = process.argv.includes('bus') || bike
-const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true, harvestRules)
+const legacy = process.argv.includes('--legacy')
+const replay = bike
+  ? legacy
+    ? night
+    : currentNight
+  : city
+    ? busReplay(!!process.env.LONG, 0, legacy ? routeRules : approachRules)
+    : fieldRun(true, harvestRules)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
 const checkPace = checkLowPace(settings)
@@ -30,7 +39,8 @@ await inspect(async (page) => {
     await page.evaluate(() => {
       window.landscape.timeScale = 0
     })
-    await page.locator(bike ? '[data-do=watchBangkok7]' : '[data-do=watchBus3]').click()
+    const watch = bike ? 'watchBangkok' : 'watchBus'
+    await page.locator(`[data-do=${watch}${legacy ? replay.rules : ''}]`).click()
     await sceneReady(page, bike ? 'Bangkok' : 'Luxembourg City')
   }
   await page.waitForTimeout(1000)
@@ -206,7 +216,11 @@ await inspect(async (page) => {
     assert.equal(diagnostics.samples, diagnostics.timer ? result.frames : 0)
   }
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
-  console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
+  console.log(
+    settings,
+    'median / p95 / p99 / max',
+    JSON.stringify({ rules: replay.rules, ...result }, null, 2),
+  )
   assert.ok((result.draws[0] ?? 0) > 0, 'Missing PlayCanvas draw counts')
   assert.ok((result.triangles[0] ?? 0) > 0)
   if (!city) assert.ok(result.indirectDraws && result.indirectTriangles, 'Missing submitted wheat')

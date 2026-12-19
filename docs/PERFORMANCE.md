@@ -56,7 +56,11 @@ WEBGPU_HARDWARE=1 bun run handover low --check-pace
 
 The [fixed views](../game/tests/headroom.ts) use the built-in Bangkok ride. At each pose discard five renders, then measure 15 frames in three batches. Match asynchronous timestamps by render version. Missing samples, a smaller viewport that bypasses the intended cost, or one over-budget median fail the check. Without `--gpu-budget` the same command measures CPU submission through GPU completion. Firefox can batch completion notifications, so do not substitute that measurement for GPU timestamps.
 
+The [triangle counter](../game/tests/triangle-counter.ts) records direct draws and copies indirect draw arguments after the render pass, before a later camera can reuse the slots. It reads those copies after the run. The game itself never needs the CPU to read the wheat counts. Line 10 and Bangkok benchmarks use the current practice routes. Append `--legacy` for comparisons with the original Line 10 and Bangkok recordings.
+
 The [pace check](../game/tests/benchmark.ts) requires hardware, normal speed and profiling off. Run on a quiet machine. Keep faster replays for resource checks. The [handover check](../game/tests/handover.ts) covers background compilation and overlap. Its optional pace check looks for clustered stalls in the measured sections. Also drive a cold **Start speedrun** with sound and shader disk cache disabled, using the [first-run procedure](#speedrun-background-loading).
+
+Run `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` to check a fresh Chrome profile with the shader disk cache disabled. The test selects **Start speedrun**, sends keyboard transitions with sound on and checks the resulting stored run against the reference commands and finish. It runs the first 22 seconds of the field and bus, the first 50 seconds of the bike and the end of each leg at normal speed. It accelerates the remaining stretches tenfold and excludes them from the interval report. Set `FULL=1` to drive the entire run at normal speed.
 
 ### Low rendering and pacing
 

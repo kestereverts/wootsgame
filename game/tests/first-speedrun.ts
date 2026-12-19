@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { recordKey } from '../src/records.ts'
+import { Brake, Header, Horn, Pipe, Recover } from '../src/simulation/commands.ts'
+import { hz } from '../src/simulation/harvest.ts'
+import { readReplay } from '../src/simulation/replay.ts'
+import { currentSpeedrun } from './bangkok-route.ts'
+import { checkStalls } from './pace.ts'
+import { inspect, trackMemory } from './preview.ts'
+
+const trace = currentSpeedrun()
+const field = trace.fieldTicks
+const bus = trace.stops?.at(-1)
+if (!field || !bus) throw new Error('Missing speedrun splits')
+const bike = field + bus
+const full = process.env.FULL === '1'
+
+await inspect(async (page) => {
+  const peak = await trackMemory(page)
+  const monitor = await page.evaluateHandle(
+    ({ commands, ticks, field, bike, hz, flags, full }) => {
+      const app = window.landscape
+      const update = app.update.bind(app)
+      const held = new Set<string>()
+      const loader = document.getElementById('cityLoad')
+      const start = document.querySelector<HTMLButtonElement>('#home [data-do=speedrun]')
+      if (!start || !loader) throw new Error('Missing speedrun UI')
+      const samples: Record<string, number[]> = {}
+      const hitches: number[] = []
+      const times: number[] = []
+      let started = false,
+        tick = 0,
+        index = 0,
+        remainder = 0,
+        waits = 0,
+        data = 0
+      function key(code: string, down: boolean) {
+        if (held.has(code) === down) return
+        if (down) held.add(code)
+        else held.delete(code)
+        window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
+      }
+      function controls() {
+        const drive = (data << 24) >> 24
+        const turn = (data << 16) >> 24
+        key('KeyW', drive > 0)
+        key('KeyS', drive < 0)
+        key('KeyA', turn < 0)
+        key('KeyD', turn > 0)
+        key('Space', !!(data & flags.Brake))
+        for (const [code, flag] of [
+          ['KeyE', flags.Header],
+          ['KeyQ', flags.Pipe],
+          ['KeyR', flags.Recover],
+          ['KeyF', flags.Horn],
+        ] as const) {
+          key(code, !!(data & flag))
+          if (!(flag === flags.Header && tick >= bike) && !(flag === flags.Horn && tick < field))
+            key(code, false)
+        }
+      }
+      start.addEventListener(
+        'click',
+        () => {
+          started = true
+        },
+        { once: true },
+      )
+      // Split only at input and vehicle boundaries. The production input adapter
+      // still has to generate every recorded command from the live key events.
+      app.update = (dt) => {
+        if (!started || tick >= ticks) return update(dt)
+        const cut = tick < field ? field : tick < bike ? bike : ticks
+        const elapsed = (tick - (tick < field ? 0 : tick < bike ? field : bike)) / hz
+        const opening = tick < bike ? 22 : 50
+        const fast = !full && elapsed >= opening && tick < cut - 4 * hz
+        if (!loader.hidden) waits++
+        if (!fast && tick > 0) {
+          const label =
+            Math.abs(tick - field) <= hz
+              ? 'fieldToBus'
+              : Math.abs(tick - bike) <= hz
+                ? 'busToBike'
+                : tick < field
+                  ? 'field'
+                  : tick < bike
+                    ? 'bus'
+                    : 'bike'
+          const ms = app.stats.frameTime
+          samples[label] ??= []
+          samples[label].push(ms)
+          if (ms > 50) {
+            hitches.push(tick)
+            times.push(performance.now())
+          }
+        }
+        remainder += dt * hz * (fast ? 10 : 1)
+        let count = Math.floor(remainder)
+        remainder -= count
+        if (!count) return update(0)
+        while (count && tick < ticks) {
+          if (commands[index] === tick) {
+            data = commands[index + 1] ?? 0
+            index += 2
+            controls()
+          } else if (tick === field || tick === bike) controls()
+          const boundary = tick < field ? field : tick < bike ? bike : ticks
+          const n = Math.min(count, (commands[index] ?? ticks) - tick, boundary - tick)
+          if (n <= 0) throw new Error('Non-increasing command trace')
+          update(n / hz)
+          tick += n
+          count -= n
+          if (tick === field || tick === bike || tick === ticks) {
+            for (const code of held) key(code, false)
+          }
+        }
+      }
+      return () => ({ samples, hitches, times, waits, tick })
+    },
+    {
+      commands: trace.commands,
+      ticks: trace.ticks,
+      field,
+      bike,
+      hz,
+      full,
+      flags: { Brake, Header, Pipe, Recover, Horn },
+    },
+  )
+  await page.locator('#home [data-do=speedrun]').click()
+  await page.locator('#results').waitFor({ timeout: (full ? trace.ticks / hz + 90 : 300) * 1000 })
+  const { samples, hitches, times, waits, tick } = await monitor.evaluate((read) => read())
+  await monitor.dispose()
+  for (const [name, values] of Object.entries(samples)) {
+    values.sort((a, b) => a - b)
+    console.log(
+      name,
+      values.length,
+      [0.5, 0.95, 0.99, 1].map((q) => values[Math.ceil(values.length * q) - 1]?.toFixed(2)),
+    )
+  }
+  console.log({ full, tick, waits, hitches, peak: await peak() })
+  const saved = await page.evaluate((key) => localStorage.getItem(key), recordKey('speedrun', trace.seed))
+  assert.ok(saved)
+  assert.deepEqual(readReplay(JSON.parse(saved)), trace)
+  assert.equal(waits, 0)
+  assert.equal(Object.keys(samples).length, 5)
+  checkStalls(times)
+})

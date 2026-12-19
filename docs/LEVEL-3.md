@@ -1,6 +1,6 @@
 # Level 3 · Saturday, 05:00
 
-The bus leg is playable in the [main game](../game/README.md#line-10). **Start speedrun** hands over from the wheat field to fleet 317 on one clock. Choose **Practice**, then **Line 10** to start at the bakery. **Watch** plays the input recording through the same simulation, even on the first visit. The delivery slot stays open for later.
+The bus leg is playable in the [main game](../game/README.md#line-10). **Start speedrun** hands over from the wheat field to fleet 317 on one clock. Choose **Practice**, then **Line 10** to start 34 m before the bakery. Both modes use the four [revised stop approaches](../game/README.md#line-10). **Watch** plays the original route starting at the kerb. The delivery slot stays open for later.
 
 ![The lower Dreamlike composition in the production renderer, at 20 seconds.](art-direction/line10-corniche.webp)
 

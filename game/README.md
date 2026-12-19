@@ -131,7 +131,7 @@ Each simulation tick samples the [soil profile](src/simulation/relief.ts) under 
 
 The cutter follows the higher points along its own 10 m span. The cab follows its seat and filters pitch and roll. The wheels turn at individual speeds through a corner, with a tighter steering angle on the inside rear wheel. Suspension provides motion cues. It does not change the version 1 ground path, tyre grip, collision rules or harvest scoring.
 
-[Near wheat](src/world/wheat.ts) has eight individually rooted stems per 40 cm square. The kernels, awns and leaves are drawn into a seeded texture atlas. The stalks bend more toward their tips. Gusts cross the field and the reel pulls the closest stalks toward the knife. The distant crop groups the same plants into lighter geometry. The mask decides which stems become short stubble. The high camera and mirrors are useful for checking the next row.
+Each planted 12.5 cm cell anchors a [wheat plant](src/world/wheat.ts). The [GPU selector](src/world/wheat-visibility.ts) builds separate lists for the player and each mirror, then draws them indirectly. Only the simulation changes the harvest mask. The kernels, awns and leaves are drawn into a seeded texture atlas. The stalks bend more toward their tips. Gusts cross the field and the reel pulls the closest stalks toward the knife. The distant crop groups the same plants into lighter geometry. The mask decides which stems become short stubble. The high camera and mirrors are useful for checking the next row.
 
 The [meadow](src/world/grass.ts) combines close individual blades with moving tufts and a textured surface farther out. After cutting, dry earth, loose straw and the short stems stay visible. A [tyre map](src/world/tracks.ts) records wheel contact at 12 samples per metre. Grass bends under passing tyres and their tread darkens the soil. The map is drawn from live simulation state, clears on restart and has no effect on grip or harvest coverage.
 
@@ -139,7 +139,7 @@ The [meadow](src/world/grass.ts) combines close individual blades with moving tu
 
 High and Medium use a floating-point camera target with four samples per pixel when available. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target draw directly to the WebGPU canvas. All presets retain directional fill, material detail, the cut line, tyre marks and both live mirrors.
 
-High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and three cut-aware crop surfaces. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
+High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and separate wheat and stubble lists. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
 
 On the development server, compare one effect at a time with `?indirect=0`, `?reflections=0`, `?air=0`, `?grade=0` or `?hdr=0`. The grade switch also removes bloom. These switches leave the simulation and exposure fixed and are ignored by production builds.
 
@@ -186,13 +186,14 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run test:browser` | Production Chrome run, five keyboard passes, replays, cross-tab records, controls, settings, hub contact, body angles, wind, tyre marks, graphics presets, retries, [overlapping practice loads](tests/loading-browser.ts) and teardown |
 | `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input |
 | `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 counting triangles on WebGPU render pass encoders, including instances and mip generation |
-| `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
+| `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `--legacy` for rules 3. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
 | `bun run headroom high` | Measure [rendering headroom](../docs/PERFORMANCE.md#bangkok-rendering-headroom) at nine fixed Bangkok views. Use `medium` or `low` for older hardware. |
 | `bun run headroom low --gpu-budget` | Require hardware WebGPU timestamps and check the 25 ms GPU budget at each view. |
 | `WEBGPU_HARDWARE=1 bun run benchmark low bangkok --check-pace` | Check Low at normal speed on a 60 Hz reference display. Replace `bangkok` with `bus` or omit it for the harvest. |
 | `bun run handover low` | Check single-sample background pipeline preparation and both switches on Low. Add `--check-pace` with `WEBGPU_HARDWARE=1` to flag clustered stalls. |
-| `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `cab` for the helmet view and live mirrors. |
+| `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `--legacy` for rules 7. Append `cab` for the helmet view and live mirrors. |
 | `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
+| `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` | Drive the current route from Start speedrun with keyboard events and sound. Check both transfers and compare the saved commands and results. Add `FULL=1` for real time throughout. |
 | `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes prepare render and compute pipelines asynchronously with one request in flight. |
 | `bun tests/practice-browser.ts` | Open Bangkok through Practice with sound and immediate throttle. Check pipeline scheduling, the first camera switch, resolution under load and full-size photo mode. |
 | `bun tests/lighting-browser.ts` | Read GPU lighting and tyre wave data, switch off one carriage window at tick 4,320, move an occluder into the light path, check shade and sheltered rain under a shop awning and verify the restored frame |
