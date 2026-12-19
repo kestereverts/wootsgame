@@ -24,6 +24,7 @@ const tile = 8
 const patch = 4 / density
 export const sheafBit = 1 << Math.ceil(Math.log2(cells))
 export const blendingBit = sheafBit << 1
+export const quarterBit = sheafBit << 2
 
 // Directly alias PlayCanvas's five-word indexed slots. Only the instance count needs atomics.
 const commands = `
@@ -82,12 +83,30 @@ fn reserve(kind: u32, count: u32) -> u32 {
   return atomicAdd(&totals[kind], count);
 }
 
+fn rootIndex(first: u32, index: u32) -> u32 {
+  return first + (index & 3u) + (index >> 2u) * ${columns}u;
+}
+
+fn detailed(first: u32, standing: u32, dist: f32) -> u32 {
+  if (dist >= uniform.wheatRange.x) { return 0u; }
+  if (dist < 0.8 * uniform.wheatRange.x) { return standing; }
+  var bits = standing;
+  var result = 0u;
+  while (bits != 0u) {
+    let index = firstTrailingBit(bits);
+    let seed = cropSeed(wheatSites[rootIndex(first, index)]);
+    if (dist < leafReach(uniform.wheatRange.x, seed)) { result |= 1u << index; }
+    bits &= bits - 1u;
+  }
+  return result;
+}
+
 fn scatter(kind: u32, local: u32, first: u32, flags: u32) {
   var bits = flags;
   var dst = bases[kind] + local;
   while (bits != 0u) {
     let index = firstTrailingBit(bits);
-    wheatIds[dst] = first + (index & 3u) + (index >> 2u) * ${columns}u;
+    wheatIds[dst] = rootIndex(first, index);
     bits &= bits - 1u;
     dst++;
   }
@@ -108,27 +127,33 @@ fn main(@builtin(workgroup_id) group: vec3u, @builtin(global_invocation_id) id: 
   var close = 0u;
   var stems = 0u;
   var canopy = 0u;
+  var quarters = 0u;
   var straw = 0u;
   var full = false;
   var bundled = false;
   if (visible(point, vec3f(1.38, 1.04, 1.38))) {
     let masks = cropMasks(cropMap, vec2i(cell));
     let distanceToEye = distance(point, uniform.eye);
-    if (distanceToEye < uniform.wheatRange.x) {
-      close = masks.x;
-    } else if (distanceToEye < uniform.wheatRange.y) {
-      stems = masks.x;
+    if (distanceToEye < uniform.wheatRange.y) {
+      close = detailed(first, masks.x, distanceToEye);
+      stems = masks.x ^ close;
     }
     if (distanceToEye < uniform.wheatRange.z) {
       bundled = masks.y == 65535u && distanceToEye > uniform.wheatRange.x - 4.1;
       if (!bundled || distanceToEye < uniform.wheatRange.x) { straw = masks.y; }
     }
     full = masks.x == 65535u;
-    canopy = select(masks.x, 1u, full);
+    if (full) {
+      canopy = 1u;
+    } else {
+      let parts = cropSquares(masks.x);
+      canopy = parts.x;
+      quarters = parts.y;
+    }
   }
   let a = reserve(0u, countOneBits(close));
   let b = reserve(1u, countOneBits(stems));
-  let c = reserve(2u, countOneBits(canopy));
+  let c = reserve(2u, countOneBits(canopy) + countOneBits(quarters));
   let d = reserve(3u, countOneBits(straw) + u32(bundled));
   workgroupBarrier();
   if (lane < 4u) {
@@ -144,6 +169,7 @@ fn main(@builtin(workgroup_id) group: vec3u, @builtin(global_invocation_id) id: 
     wheatIds[bases[2] + c] = centre | ${sheafBit}u;
   } else {
     scatter(2u, c, first, canopy);
+    scatter(2u, c + countOneBits(canopy), (first + ${columns + 1}u) | ${quarterBit | sheafBit}u, quarters);
   }
   scatter(3u, d, first | select(0u, ${blendingBit}u, bundled), straw);
   if (bundled) {
@@ -202,12 +228,15 @@ export async function wheatVisibility(
       }),
   )
   const abort = app.once('destroy', () => cancel.abort())
+  let land: Uint32Array
   try {
-    await Promise.all(
+    const prepared = Promise.all(
       shaders.map(async (shader) => {
         while (!(await device.computePipeline.prepare(shader))) await graphicsReady(app, cancel.signal)
       }),
     )
+    land = sites()
+    await prepared
     cancel.signal.throwIfAborted()
   } catch (error) {
     for (const shader of shaders) shader.destroy()
@@ -215,7 +244,6 @@ export async function wheatVisibility(
   } finally {
     abort.off()
   }
-  const land = sites()
   const roots = new StorageBuffer(device, land.byteLength, BUFFERUSAGE_COPY_DST)
   const upload = () => roots.write(0, land)
   const restored = device.on('devicerestored', upload)

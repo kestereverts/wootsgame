@@ -30,7 +30,7 @@ import {
 import { normalizeOr, painted, painted3, painted4, radiance } from './numerics.ts'
 import { foliageSway, vergeSway } from './sway.ts'
 import { waterNormal } from './water-normal.ts'
-import { cropElevation, cropMasks, cropRoot } from './wheat.ts'
+import { cropElevation, cropMasks, cropRoot, cropSeed, cropSquares, leafReach } from './wheat.ts'
 import { grassSway, wheatBend, wheatWind } from './wind.ts'
 
 // Each export resolves its helpers together, so a shared dependency such as dawnWave appears once.
@@ -83,8 +83,8 @@ const outputs = [
   {
     file: '../src/world/wheat.generated.ts',
     exports: {
-      cropSelectionWGSL: { cropMasks, cropElevation },
-      cropRootWGSL: { cropRoot },
+      cropSelectionWGSL: { cropMasks, cropSquares, cropElevation, cropSeed, leafReach },
+      cropRootWGSL: { cropRoot, leafReach },
     },
   },
   {

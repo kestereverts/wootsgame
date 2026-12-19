@@ -22,6 +22,26 @@ export const cropMasks = tgpu.fn(
   return d.vec2u(standing, stubble)
 })
 
+// Bit 0x0505 marks the four possible top-left corners. For disjoint squares multiplication
+// by 0x33 expands each marked corner into its four cells without carries.
+export const cropSquares = tgpu.fn(
+  [d.u32],
+  d.vec2u,
+)((standing) => {
+  'use gpu'
+  const pairs = standing & (standing >>> 1)
+  const squares = pairs & (pairs >>> 4) & 0x0505
+  return d.vec2u(standing ^ (squares * 0x33), squares)
+})
+
+export const leafReach = tgpu.fn(
+  [d.f32, d.f32],
+  d.f32,
+)((range, seed) => {
+  'use gpu'
+  return range * (0.8 + 0.2 * std.fract(seed * 23))
+})
+
 export const cropElevation = tgpu.fn(
   [d.u32],
   d.f32,

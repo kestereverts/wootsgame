@@ -7,7 +7,7 @@ import { Batch, type Point } from './mesh.ts'
 import { wheatWindWGSL } from './sway.generated.ts'
 import { trackSampler } from './tracks.ts'
 import { cropRootWGSL } from './wheat.generated.ts'
-import { blendingBit, sheafBit, wheatVisibility } from './wheat-visibility.ts'
+import { blendingBit, quarterBit, sheafBit, wheatVisibility } from './wheat-visibility.ts'
 
 function blade(ctx: CanvasRenderingContext2D, x: number, y: number, side: number, h: number) {
   const pale = ctx.createLinearGradient(x, y, x + side * 94, y - h * 0.42)
@@ -256,7 +256,8 @@ const cutStraw = `
   }`
 
 const singleStem = `
-  let detail = 1.0 - smoothstep(uniform.wheatRange.x - 3.8, uniform.wheatRange.x - 0.6, far);
+  let reach = leafReach(uniform.wheatRange.x, seed);
+  let detail = 1.0 - smoothstep(reach - 1.9, reach - 0.55, far);
   let lengthScale = 1.0 - smoothstep(uniform.wheatRange.w - 0.8, uniform.wheatRange.y - 0.6, far);
   let accessory = vertex_color.r > 0.1;
   let fold = select(1.0, detail, accessory);
@@ -273,19 +274,23 @@ const grouped = `
   let blend = smoothstep(uniform.wheatRange.w - 5.0, uniform.wheatRange.w + 2.7, far);
   let above = smoothstep(0.35, 0.91, (uniform.view_position.y - plant.y) / max(0.5, far));
   let splay = vec2f(0.0, (t - 0.5) * 0.33 * above);
-  let spread = rotate * (localPos.xz + splay) * select(0.245, 0.96 + 0.19 * seed, sheaf);
+  let size = select(0.245, 0.96 + 0.19 * seed, sheaf);
+  let spread = rotate * (localPos.xz + splay) * select(size, 0.51, quarter);
   let height = plant.w * mix(0.74, 1.055, blend);
   let shade = vertex_color.b;
   let variant = floor(fract(seed + select(0.37, 0.0, shade > 0.98)) * 8.0);
-  uv.x = 0.5 + (uv.x - 0.5) * select(0.29, 1.0, sheaf);
+  let span = select(0.29, 1.0, sheaf);
+  uv.x = 0.5 + (uv.x - 0.5) * select(span, 0.55, quarter);
 `
 
 export function cerealVertex(individual: boolean) {
   return `
   let word = wheatIds[uniform.wheatBase + pcInstanceIndex];
   let sheaf = (word & ${sheafBit}u) != 0u;
+  let quarter = (word & ${quarterBit}u) != 0u;
   let centre = word & ${sheafBit - 1}u;
-  let id = select(centre, select(centre - 1u, centre + 1u, vertex_color.b > 0.98), sheaf && vertex_color.r < 0.9);
+  let split = sheaf && !quarter && vertex_color.r < 0.9;
+  let id = select(centre, select(centre - 1u, centre + 1u, vertex_color.b > 0.98), split);
   let site = wheatSites[id];
   let plant = cropRoot(id, site, sheaf);
   let root = plant.xz;
