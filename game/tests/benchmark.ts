@@ -7,56 +7,7 @@ import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, sceneReady } from './preview.ts'
 import { profile } from './profile.ts'
 import { fieldRun } from './route.ts'
-
-declare global {
-  interface Window {
-    submitted: number
-  }
-}
-
-// Count encoded draws, including mip generation and instancing, in this benchmark page only.
-function countTriangles() {
-  window.submitted = 0
-  const topologies = new WeakMap<GPURenderPipeline, GPUPrimitiveTopology>()
-  const active = new WeakMap<GPURenderPassEncoder, GPUPrimitiveTopology>()
-  const gpu = GPUDevice.prototype
-  const create = gpu.createRenderPipeline
-  const compile = gpu.createRenderPipelineAsync
-  gpu.createRenderPipeline = function (descriptor) {
-    const pipeline = create.call(this, descriptor)
-    topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
-    return pipeline
-  }
-  gpu.createRenderPipelineAsync = async function (descriptor) {
-    const pipeline = await compile.call(this, descriptor)
-    topologies.set(pipeline, descriptor.primitive?.topology ?? 'triangle-list')
-    return pipeline
-  }
-  const pass = GPURenderPassEncoder.prototype
-  const { setPipeline, draw, drawIndexed } = pass
-  pass.setPipeline = function (pipeline) {
-    const topology = topologies.get(pipeline)
-    if (!topology) throw new Error('Untracked WebGPU render pipeline')
-    active.set(this, topology)
-    setPipeline.call(this, pipeline)
-  }
-  function count(encoder: GPURenderPassEncoder, vertices: number, instances = 1) {
-    const topology = active.get(encoder)
-    if (topology === 'triangle-list') window.submitted += instances * Math.floor(vertices / 3)
-    if (topology === 'triangle-strip') window.submitted += instances * Math.max(0, vertices - 2)
-  }
-  pass.draw = function (vertices, instances, ...rest) {
-    count(this, vertices, instances)
-    draw.call(this, vertices, instances, ...rest)
-  }
-  pass.drawIndexed = function (indices, instances, ...rest) {
-    count(this, indices, instances)
-    drawIndexed.call(this, indices, instances, ...rest)
-  }
-  pass.drawIndirect = pass.drawIndexedIndirect = () => {
-    throw new Error('Indirect commands need a GPU counter readback')
-  }
-}
+import { installTriangleCounter } from './triangle-counter.ts'
 
 const bike = process.argv.includes('bangkok')
 const city = process.argv.includes('bus') || bike
@@ -72,7 +23,7 @@ await inspect(async (page) => {
     },
     { record: replay, key: recordKey(replay.mode, replay.seed, replay.rules), quality: settings },
   )
-  await page.addInitScript(countTriangles)
+  await page.addInitScript(installTriangleCounter)
   await page.reload()
   await page.locator('#home [data-do=records]').click()
   if (city) {
@@ -91,7 +42,7 @@ await inspect(async (page) => {
       const results = document.getElementById('results')
       if (!clock || !results) throw new Error('Missing race UI')
       const frames: number[] = [],
-        triangles: number[] = [],
+        frameModes: number[] = [],
         draws: number[] = []
       const modes =
         bike && !cabOnly
@@ -145,23 +96,13 @@ await inspect(async (page) => {
       const stalls: number[] = []
       const scene = Array.from(app.graphicsDevice.textures).find((texture) => texture.name === 'SceneColor')
       const sceneSizes = new Map<number, { width: number; height: number; frames: number }>()
-      window.submitted = 0
+      const context = document.querySelector('canvas')?.getContext('webgpu')
+      if (!(context instanceof GPUCanvasContext)) throw new Error('Missing WebGPU canvas')
+      const device = context.getConfiguration()?.device
+      if (!device) throw new Error('Missing WebGPU device for triangle measurement')
+      const counter = window.countTriangles(device, !!window.profileRun && !city)
       window.profileRun?.start()
-      return new Promise<{
-        width: number
-        height: number
-        frames: number
-        fps: number
-        frameMs: number[]
-        draws: number[]
-        triangles: number[]
-        over50ms: number
-        stalls: number[]
-        engineMiB: number
-        textureMiB: number
-        sceneSizes: { width: number; height: number; frames: number }[]
-        peaks: typeof peaks
-      }>((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Replay timeout')), 350000)
         function sample() {
           const ms = app.stats.frameTime
@@ -176,7 +117,6 @@ await inspect(async (page) => {
           const peak = peaks[mode]
           if (peak) {
             peak.draws = Math.max(peak.draws, app.stats.drawCallCount)
-            peak.triangles = Math.max(peak.triangles, window.submitted)
             if (ms > peak.worst) {
               peak.atSeconds = seconds
               peak.worst = ms
@@ -186,8 +126,8 @@ await inspect(async (page) => {
           }
           frames.push(ms)
           draws.push(app.stats.drawCallCount)
-          triangles.push(window.submitted)
-          window.submitted = 0
+          frameModes.push(mode)
+          counter.sample()
           textures = Math.max(textures, app.stats.vramTextureBytes)
           memory = Math.max(memory, app.stats.vramTotalBytes)
           if (seconds >= (timings[mode] ?? Infinity)) {
@@ -202,28 +142,37 @@ await inspect(async (page) => {
           clearTimeout(timer)
           app.off('frameend', sample)
           if (window.profileRun) app.autoRender = false
-          const { width, height } = app.graphicsDevice
-          resolve({
-            width,
-            height,
-            frames: frames.length,
-            fps: (frames.length * 1000) / elapsedMs,
-            frameMs: metrics(frames),
-            draws: metrics(draws),
-            triangles: metrics(triangles),
-            over50ms: stalls.length,
-            stalls,
-            engineMiB: memory / 1048576,
-            textureMiB: textures / 1048576,
-            sceneSizes: Array.from(sceneSizes.values()),
-            peaks,
-          })
+          resolve()
         }
         app.timeScale = rate
         app.on('frameend', sample)
         if (!city) document.querySelector<HTMLButtonElement>('[data-do=watchPractice]')?.click()
         if (cabOnly) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
       })
+      const { width, height } = app.graphicsDevice
+      const { triangles, indirectDraws, indirectTriangles, peakMirrorTriangles } = await counter.finish()
+      for (const [i, n] of triangles.entries()) {
+        const peak = peaks[frameModes[i] ?? -1]
+        if (peak) peak.triangles = Math.max(peak.triangles, n)
+      }
+      return {
+        width,
+        height,
+        frames: frames.length,
+        fps: (frames.length * 1000) / elapsedMs,
+        frameMs: metrics(frames),
+        draws: metrics(draws),
+        triangles: metrics(triangles),
+        indirectDraws,
+        indirectTriangles,
+        peakMirrorTriangles: window.profileRun && !city ? peakMirrorTriangles : undefined,
+        over50ms: stalls.length,
+        stalls,
+        engineMiB: memory / 1048576,
+        textureMiB: textures / 1048576,
+        sceneSizes: Array.from(sceneSizes.values()),
+        peaks,
+      }
     },
     {
       transfer: (replay.commands.at(-2) ?? replay.ticks) / hz + 1,
@@ -250,12 +199,14 @@ await inspect(async (page) => {
         gpuMs: [0.5, 0.95, 0.99, 1].map((q) => intervals[Math.ceil(intervals.length * q) - 1]?.toFixed(2)),
       }
     })
+    if (result.peakMirrorTriangles !== undefined) diagnostics.peakMirrorTriangles = result.peakMirrorTriangles
     console.log('GPU median / p95 / p99 / max', JSON.stringify(diagnostics))
     assert.equal(diagnostics.samples, diagnostics.timer ? result.frames : 0)
   }
   assert.equal(await page.locator('#resultTime').textContent(), time(replay.ticks))
   console.log(settings, 'median / p95 / p99 / max', JSON.stringify(result, null, 2))
   assert.ok((result.triangles[0] ?? 0) > 0)
+  if (!city) assert.ok(result.indirectDraws && result.indirectTriangles, 'Missing submitted wheat')
   const p95 = result.frameMs[1] ?? Infinity
   if (checkPace) {
     checkStalls(result.stalls)
