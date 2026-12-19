@@ -12,7 +12,13 @@ import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
 import { channels, personalBests, preferences, recordPrefix, savePreferences, time } from './records.ts'
 import { replayControls } from './replay-controls.ts'
-import { firstNightRules, forwardOnlyRules, nightRules, reverseRules } from './simulation/bangkok.ts'
+import {
+  firstNightRules,
+  forwardOnlyRules,
+  nightRules,
+  reverseRules,
+  safeRecoveryRules,
+} from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import {
   burstRules,
@@ -345,7 +351,8 @@ function game(
       ['watchPractice8', best('practice', taperedRules)],
       ['watchSpeedrun8', best('speedrun', taperedRules)],
       ['watchPractice1', best('practice', 1)],
-      ['watchSpeedrun7', best('speedrun', nightRules)],
+      ['watchSpeedrun7', best('speedrun', safeRecoveryRules)],
+      ['watchBangkok7', best('bangkok', safeRecoveryRules)],
       ['watchSpeedrun6', best('speedrun', reverseRules)],
       ['watchBangkok6', best('bangkok', reverseRules)],
       ['watchSpeedrun5', best('speedrun', forwardOnlyRules)],
@@ -615,7 +622,9 @@ function game(
         }
         const tick = journey.ticks
         const leg = journey.leg
-        const data = playback ? playback.input(tick) : input.sample(leg)
+        const data = playback
+          ? playback.input(tick)
+          : input.sample(leg, leg === 'bangkok' && journey.ride.version === nightRules)
         journey.step(data)
         lastCommand = data
         if (settings.sound && mode === 'speedrun') {

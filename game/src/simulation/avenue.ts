@@ -95,7 +95,16 @@ export type Vehicle = {
   desired: number
 }
 
-export function traffic(seed: string) {
+// Scooters released together from lights arrive in groups. Stagger the two queues
+// so the gaps move with traffic, without reacting to the player's line or speed.
+function platoon(track: number, i: number, count: number, jitter: number) {
+  const groups = 12
+  const wave = Math.floor((i * groups) / count)
+  const slot = i - Math.ceil((wave * count) / groups)
+  return ((wave + (track === 3 ? 0.5 : 0)) * roadLoop) / groups + 19 * slot + 10 * jitter
+}
+
+export function traffic(seed: string, groupOncoming = false) {
   const random = stream(seed, 'Bangkok traffic')
   const rows: Vehicle[] = []
   for (const direction of [1, -1]) {
@@ -108,8 +117,13 @@ export function traffic(seed: string) {
       const spacing = roadLoop / count
       const first = rows.length
       for (let i = 0; i < count; i++) {
+        const jitter = i === 0 ? 0 : random() - 0.5
+        const start =
+          groupOncoming && direction === 1 && track === 0 && i === 0 ? 34 : (firstPositions[track] ?? 30)
         const station =
-          (firstPositions[track] ?? 30) + i * spacing + (i === 0 ? 0 : (random() - 0.5) * 0.64 * spacing)
+          groupOncoming && direction < 0 && filtering
+            ? start + platoon(track, i, count, jitter)
+            : start + i * spacing + jitter * 0.64 * spacing
         const roll = random()
         const shape =
           filtering || roll < 0.17

@@ -38,6 +38,8 @@ Kneeling takes 144 ticks, opening or closing 96, and rising 180. Each available 
 
 ## Bangkok
 
+[Bangkok practice uses rules 14](DUCATIJ.md). The linked notes cover the rider controls, braking, suspension, traffic and a short out-and-back ride. The speedrun still uses the rules 7 bike and **Watch** plays the historical demonstration.
+
 Start in Nana on the left of the median. **W** accelerates. Hold **S** or **↓** to brake and then walk the bike backwards. Steer as you back up and release to stop. Use **Space** to hold still at a crossing. Lean with **A** and **D**. Start a turn before reaching the gap. A short countersteer rolls the bike into the turn. Release early to leave room for the bike to stand up and settle. The rear wheel drives the bike. Hold **E** under power in a low gear to shift back. With enough grip, the front lifts. Release **E** to land before you need to steer.
 
 The little map shows traffic ahead. Watch for scooters between cars. Cross to the right only through the openings at junctions. Traffic on that side is coming towards you. Side streets are closed to the rider. Red lamps and a bell announce a crossing train. Allow room for the traffic queue as well as your own braking distance. The clock keeps running during collisions, recovery and waits at the railway.

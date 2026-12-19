@@ -11,7 +11,7 @@ import {
 } from 'playcanvas'
 import type { BusCamera, Direction } from '../city/cameras.ts'
 import { painted } from '../shaders/numerics.ts'
-import type { RideView } from '../simulation/bangkok.ts'
+import { nightRules, type RideView } from '../simulation/bangkok.ts'
 import { axleSpan, frontRadius, rearRadius } from '../simulation/motorcycle.ts'
 import { projection } from '../world/projection.ts'
 import { instance } from './geometry.ts'
@@ -510,15 +510,29 @@ export function director(lights: Lights, camera: Entity) {
       const settle = directed ? Math.max(0, 1 - run.s / 31) ** 2 : 0
       const opening = direction === 'replay' ? -0.42 - 0.46 * Math.sin(settle * Math.PI) : -0.42
       const flank = direction === 'replay' && (run.s < 1550 || (run.s > 3500 && run.s < 3700)) ? -0.77 : 0.74
-      const angle =
-        look + (scenic ? flank : opening * settle) + b.heading * (high ? 0.23 : scenic ? 0.36 : 0.51)
+      // Fractional yaw would put the chase camera in front after a complete turn.
+      // Keep high view road-relative so the rider can see the circle close.
+      const current = run.version === nightRules
+      const follow = high ? 0.23 : scenic ? 0.36 : 0.51
+      const sine = current ? Math.sin(b.heading) : 0
+      const cosine = current ? Math.cos(b.heading) : 1
+      const speed = current && high ? Math.min(1, Math.max(0, (Math.abs(b.speed) - 4) / 10)) : 1
+      const leadIn = speed * speed * (3 - 2 * speed)
+      const heading = current
+        ? high
+          ? follow * sine * leadIn
+          : b.heading - (1 - follow) * sine
+        : b.heading * follow
+      const angle = look + (scenic ? flank : opening * settle) + heading
+      const pivotX = x + 0.7 * sine
+      const pivotZ = z - 0.7 * cosine
       const range = scale * (scenic ? 3.29 : high ? 7.46 : 4.15 + v * 0.39 - 0.57 * settle)
       const compression = 0.44 * b.fork + 0.23 * b.rear
       const y = high ? 5.83 : scenic ? 1.09 : 2.045 + 0.28 * v - 0.725 * settle - compression
-      let cx = x - Math.sin(angle) * range
+      let cx = pivotX - Math.sin(angle) * range
       if (Math.abs(x) > 1.65 && Math.sign(x) * cx < 1.38) cx = Math.sign(x) * 1.38
       cx = Math.max(-13.1, Math.min(13.1, cx))
-      let cz = z + Math.cos(angle) * range - 0.7
+      let cz = pivotZ + Math.cos(angle) * range
       const avoid = scenic || look ? clearance(run, cx, cz, !!look) : 0
       if (avoid && !look) {
         cx = x + (cx - x) * (1 - 0.91 * avoid)
@@ -526,12 +540,13 @@ export function director(lights: Lights, camera: Entity) {
       }
       camera.setPosition(cx, y + lift * 0.44 + avoid * (look ? 2.81 : 1.72), cz)
       const swing = Math.min(1, 2 * Math.abs(Math.sin(look * 0.5)))
-      const lead = (high ? 6.6 : scenic ? 0.36 : 3.85 - 3.63 * settle) * (1 - 0.84 * swing)
+      const lead = (high ? 1.6 + 5 * leadIn : scenic ? 0.36 : 3.85 - 3.63 * settle) * (1 - 0.84 * swing)
+      const bias = scenic || look ? 0 : b.lean * 0.42 + b.yawRate * 0.27
       camera.lookAt(
         gaze.set(
-          x + Math.sin(angle) * lead + (scenic || look ? 0 : b.lean * 0.42 + b.yawRate * 0.27),
+          pivotX + Math.sin(angle) * lead + bias * cosine,
           y - (scenic ? 0.19 + avoid * 0.13 : high ? 4.12 : 1.04 + v * 0.27 - 0.777 * settle),
-          z - 0.7 - Math.cos(angle) * lead,
+          pivotZ - Math.cos(angle) * lead + bias * sine,
         ),
       )
       camera.rotateLocal(0, 0, b.lean * (scenic ? 2.16 : high ? 1.39 : 4.51) - b.rollRate * 0.19)

@@ -9,7 +9,7 @@ import {
   kerb,
   laneWidth,
 } from '../simulation/avenue.ts'
-import { type RideView, railStop } from '../simulation/bangkok.ts'
+import { nightRules, type RideView, railStop } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
 import type { Text } from '../text.ts'
 
@@ -101,16 +101,20 @@ export function radar(canvas: HTMLCanvasElement) {
       )
     }
     const x = centre + run.x * px
+    road.save()
+    road.translate(x, bottom)
+    if (run.version === nightRules) road.rotate(run.bike.heading)
     road.fillStyle = '#67fff9'
     road.beginPath()
-    road.moveTo(x, bottom - 19)
-    road.lineTo(x + 12, bottom + 9)
-    road.lineTo(x, bottom + 5)
-    road.lineTo(x - 12, bottom + 9)
+    road.moveTo(0, -19)
+    road.lineTo(12, 9)
+    road.lineTo(0, 5)
+    road.lineTo(-12, 9)
     road.closePath()
     road.lineWidth = 4
     road.strokeStyle = '#09162b'
     road.stroke()
     road.fill()
+    road.restore()
   }
 }
