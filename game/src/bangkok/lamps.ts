@@ -92,8 +92,7 @@ export function lightsInRain(
   root: Entity,
   detail: number,
   camera: Entity,
-  rear: Entity,
-  front: Entity,
+  { rear, front, tail }: { rear: Entity; front: Entity; tail: Entity },
 ) {
   let size = 30,
     brightness = 70,
@@ -189,16 +188,9 @@ export function lightsInRain(
       b = front.getPosition()
     place(0, a.x, 0.008, a.z, 0, 0.88, 0.162, 0.302)
     if (run.bike.pitch < 0.046) place(0, b.x, 0.008, b.z, 0, 0.89, 0.116, 0.273)
-    if (eye.z > -run.s && run.bike.pitch < 0.14) {
-      place(
-        2,
-        run.x + 0.93 * Math.sin(run.bike.lean),
-        0.921 * Math.cos(run.bike.lean),
-        -run.s + 0.18,
-        0xff0529,
-        run.bike.braking ? 0.66 : 0.23,
-        0.436,
-      )
+    const lamp = tail.getPosition()
+    if (eye.z > lamp.z) {
+      place(2, lamp.x, lamp.y, lamp.z, 0xff0529, run.bike.braking ? 0.52 : 0.17, 0.361)
     }
     const pole = Math.floor(run.s / 30)
     const track = lights.track[0] ?? 3000

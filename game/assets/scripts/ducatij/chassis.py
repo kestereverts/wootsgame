@@ -1,12 +1,15 @@
 """Crowned tyres, forged wheels, suspension, power unit, rearsets and dual exhaust."""
 
 from math import sin, cos, tau, pi
+from drive import EYE, PIVOT, final_drive, rollers
 from fabrication import (
     Panel,
     REAR,
     FRONT,
     NECK,
     rubber,
+    leather,
+    titanium,
     metal,
     carbon,
     lacquer,
@@ -28,8 +31,35 @@ from fabrication import (
     Vector,
     X,
     Y,
+    Z,
     rotation,
 )
+
+
+def rain_tyre(tread, hub, half_width, front):
+    _, radius, z = hub
+    profile = [
+        (0.13, radius, 0), (0.31, radius - 0.001, 0.76), (0.52, radius - 0.005, 1),
+        (0.84, radius - 0.017, 1), (1, radius - 0.037, 0), (1, 0.243, 0), (0.74, 0.22, 0),
+    ]
+    rows = []
+    cuts = 16 if front else 18
+    step = tau / cuts
+    for side in (-1, 1):
+        for f, r, depth in (reversed(profile) if side < 0 else profile):
+            sweep = (0.33 * f ** 1.53 + 0.065 * side) * (-1 if front else 1)
+            row = []
+            for i in range(cuts):
+                for phase, cut in [(-0.5, 0), (-0.25, 0), (-0.043, 0), (-0.021, 1),
+                                   (0.021, 1), (0.043, 0), (0.25, 0)]:
+                    a = (i + phase + sweep) * step
+                    inset = depth * cut
+                    h = r - 0.0043 * inset
+                    p = (half_width * f * side, radius + h * cos(a), z + h * sin(a))
+                    row.extend(tread.ring(0x0B0E16 if inset else RUBBER, [p]))
+            rows.append(row)
+    for a, b in zip(rows, rows[1:] + rows[:1]):
+        tread.join(a, b)
 
 
 def wheel(parent, front):
@@ -39,21 +69,7 @@ def wheel(parent, front):
     width = 0.061 if front else 0.098
     wheel = Panel(name + " wheel", parent, metal, hub)
     tread = Panel(name + " tyre", wheel, rubber, hub)
-    profile = [
-        (-0.74, 0.22),
-        (-1, 0.243),
-        (-1, radius - 0.037),
-        (-0.84, radius - 0.017),
-        (-0.52, radius - 0.005),
-        (-0.19, radius),
-        (0.19, radius),
-        (0.52, radius - 0.005),
-        (0.84, radius - 0.017),
-        (1, radius - 0.037),
-        (1, 0.243),
-        (0.74, 0.22),
-    ]
-    tread.lathe(RUBBER, hub, [(width * x, r) for x, r in profile], 64)
+    rain_tyre(tread, hub, width, front)
     lip = width * 0.84
     wheel.lathe(
         GOLD_RIM,
@@ -79,28 +95,10 @@ def wheel(parent, front):
     wheel.rod(INK, (0.022, radius + 0.184, z), (0.026, radius + 0.179, z), 0.0048, 8)
 
     for s in (-1, 1):
-        for i in range(24):
-            a = tau * (i + 0.22 * s) / 24
-            paths = [[], []]
-            for f, r, da in (
-                (0.14, radius, 0),
-                (0.52, radius - 0.005, 0.026),
-                (0.84, radius - 0.017, 0.094),
-                (1, radius - 0.037, 0.125),
-            ):
-                for j, path in enumerate(paths):
-                    b = a + da + j * 0.013
-                    path.append(
-                        (
-                            s * f * (width + 0.0006),
-                            radius + (r + 0.0006) * cos(b),
-                            z + (r + 0.0006) * sin(b),
-                        )
-                    )
-            tread.sheet(0x090D16, paths, Y)
         x = lip * s
-        wheel.lathe(MILK, hub, [(x, 0.226), (x + s * 0.0022, 0.226), (x + s * 0.0022, 0.222), (x, 0.222)], 48)
-        wheel.lathe(INK, hub, [(x, 0.221), (x + s * 0.0012, 0.221), (x + s * 0.0012, 0.216), (x, 0.216)], 48)
+        for color, outer, inner, depth in [(MILK, 0.226, 0.222, 0.0022), (INK, 0.222, 0.217, 0.0016)]:
+            edge = [(x + s * depth, outer), (x + s * (depth - 0.0007), inner)]
+            wheel.lathe(color, hub, edge if s > 0 else edge[::-1], 52, False)
 
     for i in range(5):
         a = i * tau / 5
@@ -123,9 +121,9 @@ def wheel(parent, front):
                 ],
             )
 
-    for s in (-1, 1) if front else (1,):
-        x = s * (0.068 if front else 0.044)
-        r = 0.157 if front else 0.114
+    for s in (-1, 1) if front else (-1,):
+        x = s * (0.068 if front else 0.065)
+        r = 0.160 if front else 0.1225
         wheel.lathe(
             ALLOY, (x, radius, z), [(-0.0028, r), (0.0028, r), (0.0028, r - 0.032), (-0.0028, r - 0.032)], 44
         )
@@ -134,7 +132,11 @@ def wheel(parent, front):
             a = i * tau / n_holes
             hole = r - 0.009 - (i % 2) * 0.012
             cy, cz = radius + hole * cos(a), z + hole * sin(a)
-            wheel.rod(INK, (x - s * 0.0033, cy, cz), (x + s * 0.0033, cy, cz), 0.0036, 6)
+            for side in (-1, 1):
+                wheel.faces.append(wheel.ring(INK, [
+                    (x + side * 0.0032, cy + 0.0036 * cos(tau * j / 6), cz + side * 0.0036 * sin(tau * j / 6))
+                    for j in range(6)
+                ]))
         n_arms = 6 if front else 5
         for i in range(n_arms):
             a = i * tau / n_arms
@@ -143,9 +145,45 @@ def wheel(parent, front):
             wheel.ring_band(GOLD_SHOCK, (x - 0.0055, cy, cz), (x + 0.0055, cy, cz), 0.0082, 0.0036, 10)
             wheel.rod(INK, (x - 0.006, cy, cz), (x + 0.006, cy, cz), 0.0034, 6)
 
+    if not front:
+        final_drive(wheel)
     wheel.finish()
     tread.finish()
     return wheel
+
+
+def ignition(steering):
+    post = Vector((-0.011, 0.952, -1.220))
+    steering.rod(TI_DARK, (-0.011, 0.918, -1.183), post - Y * 0.019, 0.021, 12)
+    steering.rod(INK, post - Y * 0.027, post, 0.024, 16, tip=0.021)
+    steering.ring_band(ALLOY, post, post + Y * 0.003, 0.020, 0.012, 16)
+    steering.rod(CHROME, post, post + Y * 0.017, 0.005, 8)
+    steering.use(rubber)
+    steering.panel(INK, post + Y * 0.035, 0.035, 0.043, 0.011, 0.008, steps=2, lip=0.002)
+    steering.use(metal)
+    pin = post + Vector((-0.009, 0.046, 0.006))
+    steering.ring_band(ALLOY, pin - Z * 0.012, pin + Z * 0.001, 0.006, 0.003, 10)
+    steering.box(RED, post + Vector((0, 0.027, 0.006)), (0.023, 0.005, 0.0015))
+    tag = Panel("Keychain", steering, metal, pin)
+    centre = pin - X * 0.012
+    ring = [centre + X * (0.013 * cos(tau * i / 18)) + Z * (0.013 * sin(tau * i / 18))
+            + Y * (0.0014 * i / 18) for i in range(20)]
+    tag.pipe(CHROME, ring, 0.00135, 5)
+    along = Vector((-0.92, -0.37, 0.13)).normalized()
+    across = Vector((0.05, 0.21, 0.98)).normalized()
+    normal = along.cross(across).normalized()
+    across = normal.cross(along)
+    tab = centre + along * 0.041
+    tag.use(leather)
+    tag.panel(0xB6162D, tab, 0.066, 0.023, 0.005, 0.005, along, across, 2, 0.001)
+    for s in (-1, 1):
+        p = tab + normal * 0.0027 + across * (s * 0.008)
+        tag.sheet(MILK, [[p + along * x + across * y for x in (-0.020, 0.028)]
+                         for y in (-0.0007, 0.0007)], normal)
+    tag.text(MILK, "404", tab + normal * 0.0031 + along * 0.007, 0.0105, -along, -across, width=0.027)
+    tag.use(metal)
+    tag.fastener(tab - along * 0.025 + normal * 0.0027, normal, 0.0045, 0.0013)
+    tag.finish()
 
 
 def fork(parent):
@@ -251,6 +289,7 @@ def fork(parent):
             ],
             0.016,
             Y,
+    Z,
         )
         steering.ring_band(CHROME, (x, 0.941, -1.181), (x, 0.948, -1.178), 0.0285, 0.0222, 16)
         steering.ring_band(SLATE, (x, 0.953, -1.177), (x, 0.957, -1.175), 0.0217, 0.014, 14)
@@ -292,11 +331,7 @@ def fork(parent):
         0.0036,
         6,
     )
-    steering.ring_band(TI_DARK, (0, 0.926, -1.118), (0, 0.942, -1.111), 0.023, 0.014, 16)
-    steering.rod(INK, (0, 0.928, -1.118), (0, 0.943, -1.11), 0.014, 14)
-    steering.rod(ALLOY, (0, 0.943, -1.11), (0, 0.955, -1.105), 0.006, 9)
-    steering.box(INK, (0, 0.966, -1.101), (0.036, 0.026, 0.008), 0.003, rotation(0.39, "X"))
-    steering.rod(CHROME, (0, 0.967, -1.098), (0, 0.969, -1.093), 0.006, 10)
+    ignition(steering)
 
     carrier.use(lacquer)
     fender_grid = []
@@ -343,134 +378,66 @@ def fork(parent):
 
 
 def swingarm(parent):
-    arm = Panel("Single-sided swingarm", parent, metal, (0, 0.443, -0.551))
+    arm = Panel("Single-sided swingarm", parent, metal, PIVOT)
+    beam = []
+    for z, low, high, inside, outside in [
+        (-0.586, 0.398, 0.479, 0.064, 0.119),
+        (-0.493, 0.361, 0.476, 0.073, 0.124),
+        (-0.354, 0.299, 0.435, 0.081, 0.135),
+        (-0.220, 0.266, 0.391, 0.103, 0.143),
+        (-0.077, 0.251, 0.377, 0.108, 0.145),
+        (0.020, 0.261, 0.375, 0.102, 0.145),
+        (0.046, 0.283, 0.354, 0.105, 0.134),
+    ]:
+        beam.append([
+            (-inside, low + 0.012, z), (-inside, high - 0.014, z), (-inside - 0.009, high, z),
+            (-outside + 0.009, high, z), (-outside, high - 0.011, z), (-outside, low + 0.009, z),
+            (-outside + 0.009, low, z), (-inside - 0.008, low, z),
+        ])
+    arm.stack(0x596071, beam)
+    arm.blade(0x242936, -1, [
+        (0.147, 0.287, -0.084), (0.139, 0.333, -0.35), (0.128, 0.419, -0.498),
+        (0.127, 0.456, -0.488), (0.141, 0.386, -0.314), (0.148, 0.349, -0.068),
+    ], 0.006)
+    arm.pipe(TI_LIGHT, [(-0.141, 0.341, -0.061), (-0.150, 0.363, -0.193),
+                        (-0.138, 0.402, -0.348), (-0.122, 0.454, -0.538)], 0.006, 7)
+    arm.rod(SLATE, (-0.149, 0.318, 0), (0.052, 0.318, 0), 0.041, 20)
+    arm.lathe(TI_LIGHT, REAR, [(-0.148, 0.045), (-0.148, 0.057), (-0.141, 0.065),
+                               (-0.095, 0.065), (-0.090, 0.055), (-0.090, 0.042)], 24)
+    for h in (0.299, 0.337):
+        arm.box(TI_DARK, (-0.12, h, 0.054), (0.042, 0.031, 0.023), 0.004)
+        arm.fastener((-0.12, h, 0.065), (0, 0, 1), 0.009, 0.005)
 
-    arm.blade(
-        0x3E414F,
-        -1,
-        [
-            (0.156, 0.282, 0.032),
-            (0.156, 0.256, -0.048),
-            (0.118, 0.314, -0.382),
-            (0.108, 0.362, -0.566),
-            (0.105, 0.492, -0.588),
-            (0.152, 0.392, -0.118),
-            (0.156, 0.372, 0.046),
-        ],
-        0.040,
-    )
-    arm.blade(
-        0x272A35,
-        -1,
-        [
-            (0.160, 0.296, -0.055),
-            (0.130, 0.332, -0.355),
-            (0.122, 0.378, -0.498),
-            (0.120, 0.442, -0.492),
-            (0.148, 0.374, -0.145),
-            (0.158, 0.352, -0.048),
-        ],
-        0.006,
-    )
-    arm.pipe(
-        ALLOY,
-        [
-            (-0.162, 0.318, 0.005),
-            (-0.156, 0.354, -0.178),
-            (-0.122, 0.414, -0.405),
-            (-0.106, 0.448, -0.560),
-        ],
-        0.011,
-        10,
-    )
-    arm.rod(SLATE, (-0.172, 0.318, 0), (0.064, 0.318, 0), 0.049, 20)
-    arm.ring_band(TI_DARK, (-0.174, 0.318, 0), (-0.138, 0.318, 0), 0.058, 0.046, 20)
-    arm.fastener((-0.158, 0.366, 0.034), (0, 0.6, 0.8), 0.005)
-    arm.fastener((-0.158, 0.272, 0.034), (0, -0.6, 0.8), 0.005)
-    arm.ring_band(GOLD_SHOCK, (0.056, 0.318, 0), (0.072, 0.318, 0), 0.032, 0.015, 16)
-    arm.rod(INK, (0.048, 0.318, 0), (0.066, 0.318, 0), 0.014, 12)
-
-    arm.box(RED, (0.044, 0.246, -0.074), (0.034, 0.046, 0.066), 0.009, rotation(-0.56, "X"))
-    arm.box(INK, (0.044, 0.246, -0.074), (0.014, 0.050, 0.042), 0.003, rotation(-0.56, "X"))
-    arm.bolt((0.060, 0.242, -0.064), 1, 0.0048)
-    arm.bolt((0.060, 0.251, -0.086), 1, 0.0048)
-
-    sx = -0.116
-    arm.lathe(
-        TI_LIGHT, (sx, 0.318, 0), [(-0.005, 0.112), (0.005, 0.112), (0.005, 0.086), (-0.005, 0.086)], 40
-    )
-    arm.lathe(SLATE, (sx, 0.318, 0), [(-0.007, 0.088), (0.007, 0.088), (0.007, 0.050), (-0.007, 0.050)], 28)
-    for i in range(6):
-        a = i * tau / 6
-        cy, cz = 0.318 + 0.068 * cos(a), 0.068 * sin(a)
-        arm.bolt((sx - 0.006, cy, cz), -1, 0.007)
-    for i in range(28):
-        a = i * tau / 28
-        arm.rod(
-            GOLD_RIM,
-            (sx - 0.005, 0.318 + 0.111 * cos(a), 0.111 * sin(a)),
-            (sx + 0.005, 0.318 + 0.111 * cos(a), 0.111 * sin(a)),
-            0.0048,
-            6,
-        )
-
-    top_a = (-0.116, 0.484, -0.548)
-    top_b = (-0.116, 0.428, -0.005)
-    bot_a = (-0.116, 0.402, -0.548)
-    bot_b = (-0.116, 0.208, -0.005)
-    for p0, p1 in ((top_a, top_b), (bot_a, bot_b)):
-        arm.oval_tube(INK, [p0, p1], [(0.0065, 0.0055), (0.0065, 0.0055)], 8, guide=X)
-        for dx in (-0.0072, 0.0072):
-            arm.oval_tube(
-                GOLD_RIM,
-                [(p0[0] + dx, p0[1], p0[2]), (p1[0] + dx, p1[1], p1[2])],
-                [(0.0022, 0.0068), (0.0022, 0.0068)],
-                6,
-                guide=X,
-            )
-    wrap_pts = [(-0.116, 0.318 + 0.111 * cos(a), 0.111 * sin(a)) for a in [i * pi / 10 for i in range(11)]]
-    arm.oval_tube(GOLD_RIM, wrap_pts, [(0.0095, 0.0062)] * len(wrap_pts), 8, guide=X, close=False)
-
+    # Caliper and brake line live on the carrier side of the wheel.
+    arm.blade(TI_DARK, -1, [(0.088, 0.331, 0.025), (0.088, 0.227, -0.034),
+                            (0.088, 0.228, -0.092), (0.088, 0.322, -0.052)], 0.012)
+    arm.box(RED, (-0.065, 0.236, -0.074), (0.045, 0.052, 0.079), 0.009, rotation(-0.66, "X"))
+    arm.box(INK, (-0.064, 0.236, -0.074), (0.013, 0.057, 0.042), 0.003, rotation(-0.66, "X"))
+    arm.bolt((-0.087, 0.228, -0.064), -1, 0.0055)
+    arm.bolt((-0.087, 0.245, -0.086), -1, 0.0055)
+    arm.pipe(INK, [(-0.08, 0.214, -0.066), (-0.10, 0.199, -0.116), (-0.11, 0.236, -0.177),
+                   (-0.118, 0.268, -0.207), (-0.1, 0.335, -0.4), (-0.086, 0.442, -0.532)], 0.0046, 6)
+    arm.rod(TI_LIGHT, EYE - X * 0.034, EYE + X * 0.026, 0.016, 10)
+    arm.fastener(EYE - X * 0.034, -X, 0.0095)
+    rollers(arm)
     arm.use(carbon)
-    arm.blade(
-        CARBON_DEEP,
-        -1,
-        [
-            (0.130, 0.448, -0.030),
-            (0.130, 0.456, -0.360),
-            (0.124, 0.514, -0.358),
-            (0.126, 0.492, -0.088),
-        ],
-        0.008,
-    )
-    arm.blade(
-        CARBON_DEEP,
-        -1,
-        [
-            (0.124, 0.194, -0.068),
-            (0.122, 0.208, -0.188),
-            (0.122, 0.252, -0.172),
-            (0.124, 0.236, -0.088),
-        ],
-        0.007,
-    )
-    arm.rod(CARBON_DEEP, (-0.134, 0.401, -0.215), (0, 0.548, -0.278), 0.013, 10)
+    arm.pipe(CARBON_DEEP, [(-0.127, 0.382, -0.185), (-0.126, 0.474, -0.191),
+                           (-0.109, 0.57, -0.188), (-0.086, 0.625, -0.134)], 0.011, 7)
     hugger = []
-    for i in range(15):
-        t = i / 14
-        b = -0.10 + t * 1.42
-        w_scale = 1.0 - 0.18 * (t**2)
+    for i in range(13):
+        t = i / 12
         row = []
         for j in range(11):
             phi = (j / 10 - 0.5) * pi
-            r = 0.334 + 0.018 * (cos(phi) ** 0.7) + 0.004 * (cos(phi) ** 4)
-            row.append((0.112 * w_scale * sin(phi), 0.318 + r * cos(b), -r * sin(b)))
+            a = -0.22 + 1.53 * t + 0.179 * (1 - t) ** 2 * abs(sin(phi))
+            r = 0.338 + 0.016 * cos(phi) ** 0.7 + 0.009 * cos(phi) ** 10
+            row.append((0.113 * (1 - 0.23 * t * t) * sin(phi), 0.318 + r * cos(a), -r * sin(a)))
         hugger.append(row)
-    arm.shell_patch(CARBON_DEEP, hugger, thickness=0.0065, out=(0, 1, -0.4))
+    arm.shell_patch(CARBON_DEEP, hugger, thickness=0.0055, out=(0, 1, -0.4))
+    arm.strip(SLATE, hugger[0], 0.009, (0, 0.78, 0.63))
     arm.use(metal)
-    arm.fastener((-0.114, 0.464, -0.228), (-1, 0.2, 0), 0.0045)
-    arm.fastener((-0.114, 0.432, -0.122), (-1, 0.2, 0), 0.0045)
-
+    arm.fastener((-0.127, 0.474, -0.181), (-1, 0.2, 0.1), 0.006)
+    arm.fastener((-0.092, 0.629, -0.136), (-0.6, 0.8, 0), 0.005)
     arm.finish()
     return arm
 
@@ -497,12 +464,14 @@ def engine(body):
             ((0.728, -0.778), (0.598, -0.978)),
             ((0.598, -0.978), (0.858, -1.168)),
             ((0.618, -0.546), (0.728, -0.778)),
-            ((0.618, -0.546), (0.838, -0.012)),
+
             ((0.742, -0.412), (0.836, -0.004)),
             ((0.708, -0.328), (0.790, -0.204)),
             ((0.708, -0.328), (0.742, -0.412)),
         ]:
             frame.rod(RED, (x, *a), (x, *b), 0.0175, 10)
+        frame.pipe(RED, [(x, 0.618, -0.546), (s * 0.153, 0.660, -0.45),
+                         (s * 0.151, 0.716, -0.316), (x, 0.838, -0.012)], 0.0175, 10)
         for ny, nz in nodes + [(0.708, -0.328), (0.790, -0.204)]:
             frame.ball(RED, (x, ny, nz), (0.020, 0.020, 0.020), 8)
 
@@ -604,35 +573,6 @@ def engine(body):
                 rot,
             )
 
-    shock_bot = Vector((0, 0.424, -0.376))
-    shock_top = Vector((0, 0.752, -0.474))
-    s_axis = (shock_top - shock_bot).normalized()
-    cases.box(ALLOY, shock_bot, (0.044, 0.034, 0.046), 0.007)
-    cases.box(SLATE, shock_top, (0.046, 0.036, 0.042), 0.007)
-    cases.rod(CHROME, shock_bot, shock_top, 0.015, 14)
-    cases.rod(INK, shock_bot + s_axis * 0.025, shock_bot + s_axis * 0.068, 0.024, 14)
-    cases.rod(ALLOY, shock_bot + s_axis * 0.215, shock_top - s_axis * 0.015, 0.030, 16)
-    cases.ring_band(ALLOY, shock_bot + s_axis * 0.056, shock_bot + s_axis * 0.074, 0.052, 0.025, 18)
-    cases.ring_band(RED, shock_bot + s_axis * 0.276, shock_bot + s_axis * 0.290, 0.053, 0.030, 18)
-    cases.ring_band(GOLD_SHOCK, shock_bot + s_axis * 0.291, shock_bot + s_axis * 0.303, 0.051, 0.030, 18)
-    s_u = s_axis.cross(X).normalized()
-    s_v = s_axis.cross(s_u).normalized()
-    coil_pts = []
-    n_coil = 104
-    for i in range(n_coil):
-        t = i / (n_coil - 1)
-        ang = t * tau * 7.5
-        c = shock_bot + s_axis * (0.072 + t * 0.208)
-        coil_pts.append(c + (s_u * cos(ang) + s_v * sin(ang)) * 0.046)
-    cases.pipe(GOLD_SHOCK, coil_pts, 0.0086, 7)
-
-    res_a = (0.074, 0.618, -0.452)
-    res_b = (0.074, 0.728, -0.484)
-    cases.rod(GOLD_SHOCK, res_a, res_b, 0.022, 16)
-    cases.rod(INK, (0.074, 0.728, -0.484), (0.074, 0.742, -0.488), 0.023, 14)
-    cases.rod(ANOD_BLUE, (0.074, 0.742, -0.488), (0.074, 0.750, -0.491), 0.011, 10)
-    cases.rod(SLATE, (0.022, 0.708, -0.466), (0.072, 0.708, -0.478), 0.012, 8)
-
     for s in (-1, 1):
         hx = 0.066 * s
         cases.pipe(
@@ -651,69 +591,7 @@ def engine(body):
             12,
         )
 
-    mid_path = [
-        (0, 0.208, -0.78),
-        (0, 0.232, -0.47),
-        (0.125, 0.246, -0.352),
-        (0.170, 0.296, -0.276),
-        (0.182, 0.342, -0.230),
-    ]
-    cases.tube(TITANIUM, mid_path, [0.052, 0.060, 0.044, 0.036, 0.033], 14)
-    cases.ring_band(BRONZE, (0.130, 0.252, -0.342), (0.145, 0.264, -0.324), 0.047, 0.039, 14)
-
-    for i in range(2):
-        cx = 0.176 + i * 0.020
-        cy = 0.308 + i * 0.078
-        p_in = Vector((cx - 0.008, cy - 0.008, -0.262))
-        p_mid1 = Vector((cx, cy + 0.018, -0.202))
-        p_mid2 = Vector((cx + 0.004, cy + 0.098, -0.010))
-        p_end = Vector((cx + 0.005, cy + 0.112, 0.024))
-        cases.oval_tube(
-            TI_LIGHT,
-            [p_in, p_mid1, p_mid2, p_end],
-            [(0.028, 0.029), (0.041, 0.044), (0.039, 0.042), (0.034, 0.037)],
-            18,
-            guide=X,
-        )
-        c_dir = (p_end - p_mid1).normalized()
-        c_band_a = p_mid1 + c_dir * 0.105
-        c_band_b = p_mid1 + c_dir * 0.128
-        cases.ring_band(SLATE, c_band_a, c_band_b, 0.044, 0.039, 18)
-        cases.ring_band(BRONZE, p_mid1 - c_dir * 0.008, p_mid1 + c_dir * 0.006, 0.042, 0.036, 18)
-        cases.use(carbon)
-        cap_a = p_end - c_dir * 0.032
-        cap_b = p_end + c_dir * 0.014
-        cases.ring_band(CARBON_DEEP, cap_a, cap_b, 0.040, 0.027, 18, tip_out=0.034, tip_in=0.025)
-        cases.use(metal)
-        cases.ring_band(CHROME, cap_b - c_dir * 0.008, cap_b + c_dir * 0.008, 0.0265, 0.0225, 18)
-        cases.ring_band(SLATE, cap_a, cap_b - c_dir * 0.004, 0.0225, 0.0195, 16)
-        cases.rod(INK, cap_a - c_dir * 0.020, cap_b - c_dir * 0.010, 0.0215, 16)
-
-    cases.pipe(
-        SLATE,
-        [
-            (0.132, 0.754, -0.215),
-            (0.172, 0.592, -0.155),
-            (0.196, 0.456, -0.106),
-        ],
-        0.0085,
-        8,
-    )
-    cases.pipe(
-        SLATE,
-        [
-            (0.132, 0.717, -0.306),
-            (0.174, 0.568, -0.192),
-            (0.196, 0.456, -0.106),
-        ],
-        0.0075,
-        8,
-    )
-    cases.bolt((0.146, 0.754, -0.215), 1, 0.0055)
-    cases.bolt((0.146, 0.717, -0.306), 1, 0.0055)
-    cases.bolt((0.202, 0.456, -0.106), 1, 0.0062)
-    cases.bolt((0.184, 0.378, -0.106), 1, 0.0055)
-    cases.rod(SLATE, (0.196, 0.456, -0.106), (0.178, 0.378, -0.106), 0.0075, 8)
+    silencers(cases)
 
     cases.use(carbon)
     shield_grid = []
@@ -737,4 +615,85 @@ def engine(body):
     cases.finish()
 
 
-LEMON_COIL = GOLD_SHOCK
+def silencers(cases):
+    root = Vector((0.162, 0.297, -0.293))
+    cases.use(titanium)
+    cases.tube(TITANIUM, [(0, 0.208, -0.78), (0, 0.232, -0.47), (0.114, 0.246, -0.362), root],
+               [0.052, 0.060, 0.044, 0.041], 14)
+    direction = Vector((0.048, 0.409, 1)).normalized()
+    vertical = direction.cross(X).normalized()
+    across = vertical.cross(direction)
+    bolts = []
+    for i in range(2):
+        mouth = Vector((0.194 + 0.026 * i, 0.444 + 0.108 * i, 0.087 + 0.017 * i))
+
+        def port(distance):
+            return mouth + direction * distance
+
+        def section(distance, width, height, bevel=0):
+            row = []
+            for j in range(12):
+                a = (j + 0.5) * tau / 12
+                u, v = cos(a), sin(a)
+                row.append(port(distance + bevel * v) + across * (width * u)
+                           + vertical * (height * v * (1 - 0.12 * u ** 2)))
+            return row
+
+        def collar(color, at, width, flare):
+            cases.stack(color, [section(at + d, 0.051 + q, 0.047 + q)
+                                for d, q in [(-width, 0), (0, flare), (width, 0)]])
+
+        cases.use(titanium)
+        cases.tube(BRONZE, [root, (0.17 + i * 0.035, 0.309 + 0.076 * i, -0.265), port(-0.297)],
+                   [0.030, 0.029, 0.030], 12)
+        cases.stack(0xB8B8BF, [
+            section(-0.317, 0.028, 0.029), section(-0.298, 0.033, 0.032),
+            section(-0.263, 0.050, 0.046), section(-0.252, 0.051, 0.047),
+            section(-0.066, 0.051, 0.047), section(-0.049, 0.047, 0.043),
+        ])
+        cases.use(metal)
+        collar(BRONZE, -0.254, 0.006, 0.0014)
+        collar(TI_LIGHT, -0.067, 0.006, 0.0015)
+        cases.use(carbon)
+        collar(CARBON_DEEP, -0.149, 0.014, 0.004)
+        bolts.append(port(-0.149) + across * 0.053)
+        # Keep the bore open through the carbon cone, with a rolled lip and a recessed baffle.
+        rim = [cases.ring(CARBON_DEEP, section(*row)) for row in [
+            (-0.065, 0.050, 0.046, 0), (-0.056, 0.052, 0.048, 0),
+            (-0.008, 0.047, 0.044, 0.009), (0, 0.042, 0.039, 0.009),
+            (0, 0.032, 0.030, 0.007), (-0.020, 0.030, 0.029, 0.004),
+        ]]
+        for a, b in zip(rim, rim[1:]):
+            cases.join(a, b)
+        cases.use(metal)
+        for j in range(3):
+            a = (j + 0.25) * tau / 3
+            p = port(0.009 * sin(a)) + across * (0.037 * cos(a)) + vertical * (0.0345 * sin(a))
+            cases.fastener(p, direction, 0.0036, 0.0016)
+        loops = []
+        for d, r, color in [
+            (-0.023, 0.0285, 0x585561), (0.001, 0.0296, 0x8995A9), (0.005, 0.028, CHROME),
+            (0.006, 0.0255, CHROME), (0.003, 0.024, BRONZE), (-0.016, 0.023, 0x26202A),
+            (-0.032, 0.022, 0x0C0914),
+        ]:
+            loops.append(cases.ring(color, [
+                port(d + 0.006 * sin(j * tau / 24)) + r * (across * cos(j * tau / 24) + vertical * sin(j * tau / 24))
+                for j in range(24)
+            ]))
+        for a, b in zip(loops, loops[1:]):
+            cases.join(a, b)
+        cases.faces.append(loops[-1])
+        cases.use(rubber)
+        cases.rod(0x070810, port(-0.032), port(-0.030), 0.0224, 18)
+        cases.use(metal)
+        for d in (-0.25, -0.067):
+            cases.fastener(port(d) + across * 0.051, across, 0.004)
+    cases.rod(SLATE, *bolts, 0.008, 8)
+    for bolt in bolts:
+        cases.fastener(bolt + across * 0.006, across, 0.006)
+    for y, z in [(0.749, -0.226), (0.717, -0.306)]:
+        cases.blade(TI_LIGHT, 1, [
+            (0.15, y + 0.014, z), (0.159, y - 0.014, z - 0.014),
+            (0.249, bolts[1].y - 0.01, bolts[1].z - 0.018), (0.262, bolts[1].y, bolts[1].z + 0.009),
+        ], 0.007)
+        cases.bolt((0.15, y, z), 1, 0.006)

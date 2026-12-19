@@ -2,6 +2,7 @@ import {
   BLEND_NORMAL,
   type ContainerResource,
   Entity,
+  Mat4,
   Mesh,
   type RenderComponent,
   SEMANTIC_TEXCOORD0,
@@ -10,6 +11,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import type { BusCamera, Direction } from '../city/cameras.ts'
+import { lines } from '../shaders/filtering.ts'
 import { painted } from '../shaders/numerics.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { axleSpan, frontRadius, rearRadius } from '../simulation/motorcycle.ts'
@@ -31,6 +33,7 @@ attribute panel: vec4f;
 uniform jointMatrix: array<mat4x4f,${jointLimit}>;
 ${projection}
 uniform gripTransform: mat4x4f;
+uniform bikeMotion: vec4f;
 varying finishCode: f32;
 varying crown: f32;
 varying local: vec3f;
@@ -43,12 +46,27 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   let transform = uniform.jointMatrix[i32(panel.x + 0.5)];
   output.finishCode = panel.y;
   output.crown = panel.z;
-  let armPart = panel.w;
-  output.fromEye = relativePoint(transform, aPosition);
-  output.normal = mat3x3f(transform[0].xyz, transform[1].xyz, transform[2].xyz) * aNormal;
-  if (armPart > 0.5) {
+  let motion = i32(panel.w);
+  var point = aPosition;
+  var direction = aNormal;
+  if (motion == 3) {
+    let hem = (1.0 - smoothstep(0.051, 0.188, point.y)) * smoothstep(-0.085, 0.052, point.z);
+    let gust = mix(uniform.bikeMotion.x, uniform.bikeMotion.y, smoothstep(-0.13, 0.13, point.x));
+    point += hem * gust * vec3f(2.4 * point.x, 0.71, 0.84);
+    direction.y += 7.0 * hem * gust;
+  } else if (motion == 4) {
+    // The coil alone changes length. Apply the inverse transpose along its axis.
+    direction.y /= dot(transform[1].xyz, transform[1].xyz);
+  } else if (panel.y == 2.0 && panel.z > 0.0) {
+    // Merge the leading and trailing edges of the grooves as the tread rolls past.
+    let tangent = vec3f(0.0, -point.z, point.y) / max(length(point.yz), 0.01);
+    direction -= tangent * (dot(direction, tangent) * uniform.bikeMotion.w * 0.87);
+  }
+  output.fromEye = relativePoint(transform, point);
+  output.normal = mat3x3f(transform[0].xyz, transform[1].xyz, transform[2].xyz) * direction;
+  if (motion == 1 || motion == 2) {
     // Rider and steering pivots in the neutral glTF differ by hip minus neck.
-    let grasp = select(smoothstep(0.339, 0.655, -output.local.z), 1.0, armPart > 1.5);
+    let grasp = select(smoothstep(0.339, 0.655, -output.local.z), 1.0, motion == 2);
     let hand = relativePoint(uniform.gripTransform, output.local + vec3f(0.0, 0.028, 0.782));
     output.fromEye = mix(output.fromEye, hand, grasp);
     output.normal = mix(output.normal, mat3x3f(uniform.gripTransform[0].xyz, uniform.gripTransform[1].xyz, uniform.gripTransform[2].xyz) * aNormal, grasp);
@@ -58,6 +76,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   return output;
 }`
 const fragmentWGSL =
+  lines +
   painted +
   common +
   varying +
@@ -65,6 +84,7 @@ const fragmentWGSL =
   `
 varying finishCode: f32;
 varying crown: f32;
+uniform bikeMotion: vec4f;
 var rubberMark: texture_2d<f32>;
 var rubberMarkSampler: sampler;
 var leatherSlope: texture_2d<f32>;
@@ -101,19 +121,27 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let t = atan2(local.z, local.y) * 0.15915494;
   let radius = length(local.yz);
   let stripe = clamp((radius - 0.237) / (0.022 + step(0.31, crown) * 0.013), 0.0, 1.0);
-  let markUV = vec2f(fract(t * sign(local.x)), 1.0 - stripe);
+  let markUV = vec2f(-t * sign(local.x), 1.0 - stripe);
   let markDx = dpdx(markUV);
   let markDy = dpdy(markUV);
   let weaveQ = vec2f(q.x - q.y, q.x + q.y) * 173.0;
   let weaveFade = 1.0 - smoothstep(0.35, 1.08, length(fwidth(weaveQ)));
+  let linkSpan = fwidth(crown);
+  let bandSpan = fwidth(radius) * 178.25;
   if (k == 1 || k == 8) {
-    rough = 0.219 + 0.096 * nap;
-    metal = 0.845;
-    bump = vec2f(0.17 * scuff.x, 0.039 * scuff.y);
-    // The Desmo twin shares its anodised material across the titanium, bronze bands and chrome bolts.
-    if(k==8 && local.x>0.11 && local.z> -0.32 && albedo.r>0.11 && albedo.r<0.4 && albedo.b>0.07) {
-      let heat=exp(-abs(local.z+0.19+0.018*scuff.x)*19.0);
-      albedo *= mix(vec3f(1.0,0.87,0.65),vec3f(0.43,0.49,1.31),heat);
+    rough = 0.29 - 0.13 * albedo.b + 0.068 * nap;
+    metal = 0.86;
+    bump = vec2f(0.094 * scuff.x, 0.032 * scuff.y);
+    if (k == 8) {
+      let station = dot(local.yz, vec2f(0.378, 0.925));
+      let inlet = station + 0.254 - select(0.128, 0.185, local.y - 0.409 * local.z > 0.141);
+      let seam = abs(inlet + 0.005 * scuff.x);
+      let straw = exp(-seam * 17.0);
+      let oxide = exp(-abs(seam - 0.018) * 79.0);
+      albedo *= mix(vec3f(1.0), vec3f(1.16, 0.79, 0.46), straw);
+      albedo = mix(albedo, vec3f(0.18, 0.20, 0.47), 0.84 * oxide);
+      rough = 0.286 + 0.088 * scuff.x;
+      bump = vec2f(0.038, 0.14) * scuff;
     }
   } else if (k == 2) {
     rough = 0.497 + nap * 0.137;
@@ -125,10 +153,11 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
       let writing = textureSampleGrad(rubberMark, rubberMarkSampler, markUV, markDx, markDy).r;
       let tyreBand = 1.0 - smoothstep(0.75, 0.99, shoulder);
       let track = 1.0 - smoothstep(0.06, 0.38, shoulder);
-      let ring = smoothstep(0.72, 0.99, cos(radius * 1120.0)) * (1.0 - tyreBand);
+      let ring = lineCoverage(radius * 178.25, 0.18, bandSpan) * (1.0 - tyreBand);
       let water = wet * tyreBand;
-      albedo *= 0.73 - 0.16 * track + ring * 0.24 + writing * 1.72;
-      rough = mix(0.462 + ring * 0.12 - 0.13 * writing, 0.325 - 0.094 * track, water);
+      albedo = mix(albedo, vec3f(0.011,0.014,0.021), uniform.bikeMotion.w * tyreBand * 0.72);
+      albedo *= 1.04 - 0.22 * track + ring * 0.31 + writing * 2.91;
+      rough = mix(0.487 + ring * 0.12 - 0.13 * writing, 0.373 - 0.112 * track, water);
       bump *= 1.0 - 0.77 * water;
     }
   } else if (k == 3) {
@@ -139,16 +168,30 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     metal = 0.29;
     bump += vec2f(0.013, -0.009) * weave;
   } else if (k == 4) {
-    rough = 0.28 + 0.38 * nap;
-    albedo *= 0.6 + 0.61 * nap;
+    rough = 0.29 + 0.34 * nap;
+    albedo *= 0.81 + 0.51 * nap;
     rough *= 1.0-0.27*wet*max(0.0,n.y);
     metal = 0.01;
-    bump = 0.71 * grain + 0.074 * scuff;
+    bump = 0.59 * grain + 0.067 * scuff;
   } else if (k == 5 || k == 6) {
     rough = select(0.11, 0.075, k == 5);
     metal = select(0.22, 0.86, k == 5);
     if (k == 6) { opacity = 0.31 + 0.23 * oneMinus5(max(0.0, -dot(ray, n))); }
     bump *= 0.085;
+  } else if (k == 9) {
+    metal = 0.93;
+    rough = 0.21 + 0.045 * nap;
+    bump = vec2f(0.012, 0.057) * scuff;
+  } else if (k == 11) {
+    let pin = crown + uniform.bikeMotion.z;
+    let span = max(linkSpan, uniform.bikeMotion.w * 1.7);
+    let roller = lineCoverage(pin, 0.44, span);
+    let side = smoothstep(0.0045, 0.0075, abs(local.x + 0.157));
+    let edge = lineCoverage(pin + 0.5, 0.092, span);
+    albedo = mix(albedo * (0.32 + side * 0.68), vec3f(0.46, 0.51, 0.58), roller);
+    albedo *= 1.0 - edge * 0.81;
+    metal = 0.84;
+    rough = 0.32 - 0.14 * roller;
   }
   let beadRadius = 0.211;
   let beads = beadSlope(q * 122.0, beadRadius) + 0.57 * beadSlope(q * 63.0 + 0.21, 0.128);
@@ -158,7 +201,27 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let shading = normalize(n + surfaceBasis(n, fromEye, q) * bump);
   let visibility = 0.085 + 0.915 * sqrt(pigment.a);
   var light = bodyLight(world, shading, ray, albedo, rough, metal, 1.0, visibility);
-  if (k == 7) { light = albedo * (select(4.7, 3.5 + 8.9 * uniform.weather.z, albedo.r > 0.72 && albedo.g < 0.11)); }
+  if (k == 7) {
+    light = albedo * select(4.7, 3.1 + 4.7 * uniform.weather.z, albedo.r > 0.72 && albedo.g < 0.11);
+  } else if (k == 10) {
+    light = light * 0.21 + albedo * (0.23 + 13.0 * uniform.weather.z);
+  } else if (k == 9) {
+    // The stamped faces reflect a soft horizon. Keep separate sky-facing and down-facing bevels.
+    let up = vec3f(0.0, 0.9394, -0.3429);
+    let face = smoothstep(0.76, 0.98, dot(localN, vec3f(0.0, 0.3429, 0.9394)));
+    let height = dot(local, up) + 0.016 * (reflect(ray, shading).y - 0.34);
+    let horizon = 0.58 + 0.41 * smoothstep(-0.001, 0.014, height)
+                - 0.34 * exp(-abs(height + 0.001) * 211.0);
+    let bevel = 0.15 + 1.62 * smoothstep(-0.18, 0.68, dot(localN, up) - 0.27 * localN.x);
+    let silver = albedo * vec3f(0.88, 0.965, 1.0) * (0.68 + 0.32 * visibility);
+    light = silver * mix(bevel, horizon, face) + light / (light + 0.68) * (1.35 - 0.76 * face);
+  } else if (k == 1 || k == 8 || k == 11) {
+    let rim = clamp(0.48 + 0.52 * reflect(ray, shading).y, 0.0, 1.0);
+    light += albedo * (visibility * (0.13 + 0.41 * rim * rim)) * vec3f(0.76, 0.86, 1.0);
+  } else if (k == 4) {
+    let grazing = 1.0 - clamp(-dot(n, ray), 0.0, 1.0);
+    light += vec3f(0.047, 0.071, 0.105) * (grazing * grazing * visibility * nap);
+  }
   output.color = vec4f(displayLight(light), opacity);
   return output;
 }`
@@ -196,6 +259,10 @@ const finishes = [
   'Iridium',
   'Smoke',
   'Emitter',
+  'Exhaust titanium',
+  'Satin silver',
+  'Stop optic',
+  'Roller chain',
 ]
 function bikeMaterial(light: Lights, clear: boolean) {
   const mat = light.bind(
@@ -246,7 +313,15 @@ type Panel = {
   joint: number
   finish: number
   radius: number
-  arm: number
+  motion: number
+}
+
+// Each end of a straight run is tangent to its sprocket. Interpolate the pin
+// number along the run, then around the rear hub, without a UV seam at the axle.
+function chainPin(y: number, z: number) {
+  const front = z < 0.25
+  const angle = Math.atan2(front ? -y : -y - 0.125, front ? z : z - 0.551) + Math.PI / 2
+  return (angle * 42) / (2 * Math.PI) - (front ? Math.sign(y) * (0.561169 / 0.015875) : 0)
 }
 
 // Like Fleet 317, pack opaque surfaces together. Keep the local coordinates for
@@ -261,7 +336,7 @@ function panels(
   reflection = false,
 ) {
   const surfaces = parts.map(({ geometry, finish }) =>
-    reflection ? cluster(geometry, finish === 7 ? 0.025 : 0.065) : geometry,
+    reflection ? cluster(geometry, finish === 7 || finish === 10 ? 0.025 : 0.065) : geometry,
   )
   let count = 0,
     total = 0
@@ -276,7 +351,7 @@ function panels(
   const indices = count > 65535 ? new Uint32Array(total) : new Uint16Array(total)
   let base = 0,
     offset = 0
-  for (const [k, { joint, finish, radius, arm }] of parts.entries()) {
+  for (const [k, { joint, finish, radius, motion }] of parts.entries()) {
     const surface = surfaces[k]
     if (!surface) throw new Error('Missing bike panel')
     const end = base + surface.positions.length / 3
@@ -286,8 +361,9 @@ function panels(
     for (let i = base * 4; i < end * 4; i += 4) {
       tags[i] = joint
       tags[i + 1] = finish
-      tags[i + 2] = radius
-      tags[i + 3] = arm
+      const p = (i / 4) * 3
+      tags[i + 2] = finish === 11 ? chainPin(positions[p + 1] ?? 0, positions[p + 2] ?? 0) : radius
+      tags[i + 3] = motion
     }
     for (const index of surface.indices) indices[offset++] = base + index
     base = end
@@ -302,6 +378,31 @@ function panels(
   const draw = instance(bike, name, result, material, layer)
   if (draw.render) for (const part of draw.render.meshInstances) part.cull = false
   return draw
+}
+
+function frontCompression(bike: { readonly frontCompression: number } | { readonly fork: number }) {
+  return 'frontCompression' in bike ? bike.frontCompression : bike.fork
+}
+
+function monoshock(bike: Entity, body: Entity, swing: Entity) {
+  const shock = part(bike, 'Monoshock')
+  const spring = part(shock, 'Shock spring')
+  const rod = part(shock, 'Shock rod')
+  const eye = part(swing, 'Shock eye').getLocalPosition()
+  const mount = shock.getLocalPosition()
+  const rest = -rod.getLocalPosition().y
+  const winding = rest + spring.getLocalPosition().y - 0.055
+  const offset = new Vec3()
+  const inverse = new Mat4()
+  return () => {
+    // Stay in the common wheelie frame. World-space subtraction loses mm near the finish.
+    swing.getLocalTransform().transformPoint(eye, offset)
+    inverse.invert(body.getLocalTransform()).transformPoint(offset, offset).sub(mount)
+    const length = Math.hypot(offset.y, offset.z)
+    shock.setLocalEulerAngles(Math.atan2(-offset.z, -offset.y) * degrees, 0, 0)
+    rod.setLocalPosition(0, -length, 0)
+    spring.setLocalScale(1, 1 + (length - rest) / winding, 1)
+  }
 }
 
 export async function ducatij(
@@ -324,6 +425,10 @@ export async function ducatij(
   const anatomy = model.findComponents('render') as RenderComponent[]
   if (anatomy.length > jointLimit) throw new Error('Ducatij exceeds joint table')
   const matrices = new Float32Array(jointLimit * 16)
+  const motion = new Float32Array(4)
+  const visorOffset = new Float32Array(2)
+  solid.setParameter('bikeMotion', motion)
+  tint.setParameter('bikeMotion', motion)
   solid.setParameter('jointMatrix[0]', matrices)
   tint.setParameter('jointMatrix[0]', matrices)
   const frame: Panel[] = [],
@@ -333,7 +438,15 @@ export async function ducatij(
     panel.enabled = false
     const name = panel.entity.name
     const radius = name === 'Front tyre' ? frontRadius : name === 'Rear tyre' ? rearRadius : 0
-    const arm = name.startsWith('Glove ') ? 2 : name.startsWith('Sleeve ') ? 1 : 0
+    const moving = name.startsWith('Glove ')
+      ? 2
+      : name.startsWith('Sleeve ')
+        ? 1
+        : name === 'Storm jacket'
+          ? 3
+          : name === 'Shock spring'
+            ? 4
+            : 0
     for (const mi of panel.meshInstances) {
       const finish = finishes.indexOf(mi.material?.name.replace('404 | ', '') ?? '')
       if (finish < 0 || !mi.mesh) throw new Error(`Missing Ducatij finish on ${name}`)
@@ -341,9 +454,9 @@ export async function ducatij(
       group.push({
         geometry: readGeometry(mi.mesh, false),
         joint,
-        finish: name === 'Desmo twin' && finish === 1 ? 8 : finish,
+        finish,
         radius,
-        arm,
+        motion: moving,
       })
     }
   }
@@ -351,7 +464,8 @@ export async function ducatij(
   const upperBody = panels(lights, bike, '404 · racing leathers', upper, solid, detail)
   panels(lights, bike, '404 · flyscreen', glass, tint, detail)
   await next()
-  panels(lights, bike, '404 · reflection', [...frame, ...upper], solid, reflected, true)
+  const mirrored = [...frame, ...upper].filter(({ finish }) => finish !== 9 && finish !== 11)
+  panels(lights, bike, '404 · reflection', mirrored, solid, reflected, true)
   const bank = part(bike, 'Ducatij 404 R'),
     lift = part(bike, 'Wheelie'),
     body = part(bike, 'Sprung frame'),
@@ -360,9 +474,13 @@ export async function ducatij(
     front = part(bike, 'Front wheel'),
     rear = part(bike, 'Rear wheel'),
     swing = part(bike, 'Single-sided swingarm'),
+    tail = part(bike, 'Afterburners'),
+    keys = part(neck, 'Keychain'),
     torso = part(bike, 'Rider'),
     jacket = part(bike, 'Storm jacket'),
-    head = part(bike, 'Head')
+    head = part(bike, 'Head'),
+    visor = part(head, 'Iridium visor')
+  const moveShock = monoshock(bike, body, swing)
   const grips = neck.getWorldTransform().data
   solid.setParameter('gripTransform', grips)
   tint.setParameter('gripTransform', grips)
@@ -371,14 +489,15 @@ export async function ducatij(
   const slidersAtRest = sliders.getLocalPosition().clone()
   const swingAtRest = swing.getLocalPosition().clone()
   const eye = new Vec3()
-  function update(run: RideView, inside: boolean) {
+  function update(run: RideView, inside: boolean, seconds: number) {
     const b = run.bike
     bike.setLocalPosition(run.x, 0, -run.s)
     bike.setLocalEulerAngles(0, -b.heading * degrees, 0)
     bank.setLocalEulerAngles(0, 0, -b.lean * degrees)
     lift.setLocalEulerAngles(b.pitch * degrees, 0, 0)
     body.setLocalPosition(0, -b.rear, 0)
-    const attitude = (b.rear - b.fork) / axleSpan
+    const compression = frontCompression(b)
+    const attitude = (b.rear - compression) / axleSpan
     body.setLocalEulerAngles(attitude * degrees, 0, 0)
     // The clevis follows the sprung frame while the wheel axle stays at the hub.
     const sway = attitude + Math.atan2(-b.rear, -swingAtRest.z)
@@ -390,12 +509,35 @@ export async function ducatij(
       sine * swingAtRest.y + cosine * swingAtRest.z,
     )
     swing.setLocalEulerAngles(sway * degrees, 0, 0)
+    moveShock()
     neck.setLocalEulerAngles(0, -b.steer * degrees, 0.37 * b.steer * degrees)
-    sliders.setLocalPosition(slidersAtRest.x, slidersAtRest.y + b.fork, slidersAtRest.z + b.fork * 0.414)
+    sliders.setLocalPosition(
+      slidersAtRest.x,
+      slidersAtRest.y + compression,
+      slidersAtRest.z + compression * 0.414,
+    )
     front.setLocalEulerAngles(((-degrees * b.frontTravel) / frontRadius) % 360, 0, 0)
     rear.setLocalEulerAngles(((-degrees * b.rearTravel) / rearRadius - sway * degrees) % 360, 0, 0)
     const setback = 'weightShift' in b ? b.weightShift : Math.min(1, b.pitch * 2.7)
-    const tuck = -5.4 * b.tuck + 6.6 * setback + Math.max(0, -b.acceleration) * 0.19
+    const brace = Math.min(1, Math.max(0, b.acceleration / 8)) * (1 - setback)
+    const tuck = -5.4 * b.tuck - 4.2 * brace + 6.6 * setback + Math.max(0, -b.acceleration) * 0.19
+    const wind = Math.min(1, Math.max(0, b.speed / 41)) ** 2
+    const pulse = Math.sin(seconds * 73 + b.rearTravel * 0.46) + 0.35 * Math.sin(seconds * 103)
+    const vibration = pulse * (0.15 + 0.85 * Math.min(1, b.rpm / 10200))
+    const buffet = seconds * 31 + run.s * 0.46
+    motion[0] = wind * (0.008 + 0.011 * Math.sin(buffet) + 0.003 * vibration)
+    motion[1] = wind * (0.008 + 0.011 * Math.sin(buffet * 1.16 + 1.8) - 0.003 * vibration)
+    motion[2] = (((b.rearTravel / rearRadius + sway) * 42) / (2 * Math.PI)) % 2
+    motion[3] = Math.min(1, Math.abs(b.speed) / 24)
+    const shake = 0.003 * vibration + 0.002 * wind * Math.sin(buffet * 1.4)
+    visor.setLocalEulerAngles(shake * degrees, 0, 0)
+    visorOffset[0] = shake * b.lean * 0.32
+    visorOffset[1] = shake * 0.47
+    keys.setLocalEulerAngles(
+      6 * vibration - 9 * b.lean,
+      1.25 * b.acceleration + 7 * wind + 3.4 * vibration,
+      3 * vibration + 4 * b.rollRate,
+    )
     torso.setLocalEulerAngles(tuck, -b.lean * 3.3, -b.lean * 8.6 - b.rollRate * 1.08)
     head.setLocalEulerAngles(-b.pitch * 32 - tuck * 0.87, -b.lean * 8 - b.yawRate * 9, b.lean * 28)
     upperBody.enabled = jacket.enabled = head.enabled = !inside
@@ -403,12 +545,9 @@ export async function ducatij(
     bike.setLocalPosition(run.x, -rearGround(), -run.s)
     const gap = frontGround()
     if (b.pitch === 0 || gap < 0) {
-      const offset = gap / Math.max(0.5, neck.getWorldTransform().data[5] ?? 1)
-      sliders.setLocalPosition(
-        slidersAtRest.x,
-        slidersAtRest.y + b.fork - offset,
-        slidersAtRest.z + b.fork * 0.414,
-      )
+      const axis = neck.getWorldTransform().data
+      const stroke = compression - gap / Math.max(0.5, (axis[5] ?? 1) + 0.414 * (axis[9] ?? 0))
+      sliders.setLocalPosition(slidersAtRest.x, slidersAtRest.y + stroke, slidersAtRest.z + stroke * 0.414)
     }
     torso.getWorldTransform().transformPoint(eye.set(0, 0.587, -0.356), eye)
     for (let i = 0; i < anatomy.length; i++) {
@@ -417,7 +556,7 @@ export async function ducatij(
     }
     return eye
   }
-  return { update, front, rear, body }
+  return { update, front, rear, body, tail, visorOffset }
 }
 
 export function replayAngle(s: number): BusCamera {
@@ -491,7 +630,7 @@ export function director(lights: Lights, camera: Entity) {
     if (mode === 'cab') {
       camera.setPosition(eye)
       camera.setEulerAngles(
-        -14.2 + lift * 22 + (b.rear - b.fork) * 14,
+        -14.2 + lift * 22 + (b.rear - frontCompression(b)) * 14,
         -(b.heading + look) * degrees - b.yawRate * 3.1,
         -b.lean * 21.5,
       )
@@ -513,7 +652,7 @@ export function director(lights: Lights, camera: Entity) {
       const angle =
         look + (scenic ? flank : opening * settle) + b.heading * (high ? 0.23 : scenic ? 0.36 : 0.51)
       const range = scale * (scenic ? 3.29 : high ? 7.46 : 4.15 + v * 0.39 - 0.57 * settle)
-      const compression = 0.44 * b.fork + 0.23 * b.rear
+      const compression = 0.44 * frontCompression(b) + 0.23 * b.rear
       const y = high ? 5.83 : scenic ? 1.09 : 2.045 + 0.28 * v - 0.725 * settle - compression
       let cx = x - Math.sin(angle) * range
       if (Math.abs(x) > 1.65 && Math.sign(x) * cx < 1.38) cx = Math.sign(x) * 1.38

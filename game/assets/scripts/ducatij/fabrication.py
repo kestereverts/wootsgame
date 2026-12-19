@@ -28,6 +28,10 @@ leather = finish_material("404 | Kangaroo grain", 0.50, 0.04, grain=310)
 shield = finish_material("404 | Iridium", 0.07, 0.90, coat=0.85)
 glass = finish_material("404 | Smoke", 0.11, 0.36, 0.36, coat=0.92)
 led = finish_material("404 | Emitter", 0.16, glow=4.4)
+titanium = finish_material("404 | Exhaust titanium", 0.29, 0.85)
+silver = finish_material("404 | Satin silver", 0.22, 0.93, coat=0.3)
+stop = finish_material("404 | Stop optic", 0.14, 0.12, glow=0.45, coat=0.8)
+chain = finish_material("404 | Roller chain", 0.31, 0.78)
 
 
 class Panel(Piece):
@@ -64,15 +68,20 @@ class Panel(Piece):
         self.stack(color, [b, a] if s > 0 else [a, b])
 
     def bolt(self, p, s, r=0.009):
-        x, y, z = p
-        self.rod(CHROME, p, (x + 0.0045 * s, y, z), r, 8)
-        self.rod(INK, (x + 0.0042 * s, y, z), (x + 0.0054 * s, y, z), r * 0.50, 6)
+        self.fastener(p, X * s, r, 0.0045)
 
-    def fastener(self, p, normal, r=0.0052):
+    def fastener(self, p, normal, r=0.0052, height=0.0022):
         c = Vector(p)
         n = Vector(normal).normalized()
-        self.rod(CHROME, c - n * 0.0008, c + n * 0.0022, r, 8)
-        self.rod(INK, c + n * 0.0018, c + n * 0.0028, r * 0.48, 6)
+        u = n.cross(Y if abs(n.y) < 0.9 else X).normalized()
+        v = n.cross(u)
+        rays = [(u * cos(tau * i / 6) + v * sin(tau * i / 6)) * r for i in range(6)]
+        base = self.ring(ALLOY, (c + d - n * 0.0008 for d in rays))
+        rim = self.ring(CHROME, (c + d * 0.84 + n * height for d in rays))
+        lip = self.ring(CHROME, (c + d * 0.48 + n * height for d in rays))
+        self.join(base, rim)
+        self.join(rim, lip)
+        self.faces.append(self.ring(INK, (c + d * 0.61 + n * (height - 0.0004) for d in rays)))
 
     def ring_band(self, color, start, end, r_out, r_in, sides=20, tip_out=None, tip_in=None):
         a, b = Vector(start), Vector(end)
