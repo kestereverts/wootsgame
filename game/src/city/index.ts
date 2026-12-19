@@ -41,6 +41,7 @@ export async function buildCity(
   service: BusView,
   preheat: CompilationBudget | undefined,
   hdr: boolean,
+  construction = preheat,
 ) {
   const abort = new AbortController()
   const cancel = () => abort.abort()
@@ -74,11 +75,11 @@ export async function buildCity(
     }
     const next = () => {
       stage()
-      return sceneStep(app, abort.signal, preheat)
+      return sceneStep(app, abort.signal, construction)
     }
     // Keep the first field frames free of long construction tasks. In
     // practice the clock is stopped, so finish the same batches immediately.
-    const background = preheat ? next : undefined
+    const background = construction ? next : undefined
     const light = sunlight(app, camera, sky, maps, shared, detail, rear, volumes(app, street, seats))
     const city = new District(app, light, detail, rear)
     if (background) await background()
@@ -143,11 +144,20 @@ export async function buildCity(
       .flatMap((r) => r.meshInstances)
     const sun = light.sun.light?.light
     if (!sun) throw new Error('Missing city light')
-    const prepared = warm(app, root, hdr, { rear, detail, sun, reflected: reflect.layer }, preheat)
+    const layers = { rear, detail, sun, reflected: reflect.layer }
+    let prepared = warm(app, root, hdr, layers, preheat)
     if (!preheat) {
       await prepared
       abort.signal.throwIfAborted()
       sun.shadowMap = null
+    }
+    const rewarm = async (target: boolean) => {
+      if (target === hdr) return prepared
+      hdr = target
+      if (light.sun.light) light.sun.light.castShadows = true
+      prepared = warm(app, root, hdr, layers)
+      await prepared
+      if (!root.enabled) sun.shadowMap = null
     }
     const view = viewpoints(app, camera)
     const portrait =
@@ -190,7 +200,17 @@ export async function buildCity(
       reflect.update(mode, q)
       return mode
     }
-    return { root, update, trace: bus.trace, sun: light.sun, atlas }
+    return {
+      root,
+      update,
+      trace: bus.trace,
+      sun: light.sun,
+      atlas,
+      get prepared() {
+        return prepared
+      },
+      warm: rewarm,
+    }
   } finally {
     app.off('destroy', cancel)
   }

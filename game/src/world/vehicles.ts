@@ -64,17 +64,21 @@ export function vehicles(app: AppBase, combine: ContainerResource, truck: Contai
   const load = part(tractor, 'Load')
   const bin = part(vehicle, 'Grain bin')
   const grainMeshes = [...(bin.render?.meshInstances ?? []), ...(load.render?.meshInstances ?? [])]
-  // The empty tank is outside the mirror frustum until the chassis rolls into a turn.
-  for (const mesh of grainMeshes) mesh.cull = false
   const stack = part(vehicle, 'Exhaust stack')
   const rig = implementsRig(chassis, part(vehicle, 'Feeder'), header, reel, stack, pipe)
   const plume = exhaust(app, stack)
   const pour = discharge(app)
-  app.once('frameend', () => {
-    for (const mesh of grainMeshes) mesh.cull = true
-  })
   let previousTruckZ = Number.NaN,
+    priming = false
+  function prime() {
     priming = true
+    // The empty tank is outside the mirror frustum until the chassis rolls into a turn.
+    for (const mesh of grainMeshes) mesh.cull = false
+    app.once('frameend', () => {
+      for (const mesh of grainMeshes) mesh.cull = true
+    })
+  }
+  prime()
   function update(run: View, cab: boolean, waiting: number) {
     if (run.truckZ !== previousTruckZ) {
       previousTruckZ = run.truckZ
@@ -119,5 +123,5 @@ export function vehicles(app: AppBase, combine: ContainerResource, truck: Contai
     priming = false
     return mounts.getWorldTransform().transformPoint(seat, eye)
   }
-  return { update, trace: rig.trace }
+  return { update, prime, trace: rig.trace }
 }

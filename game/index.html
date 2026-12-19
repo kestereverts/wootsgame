@@ -17,6 +17,7 @@
       <symbol id="line" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="17" rx="4"/><path d="M4 13h16M8 16h1m6 0h1M6 20v2m12-2v2M4 7h16"/></symbol>
       <symbol id="wheat" viewBox="0 0 24 24"><path d="M12 23v-5m0-9c-3-1-3-5 0-8 3 3 3 7 0 8Zm0 5c-5 0-7-3-7-7 4 0 7 3 7 7Zm0 0c5 0 7-3 7-7-4 0-7 3-7 7Zm0 6c-5 0-7-3-7-6 4 0 7 2 7 6Zm0 0c5 0 7-3 7-6-4 0-7 2-7 6Z"/></symbol>
       <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4.7Q6 3 7.7 4L20 11.2Q21 12 20 12.8L7.7 20Q6 21 6 19.3Z"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
       <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14l3-4m-5-8h4m-2 0v3m6 3 2-2"/></symbol>
       <symbol id="pauseicon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
       <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 3v5m-4 1h8"/></symbol>
@@ -162,6 +163,25 @@
       </div>
     </section>
     <div id="overlay" class="screen" hidden>
+      <section id="preparation" class="sheet" aria-labelledby="prepareTitle" hidden>
+        <h2 id="prepareTitle" data-i="prepare">Preparing speedrun</h2>
+        <ol class="itinerary">
+          <li class="harvest-route"><svg aria-hidden="true"><use href="#wheat"/></svg><strong data-i="harvest"></strong><svg aria-hidden="true"><use href="#check"/></svg></li>
+          <li class="bus-route"><svg aria-hidden="true"><use href="#line"/></svg><strong data-i="bus"></strong><svg aria-hidden="true"><use href="#check"/></svg></li>
+          <li class="night-route"><svg aria-hidden="true"><use href="#bike"/></svg><strong data-i="bangkok"></strong><svg aria-hidden="true"><use href="#check"/></svg></li>
+        </ol>
+        <progress id="prepareProgress" max="7" value="0" aria-labelledby="prepareTitle"></progress>
+        <div class="prepare-message" role="status">
+          <strong id="prepareStatus"></strong>
+          <p id="prepareHint"></p>
+          <code id="prepareError" class="load-error"></code>
+        </div>
+        <div class="prepare-actions">
+          <button type="button" data-do="retryPrepare" class="primary" hidden><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>
+          <button type="button" data-do="startMuted" hidden><svg aria-hidden="true"><use href="#mute"/></svg><span data-i="startMuted"></span></button>
+        </div>
+        <button type="button" data-do="cancelPrepare" class="return"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+      </section>
       <section id="practice" class="sheet" aria-labelledby="practiceTitle" hidden>
         <h2 id="practiceTitle" data-i="practice">Practice</h2>
         <div class="routes">

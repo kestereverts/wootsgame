@@ -71,7 +71,7 @@ export async function landscape(app: AppBase) {
   }
   function quality(value: Quality) {
     q = value
-    film(q, currentLighting)
+    film(q, currentLighting ?? 'field')
     const sun = light.sun.light
     if (sun) {
       sun.shadowResolution = profiles[q].shadow
@@ -107,8 +107,10 @@ export async function landscape(app: AppBase) {
   let citySun: Entity | undefined
   const harvestSun = light.sun.light
   const harvestShadows = harvestSun.castShadows
-  const budget = new CompilationBudget()
+  const budget: CompilationBudget & { foreground?: boolean } = new CompilationBudget()
+  const canPromote = budget.foreground !== undefined
   async function prepare(service: BusView, preheat: boolean) {
+    const construction = preheat || budget.foreground ? budget : undefined
     const { buildCity } = await import('../city/index.ts')
     const city = await buildCity(
       app,
@@ -120,6 +122,7 @@ export async function landscape(app: AppBase) {
       service,
       preheat ? budget : undefined,
       !!frame && q !== 'low',
+      construction,
     )
     citySun = city.sun
     atlases.city.push(city.atlas)
@@ -129,30 +132,28 @@ export async function landscape(app: AppBase) {
   avenue.enabled = false
   app.root.addChild(avenue)
   async function prepareNight(preheat: boolean) {
+    const schedule = preheat || (canPromote && budget.foreground) ? budget : undefined
     const { buildBangkok } = await import('../bangkok/index.ts')
-    const night = await buildBangkok(
-      app,
-      camera,
-      avenue,
-      detail.id,
-      rear.id,
-      preheat ? budget : undefined,
-      q,
-      frame,
-    )
+    const night: Awaited<ReturnType<typeof buildBangkok>> & {
+      readonly prepared?: Promise<void>
+      warm?(quality: Quality, budget?: CompilationBudget): Promise<void>
+    } = await buildBangkok(app, camera, avenue, detail.id, rear.id, schedule, q, frame)
     atlases.night.push(night.atlas)
     return night
   }
-  let currentLighting: Lighting = 'field'
-  function setLighting(value: Lighting) {
+  let currentLighting: Lighting | null = 'field'
+  function setLighting(value: Lighting | null) {
     if (value === currentLighting) return
-    for (const atlas of atlases[currentLighting]) atlas.hide()
-    currentLighting = value
+    if (currentLighting) for (const atlas of atlases[currentLighting]) atlas.hide()
     // Disabling a light's parent alone retains its shadow map.
     harvestSun.castShadows = harvestShadows && value === 'field'
-    if (citySun?.light) citySun.light.castShadows = value === 'city'
+    // An inactive city can still need its offscreen depth binding for a preset change.
+    if (citySun?.light && (currentLighting === 'city' || value === 'city'))
+      citySun.light.castShadows = value === 'city'
+    currentLighting = value
+    if (!value) return
     for (const atlas of atlases[value]) atlas.show()
-    film(q, currentLighting)
+    film(q, value)
   }
   return {
     camera,
@@ -170,6 +171,17 @@ export async function landscape(app: AppBase) {
     farm,
     prepare,
     prepareNight,
+    primeField: machinery.prime,
+    warmCity(city: Awaited<ReturnType<typeof prepare>>) {
+      return city.warm(!!frame && q !== 'low')
+    },
+    warmNight(night: Awaited<ReturnType<typeof prepareNight>>) {
+      return night.warm?.(q, budget)
+    },
+    foreground(active: boolean) {
+      budget.foreground = active
+      if (!canPromote) budget.replayWaiting = active
+    },
     replayWaiting(waiting: boolean) {
       budget.replayWaiting = waiting
     },
