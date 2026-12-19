@@ -103,7 +103,11 @@ await inspect(async (page) => {
   await capture('controls-lb')
   await press('Escape')
   await click('language')
-  assert.equal(await page.locator('#home nav button').count(), 5)
+  assert.equal(await page.locator('#home nav button').count(), 6)
+  assert.equal(
+    await page.locator('#home [data-do=prepare] [data-i=prepare]').textContent(),
+    'Prepare speedrun',
+  )
   assert.equal(
     await page.evaluate(
       () => performance.getEntriesByType('resource').filter((e) => e.name.includes('practice-')).length,

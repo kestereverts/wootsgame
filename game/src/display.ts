@@ -15,6 +15,7 @@ import { type Text, text } from './text.ts'
 export type EarlierRuns = ReadonlyMap<string, Replay | null | undefined>
 export type Screen =
   | 'home'
+  | 'preparation'
   | 'practice'
   | 'pause'
   | 'playing'
@@ -208,12 +209,54 @@ export function display(settings: Settings) {
     overlay.classList.toggle('arrival', next === 'results' && playing.matches('.city,.night'))
     overlay.hidden = next === 'playing' || next === 'home' || next === 'photo'
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== next
-    const fromPractice = panel.id === 'practice'
+    const from = panel.id
     panel = element(next)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (fromPractice && next === 'home') button('practice').focus({ preventScroll: true })
+    if (next === 'home' && (from === 'practice' || from === 'preparation'))
+      button(from === 'practice' ? 'practice' : 'prepare').focus({ preventScroll: true })
     else if (next !== 'playing' && next !== 'home')
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
+  }
+  function preparing(
+    job: 'field' | 'city' | 'bangkok',
+    step: 'loading' | 'drawing' | 'sound' | 'ready' | 'error',
+    error = '',
+  ) {
+    const sheet = element('preparation')
+    const progress = element('prepareProgress')
+    if (!(progress instanceof HTMLProgressElement)) throw new Error('Missing preparation progress')
+    const ready = step === 'ready'
+    const failed = step === 'error'
+    const current = job === 'field' ? 0 : job === 'city' ? 1 : 2
+    const done = step === 'sound' || ready ? 3 : current
+    sheet.dataset.state = ready ? 'ready' : failed ? 'error' : 'loading'
+    progress.value = ready ? progress.max : 2 * done + Number(step === 'drawing')
+    for (const [i, stop] of sheet.querySelectorAll('li').entries()) {
+      stop.classList.toggle('done', i < done)
+      stop.classList.toggle('waiting', i > done)
+      if (i === done) stop.setAttribute('aria-current', 'step')
+      else stop.removeAttribute('aria-current')
+    }
+    const name = job === 'field' ? t.harvest : job === 'city' ? t.bus : t.bangkok
+    const loading = job === 'field' ? t.loading : job === 'city' ? t.cityLoading : t.nightLoading
+    const status = ready
+      ? t.allReady
+      : failed
+        ? t.prepareFailed
+        : step === 'sound'
+          ? t.soundLoading
+          : step === 'drawing'
+            ? `${name} · ${t.firstFrame}`
+            : loading
+    write(element('prepareTitle'), ready ? t.prepared : t.prepare)
+    write(element('prepareStatus'), status)
+    write(element('prepareHint'), ready ? t.clockHint : failed ? name : t.prepareHint)
+    write(element('prepareError'), error)
+    const launch = button('launch')
+    const retry = button('retryPrepare')
+    launch.hidden = !ready
+    retry.hidden = !failed
+    if (panel === sheet && (ready || failed)) (ready ? launch : retry).focus({ preventScroll: true })
   }
   function records(
     speedrun: Replay | null | undefined,
@@ -444,5 +487,5 @@ export function display(settings: Settings) {
     drawMap(run)
   }
   localize()
-  return { show, select, selectRoute, confirm, localize, cameraControls, records, results, update }
+  return { show, select, selectRoute, confirm, localize, cameraControls, preparing, records, results, update }
 }

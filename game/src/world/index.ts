@@ -71,7 +71,7 @@ export async function landscape(app: AppBase) {
   }
   function quality(value: Quality) {
     q = value
-    film(q, currentLighting)
+    film(q, currentLighting ?? 'field')
     const sun = light.sun.light
     if (sun) {
       sun.shadowResolution = profiles[q].shadow
@@ -107,7 +107,7 @@ export async function landscape(app: AppBase) {
   let citySun: Entity | undefined
   const harvestSun = light.sun.light
   const harvestShadows = harvestSun.castShadows
-  const budget = new CompilationBudget()
+  const budget = Object.assign(new CompilationBudget(), { foreground: false })
   async function prepare(service: BusView, preheat: boolean) {
     const { buildCity } = await import('../city/index.ts')
     const city = await buildCity(
@@ -143,16 +143,17 @@ export async function landscape(app: AppBase) {
     atlases.night.push(night.atlas)
     return night
   }
-  let currentLighting: Lighting = 'field'
-  function setLighting(value: Lighting) {
+  let currentLighting: Lighting | null = 'field'
+  function setLighting(value: Lighting | null) {
     if (value === currentLighting) return
-    for (const atlas of atlases[currentLighting]) atlas.hide()
+    if (currentLighting) for (const atlas of atlases[currentLighting]) atlas.hide()
     currentLighting = value
     // Disabling a light's parent alone retains its shadow map.
     harvestSun.castShadows = harvestShadows && value === 'field'
     if (citySun?.light) citySun.light.castShadows = value === 'city'
+    if (!value) return
     for (const atlas of atlases[value]) atlas.show()
-    film(q, currentLighting)
+    film(q, value)
   }
   return {
     camera,
@@ -170,6 +171,9 @@ export async function landscape(app: AppBase) {
     farm,
     prepare,
     prepareNight,
+    foreground(active: boolean) {
+      budget.foreground = active
+    },
     replayWaiting(waiting: boolean) {
       budget.replayWaiting = waiting
     },

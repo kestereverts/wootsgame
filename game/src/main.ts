@@ -73,14 +73,15 @@ function game(
   const cityStatus = element('cityStatus')
   const cityError = element('cityError')
   let city: Awaited<ReturnType<typeof scene.prepare>> | undefined
-  let preparing = false,
+  let preparing: Promise<void> | undefined
+  let cityBackground = false,
     failed = ''
-  function prepare() {
-    if (city || preparing) return
-    preparing = true
+  function prepare(background = mode === 'speedrun') {
+    if (city || preparing) return preparing
+    cityBackground = background
     failed = ''
-    scene
-      .prepare(journey.bus, mode === 'speedrun')
+    preparing = scene
+      .prepare(journey.bus, background)
       .then((result) => {
         city = result
       })
@@ -90,8 +91,9 @@ function game(
         console.error(e)
       })
       .finally(() => {
-        preparing = false
+        preparing = undefined
       })
+    return preparing
   }
   let night: Awaited<ReturnType<typeof scene.prepareNight>> | undefined
   let practiceStart: { state: 'cold' | 'drawing' | 'ready' } | undefined
@@ -127,14 +129,13 @@ function game(
             : t.loading
     if (cityStatus.textContent !== status) cityStatus.textContent = status
   }
-  let nightLoading = false,
+  let nightLoading: Promise<void> | undefined
+  let nightFailed = ''
+  function prepareNight(background = mode === 'speedrun') {
+    if (night || nightLoading) return nightLoading
     nightFailed = ''
-  function prepareNight() {
-    if (night || nightLoading) return
-    nightLoading = true
-    nightFailed = ''
-    scene
-      .prepareNight(mode === 'speedrun')
+    nightLoading = scene
+      .prepareNight(background)
       .then((result) => {
         night = result
       })
@@ -144,8 +145,9 @@ function game(
         console.error(e)
       })
       .finally(() => {
-        nightLoading = false
+        nightLoading = undefined
       })
+    return nightLoading
   }
   const recorder = new Recorder()
   const {
@@ -219,8 +221,20 @@ function game(
     ui.update(run, mode, !!playback, busState(), input.device(), bikeState())
   }
   const online = community(settings, signal, show, (run) => start(run.mode, run))
+  type Preparation = {
+    view: 'field' | 'city' | 'bangkok' | null
+    camera: 'cab' | 'chase'
+    audio: Promise<unknown> | undefined
+    ready: boolean
+  }
+  let preparation: Preparation | undefined
+  let preparedQuality: typeof settings.quality | undefined
   function show(next: Screen) {
     online.cancel()
+    if (preparation && next !== 'preparation') {
+      preparation = undefined
+      scene.foreground(false)
+    }
     if (playback && screen === 'playing') transport.cancelDrag()
     if (screen === 'records') stopChecking()
     screen = next
@@ -231,6 +245,83 @@ function game(
     ui.show(next, !!playback)
     loadScreen()
     if (next === 'playing') hud()
+  }
+  function checkPreparation(request: Preparation) {
+    if (preparation !== request || signal.aborted || preparedQuality !== settings.quality) return
+    request.ready = !request.audio
+    ui.preparing('bangkok', request.ready ? 'ready' : 'sound')
+  }
+  function prepareSound(request: Preparation) {
+    const work = settings.sound
+      ? Promise.all([sound.prepare('field'), sound.prepare('city'), sound.prepare('bangkok')])
+      : undefined
+    request.audio = work
+    checkPreparation(request)
+    void work?.then(() => {
+      if (request.audio !== work) return
+      request.audio = undefined
+      checkPreparation(request)
+    })
+  }
+  async function prepareSpeedrun() {
+    const request: Preparation = { view: 'field', camera: 'chase', audio: undefined, ready: false }
+    preparation = request
+    practiceStart = undefined
+    journey.reset('speedrun', speedrunSeed)
+    scene.clearTracks()
+    ui.update(run, 'speedrun', false, null, input.device(), null)
+    ui.preparing('field', 'loading')
+    show('preparation')
+    prepareSound(request)
+    if (preparedQuality === settings.quality) return
+    scene.foreground(true)
+    const active = () => preparation === request && !signal.aborted
+    async function draw(view: NonNullable<Preparation['view']>, camera: Preparation['camera']) {
+      if (!active()) return false
+      request.view = view
+      request.camera = camera
+      app.renderNextFrame = true
+      await new Promise<void>((resolve) => app.once('frameend', () => resolve()))
+      return active() && (await graphicsDevice.submittedFrameReady()) && active()
+    }
+    if (!(await draw('field', 'cab'))) return
+    ui.preparing('field', 'drawing')
+    if (!(await draw('field', 'chase'))) return
+
+    ui.preparing('city', 'loading')
+    // A background city pass borrows the field sun. Foreground passes need an empty world layer.
+    request.view = cityBackground && (preparing || city) ? 'field' : null
+    await prepare(false)
+    if (!active()) return
+    if (!city) {
+      scene.foreground(false)
+      request.view = 'field'
+      ui.preparing('city', 'error', failed)
+      return
+    }
+    await city.prepared
+    if (!active()) return
+    ui.preparing('city', 'drawing')
+    if (!(await draw('city', 'cab')) || !(await draw('city', 'chase'))) return
+
+    ui.preparing('bangkok', 'loading')
+    request.view = null
+    await prepareNight(false)
+    if (!active()) return
+    if (!night) {
+      scene.foreground(false)
+      request.view = 'field'
+      ui.preparing('bangkok', 'error', nightFailed)
+      return
+    }
+    if ('prepared' in night) await night.prepared
+    if (!active()) return
+    ui.preparing('bangkok', 'drawing')
+    if (!(await draw('bangkok', 'cab')) || !(await draw('bangkok', 'chase'))) return
+    if (!(await draw('field', 'chase'))) return
+    scene.foreground(false)
+    preparedQuality = settings.quality
+    checkPreparation(request)
   }
   function start(next: Mode, replay: Replay | null = null) {
     mode = next
@@ -314,6 +405,7 @@ function game(
     else if (setting === 'sound') {
       settings.sound = !settings.sound
       if (settings.sound) sound.unlock(scene.camera)
+      if (preparation) prepareSound(preparation)
     } else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
       settings[setting] = !settings[setting]
     else if (setting === 'quality') {
@@ -396,10 +488,18 @@ function game(
     if (previous) return start(previous.mode, previous)
     switch (name) {
       case 'cancelLoad':
+      case 'cancelPrepare':
       case 'home':
         parent = 'home'
         playback = null
         show('home')
+        break
+      case 'prepare':
+      case 'retryPrepare':
+        void prepareSpeedrun()
+        break
+      case 'launch':
+        if (preparation?.ready) start('speedrun')
         break
       case 'practice':
         show('practice')
@@ -508,6 +608,7 @@ function game(
     else if (key === 'pause') {
       if (screen === 'playing' || screen === 'pause') back()
       else if (screen === 'home') start('speedrun')
+      else if (preparation?.ready) action('launch')
     } else if (key === 'sound') toggle('sound')
     else if (key === 'help' && (screen === 'playing' || screen === 'home' || screen === 'pause'))
       action('controls')
@@ -569,6 +670,8 @@ function game(
   )
   const lost = app.graphicsDevice.on('devicelost', () => {
     app.off('frameend', validate)
+    preparedQuality = undefined
+    if (preparation) show('home')
     blur()
     element('main').hidden = true
     element('loadingText').textContent = text(settings.language).restoring
@@ -593,6 +696,20 @@ function game(
     { signal },
   )
   let warming = true
+  function activate(view: Preparation['view']) {
+    scene.farm.enabled = view === 'field'
+    if (city) city.root.enabled = view === 'city'
+    if (night) night.root.enabled = view === 'bangkok'
+    scene.setLighting(
+      view === 'bangkok' && night
+        ? 'night'
+        : view === 'city' && city
+          ? 'city'
+          : view === null
+            ? null
+            : 'field',
+    )
+  }
   function update(dt: number) {
     if (warming) {
       scene.update(run, 'cab', 0)
@@ -601,6 +718,15 @@ function game(
     if (document.hidden || !document.hasFocus()) {
       if (screen === 'playing') blur()
     } else if (loading.hidden) input.poll()
+    if (preparation) {
+      const { view, camera } = preparation
+      activate(view)
+      if (view === 'field') scene.update(run, camera, 0)
+      else if (view === 'city') city?.update(journey.bus, camera, settings.quality, 0, 'live')
+      else if (view === 'bangkok') night?.update(journey.ride, camera, settings.quality, 0, 'live')
+      sound.update(run, settings, 'menu', null, 'chase', null, 0)
+      return
+    }
     if (screen === 'playing') {
       if (practiceStart?.state === 'ready') {
         practiceStart = undefined
@@ -696,10 +822,7 @@ function game(
     const drivingBus = !menu && journey.inCity
     const riding = !menu && journey.leg === 'bangkok'
     loadScreen()
-    scene.farm.enabled = !drivingBus && !riding
-    if (city) city.root.enabled = drivingBus
-    if (night) night.root.enabled = riding
-    scene.setLighting(riding && night ? 'night' : drivingBus && city ? 'city' : 'field')
+    activate(riding ? 'bangkok' : drivingBus ? 'city' : 'field')
     const picture = screen === 'photo' ? photo.view : null
     if (screen === 'playing' || picture)
       ui.cameraControls(input.device(), mouse.active(), !!orbit, journey.ticks < 900)

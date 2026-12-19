@@ -136,8 +136,16 @@
     max-width: 100%;
   }
   .title-menu nav {
-    width: clamp(248px, 20vw, 348px);
-    font-size: clamp(18px, 1.36vw, 26px);
+    width: clamp(266px, 20vw, 368px);
+    font-size: clamp(18px, min(1.36vw, 2.6vh), 26px);
+  }
+  [data-do="prepare"] small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.79em;
+    font-weight: 500;
+    letter-spacing: 0;
+    margin-top: 2px;
   }
   nav button {
     padding: 0.76em 1.2em;
@@ -1797,6 +1805,165 @@
 @media (max-height: 340px) and (orientation: landscape) {
   #home .how {
     inset: calc(var(--pad) + 42px) var(--pad) auto auto;
+  }
+}
+
+@layer preparation {
+  #overlay:has(#preparation:not([hidden])) {
+    background: linear-gradient(140deg, #20332b, #0d191c 63%, #101928);
+    backdrop-filter: none;
+  }
+  #preparation {
+    width: min(1050px, 90vw);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(16px, 3.2vh, 32px) 20px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  #prepareTitle {
+    font-size: clamp(34px, 6vmin, 68px);
+    margin: 0;
+  }
+  #preparation .return {
+    grid-area: 1 / 2;
+    justify-self: end;
+    margin: 0;
+    gap: 8px;
+  }
+  .itinerary {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    border-radius: clamp(16px, 2vw, 24px);
+    overflow: hidden;
+  }
+  .itinerary li {
+    display: flex;
+    align-items: end;
+    padding: clamp(14px, 2vw, 28px);
+    gap: 10px;
+    min-height: clamp(150px, min(34vw, 44vh), 410px);
+    background:
+      linear-gradient(transparent 46%, var(--shade) 97%),
+      var(--scene) center / cover var(--shade);
+    font-size: clamp(18px, 2.05vw, 28px);
+  }
+  .itinerary strong {
+    font:
+      bold 1em / 1.15 Georgia,
+      "Palatino Linotype",
+      serif;
+    letter-spacing: -0.035em;
+    text-shadow: 0 1px 5px #0008;
+  }
+  .itinerary svg {
+    color: var(--accent);
+    width: 1.16em;
+    height: 1.16em;
+  }
+  .itinerary svg:last-child {
+    display: none;
+    margin-left: auto;
+    border-radius: 50%;
+    background-color: var(--accent);
+    color: var(--ink);
+    padding: 0.16em;
+    stroke-width: 3;
+  }
+  .itinerary .done svg:last-child {
+    display: block;
+  }
+  .itinerary .waiting {
+    opacity: 0.48;
+  }
+  #prepareProgress {
+    height: 6px;
+    background: #ffffff1a;
+  }
+  #prepareProgress::-moz-progress-bar {
+    background: var(--wheat);
+  }
+  .prepare-message {
+    grid-column: 1;
+    min-width: 0;
+  }
+  #prepareStatus {
+    font-size: clamp(18px, 1.7vw, 23px);
+    letter-spacing: -0.025em;
+  }
+  #prepareHint {
+    margin: 4px 0 0;
+    font-size: clamp(15px, 1.16vw, 18px);
+  }
+  #preparation .primary {
+    justify-content: center;
+    padding: 0.85em 1.3em;
+    margin: 0;
+    font-size: clamp(17px, 1.4vw, 21px);
+  }
+  @media (max-width: 720px) and (orientation: portrait) {
+    #preparation {
+      gap: 16px 8px;
+    }
+    #prepareTitle {
+      font-size: clamp(26px, 7vw, 42px);
+    }
+    #preparation .return {
+      font-size: 14px;
+      padding-inline: 8px;
+    }
+    .itinerary {
+      grid-template-columns: 1fr;
+    }
+    .itinerary li {
+      min-height: clamp(84px, 16vh, 175px);
+      align-items: center;
+      background:
+        linear-gradient(90deg, var(--shade) 28%, transparent 85%),
+        var(--scene) right 54% / 72% auto no-repeat var(--shade);
+    }
+    .prepare-message,
+    #preparation .primary {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    #preparation {
+      gap: 10px;
+    }
+    #prepareTitle {
+      font-size: 28px;
+    }
+    .itinerary li {
+      padding: 10px;
+      gap: 5px;
+      min-height: 38vh;
+      font-size: clamp(14px, 2.5vw, 18px);
+    }
+    #prepareStatus {
+      font-size: 16px;
+    }
+    #prepareHint {
+      font-size: 14px;
+    }
+    #preparation .primary {
+      padding: 8px 12px;
+    }
+  }
+  @media (max-height: 395px) {
+    [data-do="prepare"] small {
+      display: none;
+    }
+    #home .how {
+      inset: calc(var(--pad) + 52px) var(--pad) auto auto;
+    }
   }
 }
 

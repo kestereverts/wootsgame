@@ -190,7 +190,7 @@ export async function buildCity(
       reflect.update(mode, q)
       return mode
     }
-    return { root, update, trace: bus.trace, sun: light.sun, atlas }
+    return { root, update, trace: bus.trace, sun: light.sun, atlas, prepared }
   } finally {
     app.off('destroy', cancel)
   }
