@@ -1,4 +1,4 @@
-import { avenueParking, stationCoach } from '../simulation/approaches.ts'
+import { avenueParking, stationCoach, stationIsland } from '../simulation/approaches.ts'
 import { doorZ, frontDoor, rearDoor } from '../simulation/passengers.ts'
 import {
   approach,
@@ -142,12 +142,13 @@ export function stopDetails(city: District, paint: Batch, stone: Batch) {
     } else if (stop === stops[3]) {
       const sign = new Batch()
       islandSign(sign)
-      city.place(sign, ...at(p, -1.56, 22.68, 0.155), p.h, false, street)
-      for (const d of [25, 28, 31, 34]) bollard(street, offset(p, -1.62, d))
+      const island = offset(p, 0, stationIsland)
+      city.place(sign, ...at(island, -1.56, 5.68, 0.155), p.h, false, street)
+      for (const d of [8, 11, 14, 17]) bollard(street, offset(island, -1.62, d))
       for (let i = 0; i < 4; i++)
         stripe(paint, stationCoach, 0xead8b8, -1.57, -6.4 - i * 1.58, 0.98, -7.89 - i * 1.58, 0.25)
       for (let i = 0; i < 3; i++)
-        stripe(paint, p, porcelain, -3.64, 18.39 + 1.46 * i, -1.52 - i * 0.61, 16.9 + 1.46 * i, 0.22)
+        stripe(paint, island, porcelain, -3.64, 1.39 + 1.46 * i, -1.52 - i * 0.61, -0.1 + 1.46 * i, 0.22)
     }
     const group = city.add(`Arrêt · ${stop.name}`, street, city.light.solid, 175, true, city.rear)
     if (group?.render) details.push(...group.render.meshInstances)

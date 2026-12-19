@@ -91,7 +91,7 @@ test('A single keyboard trace completes the last leg and the connected clock at 
   expect(night.passes).toBe(110)
   expect(readReplay(earlier)).toEqual(earlier)
   expect(recordKey('speedrun', speedrunSeed)).not.toBe(recordKey('speedrun', speedrunSeed, 3))
-  expect(recordKey('bus', speedrunSeed)).toBe(recordKey('bus', speedrunSeed, 3))
+  expect(recordKey('bus', speedrunSeed)).toBe(recordKey('bus', speedrunSeed, 15))
 }, 15000)
 
 test('Rules 5 records keep their forward-only controls and keys', () => {

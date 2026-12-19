@@ -9,9 +9,11 @@ import {
 } from '../src/simulation/approaches.ts'
 import { Bus, lowerTime } from '../src/simulation/bus.ts'
 import { Brake, command, Header, Recover } from '../src/simulation/commands.ts'
+import { frontDoor, rearDoor } from '../src/simulation/passengers.ts'
 import { speedrunSeed } from '../src/simulation/random.ts'
 import { currentRules, Journey, supportsReplay } from '../src/simulation/replay.ts'
 import { offset, roadDistance, stops } from '../src/simulation/streets.ts'
+import { bakeryDrive } from './bus-route.ts'
 
 test('Only current Line 10 practice starts upstream. Both earlier services retain their parked starts.', () => {
   const run = new Journey()
@@ -34,11 +36,12 @@ test('Only current Line 10 practice starts upstream. Both earlier services retai
   expect(run.bus.along).toBe(-34)
   run.step(0)
   expect(run.ticks).toBe(0)
-  for (let tick = 0; tick < 1032; tick++) {
-    const right = tick >= 216 && tick < 259
-    const left = tick >= 510 && tick < 540
-    run.step(tick < 750 ? command(1, Number(right) - Number(left)) : Brake)
+  const { commands, ticks } = bakeryDrive
+  for (let i = 0; i < commands.length; i += 2) {
+    const until = commands[i + 2] ?? ticks
+    for (let t = commands[i] ?? 0; t < until; t++) run.step(commands[i + 1] ?? 0)
   }
+  expect(run.ticks).toBe(ticks)
   expect(run.bus.impact).toBe(0)
   expect(Math.abs(run.bus.along)).toBeLessThan(0.1)
   expect(run.bus.aligned).toBe(3)
@@ -87,5 +90,23 @@ test('Parked cars and the station coach stop either section, including while rev
       expect(bus.obstruction).toBe(site === stationCoach ? 'parkedCoach' : 'parkedCar')
       expect(bus.body.speed).toBe(0)
     }
+  }
+})
+
+test('Braking at Gare Centrale serves both doors. Hitting the island cannot substitute for braking.', () => {
+  for (const brake of [false, true]) {
+    const bus = new Bus()
+    bus.reset(approachRules)
+    bus.stop = 3
+    const p = offset(stops[3].kerb, -1.315, -19)
+    bus.x = p.x
+    bus.z = p.z
+    bus.body.h = bus.body.tail = p.h
+    bus.body.speed = 13
+    for (let tick = 0; tick < 450 && bus.body.speed; tick++) bus.step(brake ? Brake : command(1, 0))
+    expect(bus.body.speed).toBe(0)
+    expect(bus.obstruction).toBe(brake ? undefined : 'frontRight')
+    bus.step(Header)
+    expect(bus.doors).toBe(brake ? frontDoor | rearDoor : rearDoor)
   }
 })

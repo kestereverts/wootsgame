@@ -1,6 +1,6 @@
 import type { Device } from '../input.ts'
 import { time } from '../records.ts'
-import { approachWidths, avenueParking, stationCoach } from '../simulation/approaches.ts'
+import { approachWidths, avenueParking } from '../simulation/approaches.ts'
 import { angle } from '../simulation/articulation.ts'
 import {
   type BusView,
@@ -212,15 +212,7 @@ export function navigation(canvas: HTMLCanvasElement) {
     ctx.strokeStyle = '#d3b87c'
     ctx.stroke(roads)
     const coach = bus.coach
-    shape(
-      coach.x,
-      coach.z,
-      coach.h,
-      2 * stationCoach.width,
-      2 * stationCoach.half,
-      -stationCoach.half,
-      '#adaca0',
-    )
+    shape(coach.x, coach.z, coach.h, 2 * coach.width, 2 * coach.half, -coach.half, '#adaca0')
     if (bus.revisedStops) {
       for (const car of avenueParking)
         shape(car.x, car.z, car.h, 2 * car.width, 2 * car.half, -car.half, '#adaca0')

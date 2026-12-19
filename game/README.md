@@ -18,12 +18,14 @@ In the field the chase camera is the default. Switch to the cab to see the cutti
 
 ## Line 10
 
-It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In practice the first service or driving input starts the clock. In the speedrun it’s already running. The city has a fixed layout and two ways to the bridge. Times depend on the line you drive, the kerb gap and where the second door lands.
+It’s **Saturday, 05:00**. Choose **Practice → Line 10** to try the four approaches with Fleet 317 under rules 15. The first service or driving input starts the clock. **Watch**, earlier recordings and the connected speedrun keep the original streets and start parked at the bakery.
 
-1. Press **E** to serve the stop. The bus kneels automatically where needed. Press **E** again to close when everyone is clear. **Q** lets you lower or raise the bus manually with the doors shut.
-2. Follow the parapet into **Ville Haute**. Brake before the shelter and pull into the amber bay. You can press **E** while coasting or braking at up to 7.2 km/h. The bus finishes stopping and checks the doors again. An amber ring means the bus will kneel first. A solid green light means that door can open at ride height. Hold **Shift** for the right mirror.
-3. Choose the shorter dogleg to the right or carry on along the boulevard past the orangerie. Both lead to **Pont Adolphe**. A driver coming the other way might recognise you. **F** sounds the horn.
-4. Steer into the bay at **Avenue de la Liberté** and press **E**. Obey the signal after the stop. Pass the parked coach on its left and pull back to the kerb at **Gare Centrale**. Stay upright at this high platform and press **E**. The last passenger’s step stops the bus clock. In the speedrun the timer keeps running as you take the bike.
+1. **Boulangerie** starts 34 m ahead. Accelerate with **W**, tap **D** to ease right, then **A** to run parallel. Brake with **Space**. Line the front door up with the pale strip across the pavement and look for **Both doors**.
+2. At **Ville Haute**, leave room beside the bollards on the inside of the bend. Unwind the steering early and let the rear follow into the bay. Hold **Shift** for the right mirror. After the stop, take the dogleg to the right or the boulevard past the orangerie. Both lead to **Pont Adolphe**. **F** sounds the horn.
+3. At **Avenue de la Liberté**, clear the first pair of parked cars before turning into the recess. Straighten before the shelter. Leave left of the second pair and watch the signal.
+4. At **Gare Centrale**, pass the parked coach on the left. Come back right as it clears the mirror and brake before the raised island. Stay upright at the high platform. The last passenger’s step stops the bus clock. In the speedrun the timer keeps running as you take the bike.
+
+Press **E** while stopped, coasting or braking at up to 7.2 km/h. The bus finishes braking and checks both doors again. An amber ring means the bus will kneel first. A solid green light means that door can open at ride height. Press **E** again to close when everyone is clear. **Q** lets you lower or raise the bus manually with the doors shut.
 
 | Platform | Kerb | Step upright / lowered | Service |
 | --- | ---: | ---: | --- |
@@ -35,6 +37,8 @@ It’s **Saturday, 05:00**. Fleet 317 is already beside the bakery platform. In 
 Aim to put the bus centreline inside the painted bay at either entrance. The game allows 1.5 m past either end of the paint and about 20° of angle. If both doors are within 1.2 m of the kerb, both can serve. If you stop wider, the closest usable entrance can still open. Touching the kerb counts. The bus stays where you parked and the passengers walk the extra distance. Back up gently or use **R** to recover a missed stop.
 
 Kneeling takes 144 ticks, opening or closing 96, and rising 180. Each available doorway has its own queue. Anyone getting off goes first. Riders take 60 ticks to cross a step up to 120 mm or 84 on a higher one, plus time to walk from their seat or waiting spot. At Ville Haute a well-placed bus can save the lowering and refill time. Review **Line 10 splits** on the results screen to compare stops.
+
+The [approaches](src/simulation/approaches.ts) are fictional. The [Dudelange stop study](https://www.adapth.lu/j5/index.php/news/143-shared-space-a-dudelange-phase-1) and [Luxembourg stop guide, pp. 10–12](https://www.adapth.lu/j5/a_documents/vvb_brochure_FR.pdf#page=10) informed the tactile strips, pole signs and road markings. The entry and exit space draws on [Waka Kotahi’s articulated bus tracking diagrams, pp. 10–11](https://nzta.govt.nz/assets/resources/network-infrastructure-for-articulated-buses/Articulated-buses-infrastructure-24-May-2024.pdf#page=10). The [street details](src/city/stop-details.ts) are original procedural geometry. No reference images ship with the game.
 
 ## Bangkok
 

@@ -1,4 +1,11 @@
-import { approachRules, avenueParking, beyondApproach, entries, stationCoach } from './approaches.ts'
+import {
+  approachRules,
+  avenueParking,
+  beyondApproach,
+  entries,
+  originalCoach,
+  stationCoach,
+} from './approaches.ts'
 import {
   advance,
   angle,
@@ -16,7 +23,6 @@ import {
   bay,
   elevation,
   halfRoad,
-  parked,
   pointAt,
   type RoadPoint,
   roadDistance,
@@ -258,7 +264,7 @@ export class Bus {
     return this.version === approachRules
   }
   get coach() {
-    return this.revisedStops ? stationCoach : parked
+    return this.revisedStops ? stationCoach : originalCoach
   }
   get finished() {
     return this.service === 'finished'
@@ -340,7 +346,8 @@ export class Bus {
     const revised = this.revisedStops
     const hit = boundary(x, z, h, 10.45, revised) ?? boundary(x, z, tail, -7.55, revised)
     if (hit) return hit
-    if (this.blocked(x, z, h, tail, this.coach, stationCoach.half, stationCoach.width)) return 'parkedCoach'
+    const coach = this.coach
+    if (this.blocked(x, z, h, tail, coach, coach.half, coach.width)) return 'parkedCoach'
     if (revised && Math.abs(x - 535) < 25 && Math.abs(z + 82) < 62) {
       for (const car of avenueParking)
         if (this.blocked(x, z, h, tail, car, car.half, car.width)) return 'parkedCar'

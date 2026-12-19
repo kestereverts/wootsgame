@@ -18,7 +18,7 @@ const shots = (
 await inspect(
   async (page) => {
     await page.locator('#home [data-do=records]').click()
-    await page.locator('[data-do=watchBus]').click({ timeout: 3000 })
+    await page.locator('[data-do=watchBus3]').click({ timeout: 3000 })
     await page.waitForFunction(
       () => window.landscape.root.findByName('Luxembourg City')?.enabled,
       undefined,
@@ -83,7 +83,11 @@ await inspect(
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem('woot.settings.1', JSON.stringify({ quality, sound: false, music: false }))
       },
-      { key: recordKey('bus', replay.seed), run: replay, quality: process.env.QUALITY ?? 'high' },
+      {
+        key: recordKey('bus', replay.seed, replay.rules),
+        run: replay,
+        quality: process.env.QUALITY ?? 'high',
+      },
     )
   },
   true,

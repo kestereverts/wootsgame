@@ -1,14 +1,34 @@
+import type { approachRules } from '../src/simulation/approaches.ts'
 import { angle, brakeRate } from '../src/simulation/articulation.ts'
 import { Bus, signalState, signalZ } from '../src/simulation/bus.ts'
 import { Brake, command, Header, Pipe } from '../src/simulation/commands.ts'
 import { hz, rules, taperedRules } from '../src/simulation/harvest.ts'
 import { speedrunSeed } from '../src/simulation/random.ts'
 import { type Replay, routeRules } from '../src/simulation/replay.ts'
-import { pointAt, roadLength, route, stops } from '../src/simulation/streets.ts'
+import { pointAt, roadLength, route, smooth, stops } from '../src/simulation/streets.ts'
 import { fieldRun } from './route.ts'
 
-export function busDrive(long = false, digital = true, cadence = 0) {
+export const bakeryDrive = {
+  ticks: 1032,
+  commands: [
+    0,
+    command(1, 0),
+    216,
+    command(1, 1),
+    263,
+    command(1, 0),
+    527,
+    command(1, -1),
+    559,
+    command(1, 0),
+    750,
+    Brake,
+  ],
+}
+
+export function busDrive(long = false, digital = true, cadence = 0, version = routeRules) {
   const run = new Bus()
+  if (version !== routeRules) run.reset(version)
   const path = route(long)
   const distances = stops.map(
     (stop) =>
@@ -23,6 +43,7 @@ export function busDrive(long = false, digital = true, cadence = 0) {
   let index = 0
   const b = run.body
   const look = { x: 0, z: 0, s: 0, h: 0 }
+  const entryLanes = [3.48, 1.32, 2.18, 1.52]
   const trace = (msg: string) => [
     msg,
     run.stop,
@@ -77,12 +98,19 @@ export function busDrive(long = false, digital = true, cadence = 0) {
       run.stop === 3 && remain < 100
         ? 1.365
         : 2.58 - Math.min(1, Math.max(0, angle(pointAt(path, s + 5).h - pointAt(path, s - 7).h) * 3)) * 1.45
-    const offset =
+    let offset =
       lane +
       (run.target.edge -
         (run.stop === 3 ? 1.409 : run.stop === 2 ? (cadence ? 1.45 : 1.302) : 1.507) -
         lane) *
         Math.min(1, Math.max(0, ((run.stop === 3 ? 37.26 : 60) - remain) / (run.stop === 3 ? 18 : 30)))
+    if (run.revisedStops && remain < 82) {
+      const start = entryLanes[run.stop] ?? lane
+      const along = s - (run.stop < 2 ? run.target.s : (distances[run.stop] ?? 0))
+      offset =
+        start +
+        (run.target.edge - 1.74 - start) * smooth((along + (run.stop ? 31 : 26)) / (run.stop ? 22 : 18))
+    }
     pointAt(path, s, offset, look)
     const aim = Math.atan2(look.x - x, z - look.z)
     const turn = angle(aim - b.h)
@@ -94,6 +122,7 @@ export function busDrive(long = false, digital = true, cadence = 0) {
         : 0
       : desired
     let limit = cadence ? 12.5 : 13.7
+    if (run.revisedStops) limit = Math.min(limit, Math.sqrt(8.5 ** 2 + Math.max(0, remain - 60) * 4.7))
     for (let i = 0; i < 40; i += 4) {
       const h = pointAt(path, progress + i, 0, look).h
       const d = Math.abs(angle(pointAt(path, progress + i + 7, 0, look).h - h))
@@ -123,11 +152,15 @@ export function busDrive(long = false, digital = true, cadence = 0) {
   }
   return { ticks: run.ticks, splits: run.splitTicks, commands }
 }
-export function busReplay(long = false, cadence = 0): Replay {
-  const r = busDrive(long, true, cadence)
+export function busReplay(
+  long = false,
+  cadence = 0,
+  version: typeof routeRules | typeof approachRules = routeRules,
+): Replay {
+  const r = busDrive(long, true, cadence, version)
   return {
     format: 1,
-    rules: routeRules,
+    rules: version,
     mode: 'bus',
     seed: speedrunSeed,
     ticks: r.ticks,
