@@ -6,12 +6,13 @@ import forward from '../src/bangkok/night-v5.json'
 import recording from '../src/city/line-10-v2.json'
 import { planting } from '../src/city/valley.ts'
 import { recordKey, time } from '../src/records.ts'
-import { Brake, Header } from '../src/simulation/commands.ts'
+import { approachRules } from '../src/simulation/approaches.ts'
+import { lowerTime } from '../src/simulation/bus.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { elevation } from '../src/simulation/streets.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
-import { busReplay, speedrunReplay } from './bus-route.ts'
+import { bakeryDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import { keyboard } from './keyboard.ts'
 import { inspect, retryMemory } from './preview.ts'
@@ -27,6 +28,7 @@ const firstTwo = speedrunReplay(),
   fifth = fullSpeedrun(firstTwo, readReplay(forward)),
   sixth = fullSpeedrun(firstTwo, readReplay(recovery)),
   bus = busReplay(),
+  practice = busReplay(false, 0, approachRules),
   old = fieldRun(true)
 const key = (r: Replay) => recordKey(r.mode, r.seed, r.rules)
 
@@ -238,20 +240,16 @@ await inspect(
     await press('Escape')
     assert.ok(await page.locator('#playing').isVisible())
     assert.equal(await text('clock'), time(0))
-    assert.match((await text('tip')) ?? '', /E · Kneel/)
-    // Take the recorded route but stop steering early. At Ville Haute the bus is
-    // almost a metre from the kerb, coasting at 6 km/h when the driver asks to open.
-    const straight = recording.commands.indexOf(4162)
-    assert.ok(straight > 0)
-    await drive({ ticks: 4704, commands: [0, Header, ...recording.commands.slice(2, straight), 4407, Brake] })
-    assert.equal(await text('nextStop'), 'Ville Haute')
+    assert.match((await text('tip')) ?? '', /W · Pull away/)
+    await drive({ ...bakeryDrive, ticks: 934 })
+    assert.equal(await text('nextStop'), 'Boulangerie')
     assert.equal(await text('speed'), '6')
-    assert.match((await text('tip')) ?? '', /E · Open/)
+    assert.match((await text('tip')) ?? '', /E · Kneel/)
     await press('e')
     await advance(15)
     assert.equal((await pose()).door, 0)
     assert.ok(Number(await text('speed')) > 0)
-    await advance(145)
+    await advance(145 + lowerTime)
     const wide = await pose()
     assert.equal(await text('speed'), '0')
     assert.ok(Math.abs(wide.door) > 89 && Math.abs(wide.rearDoor) > 89)
@@ -268,6 +266,7 @@ await inspect(
     )
     assert.equal(kerbView, 23)
     await page.keyboard.up('Shift')
+    await drive(bakeryDrive)
     await frame()
     const start = await pose()
     assert.deepEqual(start.mirrors.sort(), [160, 160, 288])
@@ -339,6 +338,7 @@ await inspect(
     await capture('line-restart')
     const memory = await retryMemory(page)
     for (let i = 0; i < 6; i++) {
+      await drive(bakeryDrive)
       await press('q')
       await advance(150)
       await press('Escape')
@@ -362,6 +362,7 @@ await inspect(
         window.landscape.fire('update', 0)
       }, buttons)
     }
+    await drive(bakeryDrive)
     await pad(0)
     await pad(4 | 1)
     await advance(241)
@@ -381,9 +382,10 @@ await inspect(
     await pad(0)
     await press('Escape')
     await click('restart')
-    await drive(bus)
-    assert.equal(await text('resultTime'), time(bus.ticks))
-    assert.deepEqual(JSON.parse((await stored(bus)) ?? 'null'), bus)
+    await drive(practice)
+    assert.equal(await text('resultTime'), time(practice.ticks))
+    assert.deepEqual(JSON.parse((await stored(practice)) ?? 'null'), practice)
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), { k: key(bus), r: bus })
     await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), { k: key(old), r: old })
     await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
       k: recordKey('bus', recording.seed, 2),
@@ -415,8 +417,14 @@ await inspect(
     await capture('line-records')
     assert.equal(await text('speedrunBest'), time(speedrun.ticks))
     assert.equal(await text('legacyBest'), time(old.ticks))
-    assert.equal(await text('busBest'), time(bus.ticks))
+    assert.equal(await text('busBest'), time(practice.ticks))
     await click('watchBus')
+    await waitForCity()
+    await advance(practice.ticks)
+    assert.equal(await text('resultTime'), time(practice.ticks))
+    await click('home')
+    await click('records')
+    await click('watchBus3')
     await waitForCity()
     const checkedTick = await checkPanelDepth(page, 'city')
     assert.equal(await text('clock'), time(checkedTick))
@@ -515,6 +523,7 @@ await inspect(
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     await touch('glance')
+    await drive(bakeryDrive)
     await touch('pipe')
     await touch('header')
     await advance(223)

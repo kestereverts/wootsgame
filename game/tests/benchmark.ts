@@ -79,7 +79,7 @@ await inspect(async (page) => {
     await page.evaluate(() => {
       window.landscape.timeScale = 0
     })
-    await page.locator(bike ? '[data-do=watchBangkok7]' : '[data-do=watchBus]').click()
+    await page.locator(bike ? '[data-do=watchBangkok7]' : '[data-do=watchBus3]').click()
     await sceneReady(page, bike ? 'Bangkok' : 'Luxembourg City')
   }
   await page.waitForTimeout(1000)
