@@ -598,6 +598,7 @@ function game(
       }
       const target = playback ? transport.target : null
       if (target !== null && playback) {
+        sound.seek()
         if (target < journey.ticks) {
           const replay = playback.replay
           journey.reset(mode, replay.seed, replay.rules)
@@ -665,7 +666,6 @@ function game(
       if (playback) {
         if (target !== null && journey.ticks === target) {
           transport.complete()
-          sound.start()
         }
         transport.update(journey.ticks)
       }

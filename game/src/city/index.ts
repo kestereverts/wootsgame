@@ -1,4 +1,5 @@
 import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type Texture } from 'playcanvas'
+import { recordWalls } from '../audio/streets.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { streets } from '../simulation/streets.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
@@ -105,13 +106,16 @@ export async function buildCity(
     await next()
     lamps(city)
     await next()
+    const record = recordWalls(service)
     for (const [i, path] of streets.entries()) {
       await blocks(
         signs,
         path,
         i,
         next,
-        ({ face, ground, h, main, detail, reflection, bakery }) => {
+        (building) => {
+          record(building)
+          const { face, ground, h, main, detail, reflection, bakery } = building
           if (bakery) light.bakery.set([face.x, ground, face.z])
           city.reflect(reflection, face.x, ground, face.z, h)
           city.place(main, face.x, ground, face.z, h)
