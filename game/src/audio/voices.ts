@@ -192,22 +192,23 @@ export function stage(
   function engine(clip: Clip, position = 0) {
     return loop(motor, clip, position)
   }
-  function shot(t: number, clip: Clip, volume: number, rate = 1, x = 0, contact?: FootContact) {
-    const bank = cues.city
-    if (contact) {
-      const shoe =
-        contact.support === 'sill'
-          ? bank.threshold
-          : contact.support === 'floor'
-            ? bank.sole
-            : contact.support === 'road'
-              ? bank.step
-              : bank.pavement
-      const step = spatialSource(effects, ear, rendering)
-      step.locate(t, contact.x, contact.y, contact.z)
-      const distance = ear.distance(contact.x, contact.y, contact.z)
-      play(step.input, shoe, t, volume / (1 + 0.058 * Math.max(0, distance - 2)), rate)
-    } else play(effects, clip, t, volume, rate, x)
+  function shot(t: number, clip: Clip, volume: number, rate = 1, x = 0) {
+    play(effects, clip, t, volume, rate, x)
+  }
+  const shoes: { point: ReturnType<typeof spatialSource>; until: number }[] = []
+  function footfall(t: number, clip: Clip, volume: number, rate: number, contact: FootContact) {
+    if (priming || !buffers.local.buffer) return
+    // Reuse a panner only once its previous landing has finished, including offline mixes.
+    let slot = shoes.find((voice) => voice.until <= t)
+    if (!slot) {
+      slot = { point: spatialSource(effects, ear, rendering), until: 0 }
+      shoes.push(slot)
+    }
+    slot.until = t + clip.length / rate
+    slot.point.reset()
+    slot.point.locate(t, contact.x, contact.y, contact.z)
+    const distance = ear.distance(contact.x, contact.y, contact.z)
+    play(slot.point.input, clip, t, volume / (1 + 0.058 * Math.max(0, distance - 2)), rate)
   }
   function warning(t: number, strength: number) {
     smooth(driving.gain, 1 - 0.32 * strength, t, 0.068)
@@ -295,6 +296,7 @@ export function stage(
     local,
     nearby,
     shot,
+    footfall,
     alert,
     warning,
     motion,

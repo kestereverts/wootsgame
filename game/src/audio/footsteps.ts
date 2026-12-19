@@ -3,12 +3,7 @@ import { type Footprint, isBaker, type Rider } from '../city/footprints.ts'
 import { routeFor } from '../city/rider-steps.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
-import { frontDoor } from '../simulation/passengers.ts'
-import { type Clip, cues } from './voices.ts'
-
-type Footstage = {
-  shot(t: number, clip: Clip, level: number, rate: number, pan: number, contact?: FootContact): void
-}
+import { cues, type Stage } from './voices.ts'
 
 function voice(r: Rider) {
   const path = routeFor(r)
@@ -34,7 +29,7 @@ function voice(r: Rider) {
   return { r, path, contact, touchdown, mark: undefined as Footprint | undefined }
 }
 
-export function footsteps(stage: Footstage) {
+export function footsteps(stage: Pick<Stage, 'footfall'>) {
   let cast: ReturnType<typeof voice>[] = []
   let source: BusView | undefined
   let previous = -1,
@@ -65,21 +60,18 @@ export function footsteps(stage: Footstage) {
       const floor = mark.support === 'floor',
         sill = mark.support === 'sill'
       const clip = sill
-        ? shoe.heel
-        : mark.support === 'road'
-          ? shoe.step
-          : !floor || path.seat > 0
-            ? shoe.shuffle
-            : mark.side < 0
-              ? shoe.sole
-              : shoe.step
+        ? shoe.threshold
+        : floor
+          ? shoe.sole
+          : mark.support === 'road'
+            ? shoe.step
+            : shoe.pavement
       const age = path.leaving ? Math.max(0, bus.ticks - r.end) : Math.max(0, r.start - bus.ticks)
       const weight = sill ? 1 : floor ? 0.57 : mark.support === 'road' ? 0.68 : 0.43 / (1 + age / 84)
       const rate = 0.914 + ((r.seat * 13 + r.rank * 5 + mark.at) % 9) * 0.024 + mark.side * 0.032
       const emphasis = isBaker(r) ? 1.15 : 0.8 + (r.rank % 4) * 0.043
       const level = (inside ? 0.246 : 0.183) * weight * density * emphasis * (path.seat > 0 ? 0.45 : 1)
-      const pan = floor ? Math.tanh(mark.x * 0.86) : r.door === frontDoor ? 0.51 : 0.14
-      stage.shot(time, clip, level, rate, pan, contact)
+      stage.footfall(time, clip, level, rate, contact)
     }
   }
 }

@@ -178,7 +178,7 @@ test('A crowded frame produces one supported cue per landing and no pause or see
   const { b } = board(19)
   const sounds: FootContact[] = []
   const play = footsteps({
-    shot(_time, _clip, level, _rate, _pan, contact) {
+    footfall(_time, _clip, level, _rate, contact) {
       if (!contact) throw new Error('Missing support')
       expect(level).toBeLessThan(0.29)
       sounds.push({ ...contact })

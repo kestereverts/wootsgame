@@ -91,14 +91,14 @@ test('One shot per live landing, with no end cue, stale catch-up, pause, seek or
   const { bus, rider } = bakery()
   bus.passengers.riders.length = 1
   const samples: number[] = []
-  const listen = () => footsteps({ shot: (_, clip) => samples.push(clip.start) })
+  const listen = () => footsteps({ footfall: (_, clip) => samples.push(clip.start) })
   let steps = listen()
   const at = (t: number) => {
     bus.ticks = t
     steps(0, bus, false)
   }
   for (const t of [211, 223, 223, 247, 259, 259, 282, 296, rider.end, 464]) at(t)
-  expect(samples).toEqual([cues.city.shuffle.start, cues.city.heel.start, cues.city.sole.start])
+  expect(samples).toEqual([cues.city.pavement.start, cues.city.threshold.start, cues.city.sole.start])
   steps = listen()
   at(256)
   at(256)
@@ -107,7 +107,7 @@ test('One shot per live landing, with no end cue, stale catch-up, pause, seek or
   expect(samples).toHaveLength(3)
   at(248)
   at(256)
-  expect(samples.at(-1)).toBe(cues.city.heel.start)
+  expect(samples.at(-1)).toBe(cues.city.threshold.start)
   expect(samples).toHaveLength(4)
 })
 

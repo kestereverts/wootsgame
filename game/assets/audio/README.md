@@ -67,7 +67,7 @@ Stereo is the default. Add `?audio=hrtf` to the game URL for headphones. [Spatia
 
 [Street acoustics](../../src/audio/streets.ts) test the line of sight against the oriented building footprints recorded during city construction. Door transmission follows the actual entrance, opening and listener position. [Reflections](../../src/audio/acoustics.ts) combine two early taps with short stereo [convolution](https://developer.mozilla.org/en-US/docs/Web/API/ConvolverNode) returns. The 178 ms saloon and 430 ms concrete responses are original approximations generated at the context sample rate. Each contains three discrete arrivals and a seeded, darkening noise tail with exponential decay. The mixer caches the buffers per context and fades the sends as the listener moves.
 
-The passenger contact producer owns the footfall clock. Call `stage.shot(time, clip, level, rate, pan, contact)` once per landing. An optional `contact` supplies the support (`pavement`, `road`, `sill` or `floor`) and world-space `x`, `y`, `z` in metres. The original five-argument calls use the corresponding door position. Exclude featured riders from the older crossing-end loop when using planted contacts.
+The [footstep mixer](../../src/audio/footsteps.ts) uses the same landings as the passenger animation. The contact surface selects a pavement, road, threshold or floor sample. Each sound uses the shoe’s position in world metres. Simultaneous landings use separate spatial sources, which return to the pool when the clip finishes.
 
 ### Eyes-closed comparison
 
