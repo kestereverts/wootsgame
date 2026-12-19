@@ -42,7 +42,7 @@ function layer(out: AudioNode, bank: Bank, clip?: Clip, position?: number, phase
   let lastLevel = 0,
     lastRate = 1,
     lastPan = position ?? 0
-  function move(t: number, volume: number, rate = 1, response = 0.06, x = position ?? 0) {
+  function move(t: number, volume: number, rate = 1, response = 0.06, x = position ?? 0, offset = phase) {
     if (!volume && t >= releaseAt) {
       stop(t)
       return
@@ -56,7 +56,7 @@ function layer(out: AudioNode, bank: Bank, clip?: Clip, position?: number, phase
       source.loopEnd = source.loopStart + (clip?.length ?? bank.buffer.duration)
       source.connect(level)
       source.playbackRate.value = lastRate = rate
-      source.start(t, source.loopStart + phase * (source.loopEnd - source.loopStart))
+      source.start(t, source.loopStart + offset * (source.loopEnd - source.loopStart))
     }
     if (volume !== lastLevel) {
       releaseAt = volume ? Infinity : t + Math.max(0.19, response * 8)

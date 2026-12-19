@@ -26,8 +26,22 @@ export function service(stage: Stage, street: ReturnType<typeof streetSound>) {
   const breeze = stage.nearby(bank.wind)
   const ownHorn = stage.spot()
   const greeting = stage.spot()
-  const crowd = stage.spot(stage.street)
-  const voices = crowd.loop(bank.voices)
+  function queue(door: number) {
+    const crowd = stage.spot(stage.street)
+    const voices = crowd.loop(bank.voices, door === frontDoor ? 0 : 0.47)
+    return (t: number, run: BusView) => {
+      const kerb = run.target.kerb
+      const station = doorZ(door) - 0.47
+      const x = kerb.x + 0.97 * Math.cos(kerb.h) + station * Math.sin(kerb.h)
+      const z = kerb.z + 0.97 * Math.sin(kerb.h) - station * Math.cos(kerb.h)
+      const y = elevation(x, z) + 1.64
+      const level = unit(1 - stage.ear.distance(x, y, z) / 26)
+      const pitch = level ? crowd.locate(t, x, y, z, street.obstruction(x, y, z)) : 1
+      voices(t, 0.124 * level ** 1.5, (0.975 + 0.023 * run.stop) * pitch, 0.131)
+    }
+  }
+  const frontQueue = queue(frontDoor),
+    rearQueue = queue(rearDoor)
   const front = stage.front,
     rear = stage.rear
   if (!front || !rear) throw new Error('Missing door sound sources')
@@ -80,14 +94,8 @@ export function service(stage: Stage, street: ReturnType<typeof streetSound>) {
       0.28,
       ear.right.z * 0.36,
     )
-    const kerb = run.target.kerb
-    const x = kerb.x + 0.97 * Math.cos(kerb.h) + 8.53 * Math.sin(kerb.h)
-    const z = kerb.z + 0.97 * Math.sin(kerb.h) - 8.53 * Math.cos(kerb.h)
-    const height = elevation(x, z) + 1.64
-    const distance = ear.distance(x, height, z)
-    const queue = unit(1 - distance / 26)
-    if (queue) crowd.locate(t, x, height, z, street.obstruction(x, height, z))
-    voices(t, 0.139 * queue ** 1.5, 0.975 + 0.023 * run.stop, 0.131)
+    frontQueue(t, run)
+    rearQueue(t, run)
     const power = b.throttle ? Math.abs(throttle(input)) : 0
     const governor = b.speed >= 15.5 ? 0.42 + 0.58 * unit((16 - b.speed) * 2) : 1
     const motor = engine(ticks, revs(run), power * governor, automaticGear(run), false, stage.priming)
@@ -173,9 +181,19 @@ export function service(stage: Stage, street: ReturnType<typeof streetSound>) {
       shift = train.locate(t, px, py, railZ, street.obstruction(px, py, railZ))
     }
     express(t, 0.235 * strength, 0.93 * shift, 0.091)
+    let nearest: BusView['traffic'][number] | undefined
+    let separation = 65 ** 2
     for (const car of run.traffic) {
-      if (Math.abs(car.x - ear.x) > 46 || Math.abs(car.z - ear.z) > 46) continue
       const coach = car.half > 5
+      // The horn fires 27 m from the hinge. A wide chase shot can be another 30 m behind.
+      if (coach) {
+        const distance = (car.x - run.x) ** 2 + (car.z - run.z) ** 2
+        if (distance < separation) {
+          separation = distance
+          nearest = car
+        }
+      }
+      if (Math.abs(car.x - ear.x) > 34 || Math.abs(car.z - ear.z) > 34) continue
       const height = elevation(car.x, car.z) + 0.87
       trafficMix.consider(
         car.origin,
@@ -186,12 +204,13 @@ export function service(stage: Stage, street: ReturnType<typeof streetSound>) {
         car.speed,
         Math.abs(b.speed + car.speed),
       )
-      if (coach) {
-        const x = car.x - car.half * Math.sin(car.h),
-          z = car.z + car.half * Math.cos(car.h)
-        const pitch = greeting.locate(t, x, height, z, street.obstruction(x, height, z))
-        if (run.horn > previous) greeting.shot(t, bank.hello, 0.241, 0.87 * pitch)
-      }
+    }
+    if (nearest) {
+      const x = nearest.x - nearest.half * Math.sin(nearest.h),
+        z = nearest.z + nearest.half * Math.cos(nearest.h),
+        y = elevation(x, z) + 0.87
+      const pitch = greeting.locate(t, x, y, z, street.obstruction(x, y, z))
+      if (run.horn > previous) greeting.shot(t, bank.hello, 0.241, 0.87 * pitch)
     }
     trafficMix.update(t)
     const flex = unit((Math.abs(b.yaw - b.rearYaw) - 0.025) * 6.5 + Math.abs(b.rearRollRate) * 4.1)

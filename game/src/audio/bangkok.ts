@@ -58,8 +58,7 @@ export function ride(stage: Stage) {
   let previous = 0,
     bell = 0,
     lifted = false,
-    lastRail = 0,
-    lastThunder = -hz * 40
+    lastRail = 0
 
   return (t: number, run: RideView, input: number, helmet: boolean, roof: number) => {
     const b = run.bike,
@@ -161,20 +160,22 @@ export function ride(stage: Stage) {
       if (crossing) crossPitch = overpass.locate(t, x - Math.max(-32, Math.min(32, dx)), 12.087, z, 0.22)
     }
     crossTown(t, 0.156 * crossing * crossing, 1.03 * crossPitch, 0.067)
-    const train = run.nextCrossing
-    const distance = train ? Math.max(0, train.s - run.s) : Infinity
-    const warning = train?.lights ? unit(1 - distance / 320) : 0
+    const gate = run.nextCrossing
+    const distance = gate ? Math.max(0, gate.s - run.s) : Infinity
+    const warning = gate?.lights ? unit(1 - distance / 320) : 0
     stage.warning(t, warning)
-    stage.room.avenue(t, -ear.z, roof, train ? unit(1 - Math.abs(ear.z + train.s) / 33) : 0, helmet)
-    if (warning > 0 && ticks >= bell) {
+    if (gate && warning > 0 && ticks >= bell) {
       bell = (Math.floor(ticks / 66) + 1) * 66
-      const pan = train ? stage.direction(b.heading, -kerb - ear.x, -train.s - ear.z, 7) : 0
+      const pan = stage.direction(b.heading, -kerb - ear.x, -gate.s - ear.z, 7)
       stage.alert(t, bank.crossing, 0.232 * warning, 1.03, 0.48 * pan)
     }
+    let train: RideView['crossings'][number] | undefined
+    for (const line of run.crossings) if (Math.abs(line.s + ear.z) < 137) train = line
+    stage.room.avenue(t, -ear.z, roof, train ? unit(1 - Math.abs(ear.z + train.s) / 33) : 0, helmet)
     const progress = train ? train.nose * train.direction + kerb : 0
     let nearby = 0,
       pitch = 1
-    if (train?.lights) {
+    if (train) {
       const centre = train.nose - (train.direction * trainLength) / 2
       const dx = centre - ear.x
       const gap = Math.max(0, Math.abs(dx) - trainLength / 2)
@@ -184,18 +185,19 @@ export function ride(stage: Stage) {
     const axle = Math.sin(progress * 0.76) ** 8
     rail(t, nearby * (0.27 + 0.163 * axle), 0.81 * pitch, 0.027)
     rush(t, nearby * 0.338, 0.87 * pitch, 0.126)
-    if (train && distance < 1.82 && lastRail !== train.s) {
-      lastRail = train.s
+    if (gate && distance < 1.82 && lastRail !== gate.s) {
+      lastRail = gate.s
       stage.shot(t, cues.shared.bump, 0.209, 1.44)
       stage.shot(t + 1.45 / Math.max(5, b.speed), cues.shared.bump, 0.19, 1.21)
     }
-    if (ticks - lastThunder > 46 * hz && roof === 0 && !warning) lastThunder = ticks
+    const thunderAge = (ticks + 40 * hz) % (46 * hz)
     storm(
       t,
-      0.112 * unit(1 - (ticks - lastThunder) / (5.4 * hz)),
+      0.112 * unit(1 - thunderAge / (5.4 * hz)) * (1 - 0.83 * roof) * (1 - warning),
       0.96,
       0.29,
       0.58 * Math.sin(run.sector + 2),
+      (0.96 * thunderAge) / (hz * bank.thunder.length),
     )
     stage.motion(
       t,

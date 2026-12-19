@@ -84,6 +84,7 @@ export function mixer(
   const score = gain(bus)
   const music = filter(score, 'lowpass', 17000)
   let current: ReturnType<typeof scene> | undefined
+  let place: Place = 'field'
   let last = -Infinity
   const ui = gain(bus)
   const demo = gain(bus)
@@ -91,7 +92,6 @@ export function mixer(
   let previewEnd = -Infinity
   function preview() {
     const t = context.currentTime
-    const place = current?.place ?? 'field'
     const buffer = sounds[place].start.buffer
     if (!buffer) return
     if (t >= previewEnd) {
@@ -109,6 +109,7 @@ export function mixer(
   }
   let seeking = false
   function reset(seek = false) {
+    if (seek && seeking) return
     seeking = seek
     if (sample && context.currentTime < previewEnd) sample.stop(context.currentTime + 0.052)
     sample = undefined
@@ -128,14 +129,18 @@ export function mixer(
     bike: RideView | null,
     input: number,
   ) {
-    const place = bike ? 'bangkok' : city ? 'city' : 'field'
-    if (current?.place !== place) {
-      current?.stop(t)
+    place = bike ? 'bangkok' : city ? 'city' : 'field'
+    const pause = state === 'paused'
+    if (current && current.place !== place) {
+      current.stop(t)
+      current = undefined
+    }
+    // A seek can spend many frames behind a loading screen, sometimes in an intermediate job.
+    if (!current && !pause) {
       current = scene(bus, sounds, place, run.seed, listener, rendering, seeking)
       seeking = false
     }
-    const warning = current.update(t, run, city, bike, state, camera, input, settings)
-    const pause = state === 'paused'
+    const warning = current?.update(t, run, city, bike, state, camera, input, settings) ?? 0
     const foreground = state === 'menu' || state === 'results'
     const pace = bike ? unit(bike.bike.speed / 34) : city ? unit(Math.abs(city.body.speed) / 10) : 1
     const level = foreground
