@@ -1,4 +1,4 @@
-import { firstNightRules, NightRide, nightRules } from './bangkok.ts'
+import { firstNightRules, NightRide, nightRules, safeRecoveryRules } from './bangkok.ts'
 import { Bus, originalRouteRules, routeRules } from './bus.ts'
 import { Horn, Pipe, validCommand } from './commands.ts'
 import { burstRules, Harvest, harvestRules, hz, rules, taperedRules } from './harvest.ts'
@@ -61,7 +61,7 @@ export class Journey {
     this.mode = mode
     this.version = version
     this.ride.reset(seed, version)
-    this.field.reset(seed, version >= taperedRules ? version : rules)
+    this.field.reset(seed, mode !== 'bangkok' && version >= taperedRules ? version : rules)
     this.bus.reset(version === originalRouteRules ? originalRouteRules : routeRules)
   }
   step(data: number) {
@@ -147,7 +147,8 @@ export function supportsReplay(mode: Mode, version: number) {
   if (!Number.isInteger(version)) return false
   if (mode === 'practice') return version === rules || (version >= taperedRules && version <= harvestRules)
   if (mode === 'bus') return version === routeRules || version === originalRouteRules
-  if (mode === 'bangkok') return version >= firstNightRules && version <= nightRules
+  if (mode === 'bangkok')
+    return (version >= firstNightRules && version <= safeRecoveryRules) || version === nightRules
   return version >= rules && version <= harvestRules
 }
 

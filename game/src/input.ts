@@ -68,6 +68,11 @@ export function controls(
   const held = new Set<string>()
   const ignoreRepeats = new Set<string>()
   const pointers = new Map<number, string>()
+  let latestTurn = 0
+  function press(key: string) {
+    if (key === 'left' || key === 'right') latestTurn = key === 'left' ? -1 : 1
+    queued |= actions[key] ?? 0
+  }
   let padLook = 0
   let gamepadsBlocked = false
   let padGlance = false,
@@ -129,7 +134,7 @@ export function controls(
     event.preventDefault()
     if (event.repeat) return
     held.add(code)
-    queued |= actions[key] ?? 0
+    press(key)
   }
   window.addEventListener('keydown', keydown, { signal })
   window.addEventListener(
@@ -159,7 +164,7 @@ export function controls(
         event.preventDefault()
         button.setPointerCapture(event.pointerId)
         pointers.set(event.pointerId, name)
-        queued |= actions[name] ?? 0
+        press(name)
         button.classList.add('held')
       },
       { signal },
@@ -180,7 +185,7 @@ export function controls(
     held.clear()
     pointers.clear()
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
-    queued = padDrive = padTurn = 0
+    latestTurn = queued = padDrive = padTurn = 0
     padBrake = false
     padGlance = padLift = padNitros = false
     waitForRelease = true
@@ -261,15 +266,20 @@ export function controls(
     for (const value of pointers.values()) if (value === name) return 1
     return 0
   }
-  function sample(leg: 'field' | 'city' | 'bangkok') {
-    const drive = active('drive') - active('reverse') || padDrive
-    const steer = active('right') - active('left') || padTurn
+  function sample(leg: 'field' | 'city' | 'bangkok', bikeControls = false) {
+    const forward = active('drive'),
+      reverse = active('reverse'),
+      right = active('right'),
+      left = active('left')
+    const drive = forward - reverse || padDrive
+    const steer = bikeControls && left && right ? latestTurn : right - left || padTurn
     let flags = queued
     if (leg === 'field') {
       flags &= ~Horn
       if (active('horn') || active('nitros') || padNitros) flags |= Nitros
     } else if (leg === 'bangkok') {
       flags &= ~Pipe
+      if (bikeControls && forward && reverse) flags |= Brake
       if (active('header') || padLift) flags |= Header
     }
     const data = command(drive, steer, flags | (active('brake') || padBrake ? Brake : 0))

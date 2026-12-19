@@ -15,9 +15,9 @@ import {
   backExtent,
   frontExtent,
   NightRide,
-  nightRules,
   railStop,
   reverseRules,
+  safeRecoveryRules,
 } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
 import { harvestRules, hz, taperedRules } from '../src/simulation/harvest.ts'
@@ -256,8 +256,9 @@ test('No hidden roll before launch. The previous race, traffic queues and contro
   expect(run.ticks).toBe(1)
 })
 
-test('A live right turn crosses the first opening. Oncoming traffic sends the bike back to the left', () => {
+test('A rules 7 right turn crosses the first opening. Oncoming traffic sends the bike back to the left', () => {
   const r = new NightRide()
+  r.reset(speedrunSeed, safeRecoveryRules)
   let previous = r.x
   let crossed = false
   for (let i = 0; i < 1102; i++) {
@@ -338,6 +339,7 @@ test('Hitting a barrier stops the bike. Entering before closure and stopping on 
 
 test('Combined tyre grip, countersteer and bank govern lane changes. Releasing input settles without snapping to a lane', () => {
   const r = new NightRide()
+  r.reset(speedrunSeed, safeRecoveryRules)
   r.traffic.length = 0
   const b = r.bike
   b.speed = 43
@@ -436,7 +438,7 @@ function crowded(ride: NightRide) {
 }
 
 test('Recovery checks the start lanes and stays in place if all five are occupied', () => {
-  for (const version of [reverseRules, nightRules])
+  for (const version of [reverseRules, safeRecoveryRules])
     for (const request of [1200, 4099]) {
       const ride = new NightRide()
       ride.reset(speedrunSeed, version)
@@ -444,7 +446,7 @@ test('Recovery checks the start lanes and stays in place if all five are occupie
       const stopped = ride.s
       expect(stopped).toBeCloseTo(3.18, 2)
       ride.step(Recover)
-      expect(ride.s).toBe(request === 4099 && version === nightRules ? stopped : 0)
+      expect(ride.s).toBe(request === 4099 && version === safeRecoveryRules ? stopped : 0)
       expect(crowded(ride)).toBe(version === reverseRules)
       expect(ride.bike.speed).toBe(0)
       for (let i = 0; i < hz; i++) ride.step(0)
@@ -455,7 +457,7 @@ test('Recovery checks the start lanes and stays in place if all five are occupie
 })
 
 test('A train hit clears a waiting queue without adding a car impact under rules 7', () => {
-  for (const version of [reverseRules, nightRules])
+  for (const version of [reverseRules, safeRecoveryRules])
     for (const x of [-10.4, -6.9, -3.4]) {
       const ride = new NightRide()
       ride.reset(speedrunSeed, version)
@@ -484,10 +486,10 @@ test('The same train collision finishes with separate rules 6 and 7 scores and r
   const previous = readReplay(recovery)
   expect(previous.rules).toBe(reverseRules)
   expect(previous.ticks).toBe(70357)
-  expect(() => readReplay({ ...recovery, rules: nightRules })).toThrow()
+  expect(() => readReplay({ ...recovery, rules: safeRecoveryRules })).toThrow()
   const current = {
     ...previous,
-    rules: nightRules,
+    rules: safeRecoveryRules,
     ticks: 51668,
     districts: [10701, 23336, 30112, 36879, 44899, 51668],
     passes: 66,

@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-12-13T21:27:19.855Z",
         "reason": "Agent: The only repeating gradient is the Bangkok route progress mask. Its six segments correspond to the six timed 1,200 m districts in game/src/simulation/avenue.ts."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "game/index.html"
+        ],
+        "createdAt": "2026-12-19T16:59:35.778Z",
+        "reason": "Agent: the two title styles use a 4 px downward, low-opacity dark brown shadow for legibility over scene artwork in game/src/style.css:924. The live sunrise and Bangkok loading screens show white lettering on scenery, without a luminous halo."
       }
     ]
   }

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { history, slots, Wake } from '../src/bangkok/wake.ts'
 import { divided, halfMedian, kerb, startX } from '../src/simulation/avenue.ts'
-import { NightRide } from '../src/simulation/bangkok.ts'
+import { NightRide, safeRecoveryRules } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
@@ -11,6 +11,7 @@ import weave from './fixtures/bangkok-return-v5.json'
 
 test('Straight launch, wet traction and shift cuts use physical wheel speeds', () => {
   const run = new NightRide()
+  run.reset(speedrunSeed, safeRecoveryRules)
   run.traffic.length = 0
   let hundred = 0,
     cruise = 0,
@@ -185,6 +186,7 @@ test('The far nose of a divider stops an unfinished crossover without jumping to
 test('The first two openings allow a clean out-and-back pass against live traffic', () => {
   const run = new NightRide(),
     crossed: number[] = []
+  run.reset(speedrunSeed, safeRecoveryRules)
   let index = 0,
     held = 0
   for (let i = 0; i < weave.ticks; i++) {
