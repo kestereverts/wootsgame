@@ -6,6 +6,14 @@ import type { CityLight } from './sun.ts'
 const detailRange = { high: 77, medium: 60, low: 44 }
 const meshCoordinates = 136000
 
+type Group = {
+  entity: Entity
+  x: number
+  z: number
+  range: number
+  shadow: boolean
+} & ({ radius: number } | { halfExtents: { x: number; z: number } })
+
 export class District {
   readonly app: AppBase
   readonly light: CityLight
@@ -13,14 +21,7 @@ export class District {
   readonly rear: number
   readonly tiles = new Map<string, Batch>()
   readonly reflections = new Map<number, Batch>()
-  readonly groups: {
-    entity: Entity
-    x: number
-    z: number
-    radius: number
-    range: number
-    shadow: boolean
-  }[] = []
+  readonly groups: Group[] = []
   constructor(app: AppBase, light: CityLight, detail: number, rear: number) {
     this.app = app
     this.light = light
@@ -125,7 +126,15 @@ export class District {
   update(x: number, z: number, quality: Quality) {
     for (const item of this.groups) {
       const at = item.entity.getPosition()
-      const distance = Math.hypot(item.x + at.x - x, item.z + at.z - z) - item.radius
+      const dx = item.x + at.x - x
+      const dz = item.z + at.z - z
+      const distance =
+        'radius' in item
+          ? Math.hypot(dx, dz) - item.radius
+          : Math.hypot(
+              Math.max(0, Math.abs(dx) - item.halfExtents.x),
+              Math.max(0, Math.abs(dz) - item.halfExtents.z),
+            )
       const show = distance < (item.range === detailRange.high ? detailRange[quality] : item.range)
       if (item.entity.enabled !== show) item.entity.enabled = show
       const r = item.entity.render

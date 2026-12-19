@@ -33,11 +33,13 @@ function install(city: District, name: string, model: Batch, sites: Site[], near
     only(e, city.detail)
     const bounds = e.render?.meshInstances[0]?.aabb
     if (!bounds) throw new Error('Missing lamp bounds')
+    // Keep detail along a narrow pavement from reaching the next street.
+    const { center, halfExtents } = bounds
     city.groups.push({
       entity: e,
-      x: bounds.center.x,
-      z: bounds.center.z,
-      radius: Math.hypot(bounds.halfExtents.x, bounds.halfExtents.z),
+      x: center.x,
+      z: center.z,
+      ...(near ? { halfExtents } : { radius: Math.hypot(halfExtents.x, halfExtents.z) }),
       range: near ? 43 : 395,
       shadow: !near,
     })
