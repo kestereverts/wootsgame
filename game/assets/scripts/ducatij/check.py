@@ -5,6 +5,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ducatij.precision import compact
 from occlusion import contact_shading
 
 scene = bpy.context.scene
@@ -72,6 +73,7 @@ def export(path):
     )
     if "FINISHED" not in status:
         raise RuntimeError(status)
+    compact(path)
 
 
 check()

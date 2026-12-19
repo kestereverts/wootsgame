@@ -19,11 +19,11 @@ In Blender, +Z is up and +Y is forward. The modelling helpers and the game use +
 | Ducatij | (−0.002, 0.95494, 0.21766) | The [embossed glyphs](badge.py) sit on the tail insert. Its outward normal is (0, sin(0.35), cos(0.35)). |
 | Afterburners | (0, 0.884, 0.227) | The [halo](../../../src/bangkok/lamps.ts) follows this point on the sprung tail, including during wheelies. |
 | Exhaust outlets | (0.194, 0.444, 0.087) and (0.220, 0.552, 0.104) | Carbon cap centres on the sprung frame. The shared outlet axis is the unit vector along (0.048, 0.409, 1). |
-| Rider and head | (0, 0.888, −0.411) and (0, 1.399, −0.858) | Acceleration braces the rider at the hips. The existing weight shift still takes precedence. The lower jacket and tabs flutter with speed and distance. |
+| Rider and head | (0, 0.888, −0.411) and (0, 1.399, −0.858) | Acceleration braces the rider at the hips as the rear loads and the fork extends. The existing weight shift still takes precedence. The lower jacket and tabs flutter with speed and distance. |
 | Iridium visor | (0, 1.498, −0.910) | The hinge rotates about X. The same displacement moves [helmet droplets](../../../src/bangkok/visor.ts) without shaking the camera. |
 | Keychain | (−0.020, 0.998, −1.214) | The tag pivots through the key on the clip-ons. RPM, travel, acceleration, lean and roll drive the movement. |
 
-The [renderer](../../../src/bangkok/ducatij.ts) reads `bike.frontCompression` in metres, positive from normal ride height into compression. Existing versions supply `bike.fork` in the same convention. The chassis pitch, slider travel, helmet angle and chase height use that one input. Ground correction follows the slider axis. Rear travel comes from `bike.rear`. All motion is derived from the current ride pose and time, so seeking requires no additional history or gameplay state.
+The [renderer](../../../src/bangkok/ducatij.ts) reads `bike.frontCompression` in metres, positive from normal ride height into compression. Existing versions supply `bike.fork` in the same convention. The chassis pitch, slider travel, helmet angle and chase height use that one input. Ground correction follows the slider axis. Rear travel comes from `bike.rear`. The eye cancels the extra brace angle to keep the camera steady through gear changes. All motion is derived from the current ride pose and time, so seeking requires no additional history or gameplay state.
 
 ## Materials
 
@@ -42,6 +42,8 @@ From `game/`, set `BLENDER` to the Blender executable. Choose an unused destinat
 ```
 
 [Check](check.py) verifies both contacts, neutral axle positions, attachment parents, shock alignment and wheel separation over 144 rig frames. It bakes visibility into Paint alpha using [64 weighted directions](../occlusion.py). The wheel, tyre, keychain and visor rays stop at 65 mm. The exporter selects only the vehicle collection. The WebGPU game animates [the exported mesh](../../../public/models/ducatij.glb.gz) from the [motorcycle simulation](../../../src/simulation/motorcycle.ts).
+
+The [export pass](precision.py) uses Blender’s bundled NumPy to put positions on a 1/16,384 m grid for gzip. It preserves the original corners of any triangle whose oriented area vector would change by more than 10%, including copies at hard edges and material boundaries. Normals use 1/1,024 component steps, refined to 1/2,048 near the unit-length tolerance. The GLB keeps standard float accessors, updated bounds and the original index order. The editable Blender scene retains full precision.
 
 The [shared build](../../README.md) packs the GLB and records the source, script and export hashes. The rig study stays in Blender. The web game owns its animation and replays tick-indexed inputs. The first mesh was authored with the existing fleet helpers and refined by Gemini 4 Neon, then calibrated against the riding cameras. No external model or photograph is included in this scene.
 

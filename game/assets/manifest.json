@@ -44,10 +44,11 @@
     "ducatij/badge.py": "b213349f501395b7e31081d5d3e9ed6012261625c25904d672e13f4afef7353f",
     "ducatij/bodywork.py": "887c49135dd4ea86aa56edc22aa58da1b32e6f017e69f15bcbe4c30c97362724",
     "ducatij/chassis.py": "c2f24ea429b541bfab7d32e73ba4062df51d8b4c45343386ad45e5c50a0923d3",
-    "ducatij/check.py": "d3bffa83746a08406ef28cfcf39148f905d4e6765ff844d9394e47f5c09552a4",
+    "ducatij/check.py": "7e1e09b60f0c73e0d14738956b98b7f10463c98c826f9ffc8126125313fd65ca",
     "ducatij/drive.py": "7e32a5c65c6e3270b5c3416e0b74ebb4c9fb5e39ec63f735bef131e25cdb752f",
     "ducatij/fabrication.py": "5354695bd138a7206c7285f9f2996f764e37ce717b368f3dbbc7439ea6280aac",
     "ducatij/model.py": "37cb71a2a6b20d613a063c5bb403b33274833ffa8399aabdca52a9433be4e532",
+    "ducatij/precision.py": "8a1cf7754d4fdad81c57a00d5ac348759def2670ba6846b0903b1e0b80c5172e",
     "ducatij/review.py": "5c517032ebe2bf155d25b341513e52478b7b1c01e8369f2a045dd6996544823e",
     "ducatij/rider.py": "9164f7ccf892c19f1ebb9143f0e9dfca0757bd98c26777598e8212c26bf9e87c",
     "export.py": "2cf67fca030e842b8dd7a7c320e97f2376dc2faa6196b2206d7f7119a66914c0",
@@ -181,10 +182,10 @@
         "Winglets"
       ],
       "triangles": 64772,
-      "glbBytes": 2458212,
-      "glbSha256": "dc6098f7ee2751bc858a0ee3d3d64688a272a7ad80c11181b01147ab2ad831bd",
-      "sha256": "0f51def58faf119574564d0898870f1550da11b1dbafb38d62bd423b070e39ce",
-      "bytes": 813047
+      "glbBytes": 2456752,
+      "glbSha256": "b20a1170684f08d33984b15ba2826ffed53338a348071c58e2398d7b0f8336b5",
+      "sha256": "ff43606e2968301eec98f259492517f46bfe13945a908f4f7560325c671448ad",
+      "bytes": 707604
     },
     {
       "source": "assets/blender/bus.blend",

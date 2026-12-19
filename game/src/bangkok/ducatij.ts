@@ -292,17 +292,33 @@ function part(root: Entity, name: string) {
 }
 
 function contact(tyre: Entity) {
-  const vertices: number[] = []
   const mesh = tyre.render?.meshInstances[0]?.mesh
   if (!mesh) throw new Error('Ducatij tyre surface missing')
+  const vertices = new Float32Array(mesh.vertexBuffer.numVertices * 3)
   mesh.getPositions(vertices)
+  // Sharp edges split normals in glTF. Test each position only once, keeping
+  // distinct points even if their projections happen to share the same key.
+  const seen = new Map<number, number>()
+  let end = 0
+  for (let i = 0; i < vertices.length; i += 3) {
+    const x = vertices[i] ?? 0,
+      y = vertices[i + 1] ?? 0,
+      z = vertices[i + 2] ?? 0
+    const key = (x * 256 + y) * 256 + z
+    const j = seen.get(key)
+    if (j !== undefined && vertices[j] === x && vertices[j + 1] === y && vertices[j + 2] === z) continue
+    seen.set(key, end)
+    vertices[end++] = x
+    vertices[end++] = y
+    vertices[end++] = z
+  }
   return () => {
     const m = tyre.getWorldTransform().data
     const a = m[1] ?? 0,
       b = m[5] ?? 0,
       c = m[9] ?? 0
     let low = Infinity
-    for (let i = 0; i < vertices.length; i += 3)
+    for (let i = 0; i < end; i += 3)
       low = Math.min(low, a * (vertices[i] ?? 0) + b * (vertices[i + 1] ?? 0) + c * (vertices[i + 2] ?? 0))
     return low + (m[13] ?? 0)
   }
@@ -314,6 +330,14 @@ type Panel = {
   finish: number
   radius: number
   motion: number
+}
+
+function motionChannel(name: string) {
+  if (name.startsWith('Sleeve ')) return 1
+  if (name.startsWith('Glove ')) return 2
+  if (name === 'Storm jacket') return 3
+  if (name === 'Shock spring') return 4
+  return 0
 }
 
 // Each end of a straight run is tangent to its sprocket. Interpolate the pin
@@ -438,15 +462,7 @@ export async function ducatij(
     panel.enabled = false
     const name = panel.entity.name
     const radius = name === 'Front tyre' ? frontRadius : name === 'Rear tyre' ? rearRadius : 0
-    const moving = name.startsWith('Glove ')
-      ? 2
-      : name.startsWith('Sleeve ')
-        ? 1
-        : name === 'Storm jacket'
-          ? 3
-          : name === 'Shock spring'
-            ? 4
-            : 0
+    const moving = motionChannel(name)
     for (const mi of panel.meshInstances) {
       const finish = finishes.indexOf(mi.material?.name.replace('404 | ', '') ?? '')
       if (finish < 0 || !mi.mesh) throw new Error(`Missing Ducatij finish on ${name}`)
@@ -519,8 +535,9 @@ export async function ducatij(
     front.setLocalEulerAngles(((-degrees * b.frontTravel) / frontRadius) % 360, 0, 0)
     rear.setLocalEulerAngles(((-degrees * b.rearTravel) / rearRadius - sway * degrees) % 360, 0, 0)
     const setback = 'weightShift' in b ? b.weightShift : Math.min(1, b.pitch * 2.7)
-    const brace = Math.min(1, Math.max(0, b.acceleration / 8)) * (1 - setback)
-    const tuck = -5.4 * b.tuck - 4.2 * brace + 6.6 * setback + Math.max(0, -b.acceleration) * 0.19
+    // Load transfer persists through the gearbox's short torque cut.
+    const brace = 4.2 * Math.min(1, Math.max(0, (b.rear - compression) / 0.058)) * (1 - setback)
+    const tuck = -5.4 * b.tuck - brace + 6.6 * setback + Math.max(0, -b.acceleration) * 0.19
     const wind = Math.min(1, Math.max(0, b.speed / 41)) ** 2
     const pulse = Math.sin(seconds * 73 + b.rearTravel * 0.46) + 0.35 * Math.sin(seconds * 103)
     const vibration = pulse * (0.15 + 0.85 * Math.min(1, b.rpm / 10200))
@@ -528,7 +545,7 @@ export async function ducatij(
     motion[0] = wind * (0.008 + 0.011 * Math.sin(buffet) + 0.003 * vibration)
     motion[1] = wind * (0.008 + 0.011 * Math.sin(buffet * 1.16 + 1.8) - 0.003 * vibration)
     motion[2] = (((b.rearTravel / rearRadius + sway) * 42) / (2 * Math.PI)) % 2
-    motion[3] = Math.min(1, Math.abs(b.speed) / 24)
+    motion[3] = Math.min(1, Math.abs('rearSpeed' in b ? b.rearSpeed : b.speed) / 24)
     const shake = 0.003 * vibration + 0.002 * wind * Math.sin(buffet * 1.4)
     visor.setLocalEulerAngles(shake * degrees, 0, 0)
     visorOffset[0] = shake * b.lean * 0.32
@@ -549,7 +566,13 @@ export async function ducatij(
       const stroke = compression - gap / Math.max(0.5, (axis[5] ?? 1) + 0.414 * (axis[9] ?? 0))
       sliders.setLocalPosition(slidersAtRest.x, slidersAtRest.y + stroke, slidersAtRest.z + stroke * 0.414)
     }
-    torso.getWorldTransform().transformPoint(eye.set(0, 0.587, -0.356), eye)
+    if (inside) {
+      // Counter-rotate the eye about the hip to keep the camera on the base tuck.
+      const angle = brace / degrees
+      const c = Math.cos(angle),
+        s = Math.sin(angle)
+      torso.getWorldTransform().transformPoint(eye.set(0, 0.587 * c + 0.356 * s, 0.587 * s - 0.356 * c), eye)
+    }
     for (let i = 0; i < anatomy.length; i++) {
       const section = anatomy[i]
       if (section) matrices.set(section.entity.getWorldTransform().data, 16 * i)
