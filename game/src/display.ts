@@ -12,7 +12,7 @@ import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
 
-export type EarlierRuns = ReadonlyMap<string, Replay | null>
+export type EarlierRuns = ReadonlyMap<string, Replay | null | undefined>
 export type Screen =
   | 'home'
   | 'practice'
@@ -216,27 +216,31 @@ export function display(settings: Settings) {
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
   }
   function records(
-    speedrun: Replay | null,
-    practice: Replay | null,
-    bus: Replay | null,
-    legacy: Replay | null,
+    speedrun: Replay | null | undefined,
+    practice: Replay | null | undefined,
+    bus: Replay | null | undefined,
+    legacy: Replay | null | undefined,
     earlier: EarlierRuns,
-    bangkok: Replay | null,
+    bangkok: Replay | null | undefined,
   ) {
+    const busy = [speedrun, practice, bus, legacy, bangkok, ...earlier.values()].includes(undefined)
+    element('records').setAttribute('aria-busy', String(busy))
+    const stamp = (run: Replay | null | undefined) =>
+      run === undefined ? '…' : run ? time(run.ticks) : t.noRuns
     for (const [action, replay] of earlier) {
       const watch = button(action)
       watch.hidden = !replay
       if (replay) write(watch, `${t.watch} · ${t[replay.mode]} v${replay.rules} · ${time(replay.ticks)}`)
     }
-    write(element('bangkokBest'), bangkok ? time(bangkok.ticks) : t.noRuns)
+    write(element('bangkokBest'), stamp(bangkok))
     button('watchBangkok').hidden = !bangkok
     element('legacyRow').hidden = !legacy
     button('watchLegacy').hidden = !legacy
     if (legacy) write(element('legacyBest'), time(legacy.ticks))
-    write(element('busBest'), bus ? time(bus.ticks) : t.noRuns)
+    write(element('busBest'), stamp(bus))
     button('watchBus').hidden = !bus
-    write(element('speedrunBest'), speedrun ? time(speedrun.ticks) : t.noRuns)
-    write(element('practiceBest'), practice ? time(practice.ticks) : t.noRuns)
+    write(element('speedrunBest'), stamp(speedrun))
+    write(element('practiceBest'), stamp(practice))
     button('watchSpeedrun').hidden = !speedrun
     button('watchPractice').hidden = !practice
   }

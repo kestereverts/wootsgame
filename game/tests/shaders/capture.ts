@@ -205,6 +205,7 @@ async function drive(page: Page, session: string, preset: string) {
       await frames(36)
       if (session === 'speedrun') {
         click('#home [data-do=records]')
+        await until('saved speedrun', () => !!document.querySelector('[data-do=watchSpeedrun]:not([hidden])'))
         click('[data-do=watchSpeedrun]')
         app.timeScale = 1
         capture.phase = `${preset}/${session}/field`

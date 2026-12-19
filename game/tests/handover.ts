@@ -18,6 +18,7 @@ await inspect(
   async (page) => {
     const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
+    await page.locator('[data-do=watchSpeedrun]').waitFor()
     const stats = await page.evaluate(
       async ({ at, hz, busEnd, full, quality }) => {
         const app = window.landscape

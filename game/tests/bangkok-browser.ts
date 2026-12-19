@@ -335,6 +335,7 @@ await inspect(
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
+    await page.locator('#records[aria-busy=false]').waitFor()
     assert.equal(await text('bangkokBest'), time(current.ticks))
     await click('watchBangkok7')
     await wait()

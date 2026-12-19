@@ -1,6 +1,7 @@
+import { type CheckedRecord, decodeRecord } from './check-record.ts'
 import { hz } from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
-import { currentRules, type Mode, type Replay, readReplay, storedMode } from './simulation/replay.ts'
+import { currentRules, type Mode, type Replay, storedMode } from './simulation/replay.ts'
 import type { Quality } from './world/light.ts'
 
 export type Language = 'en' | 'lb'
@@ -73,21 +74,54 @@ export function savePreferences(settings: Settings) {
   return save(prefix, JSON.stringify(settings))
 }
 
-function storedReplay(data: string, mode: Mode, seed: string, version: number) {
-  try {
-    const replay = readReplay(JSON.parse(data))
-    if (replay.rules === version && replay.mode === mode && replay.seed === seed) return replay
-  } catch {
-    return null
-  }
-  return null
+function matching(key: string, replay: Replay | null) {
+  return replay && key === recordKey(replay.mode, replay.seed, replay.rules) ? replay : null
 }
 
-export function personalBests() {
+export function personalBests(signal: AbortSignal, refresh: () => void) {
   const cache = new Map<string, { data: string; replay: Replay | null }>()
   const unsaved = new Map<string, Replay>()
+  const pending = new Map<string, string>()
+  let worker: Worker | undefined
+  let unavailable = false
 
-  function best(mode: Mode, version = currentRules(mode), seed = speedrunSeed) {
+  function stop() {
+    worker?.terminate()
+    worker = undefined
+    pending.clear()
+  }
+  signal.addEventListener('abort', stop, { once: true })
+
+  function check(key: string, data: string) {
+    if (!worker) {
+      try {
+        worker = new Worker(new URL('./record-worker.ts', import.meta.url), { type: 'module' })
+      } catch {
+        unavailable = true
+        return false
+      }
+      worker.onerror = (error) => {
+        error.preventDefault()
+        unavailable = true
+        stop()
+        refresh()
+      }
+      worker.onmessage = ({ data: result }: MessageEvent<CheckedRecord>) => {
+        if (pending.get(result.key) !== result.data) return
+        pending.delete(result.key)
+        cache.set(result.key, { data: result.data, replay: matching(result.key, result.replay) })
+        if (!pending.size) stop()
+        refresh()
+      }
+    }
+    if (pending.get(key) !== data) {
+      pending.set(key, data)
+      worker.postMessage({ key, data })
+    }
+    return true
+  }
+
+  function lookup(mode: Mode, version: number, seed: string, background: boolean) {
     const key = recordKey(mode, seed, version)
     let entry = cache.get(key)
     const data = read(key, entry?.data)
@@ -95,12 +129,23 @@ export function personalBests() {
       cache.delete(key)
       entry = undefined
     } else if (data !== entry?.data) {
-      entry = { data, replay: storedReplay(data, mode, seed, version) }
+      if (background && !unavailable && check(key, data)) return undefined
+      entry = { data, replay: matching(key, decodeRecord(data)) }
       cache.set(key, entry)
     }
+    pending.delete(key)
+    if (worker && !pending.size) stop()
     const local = unsaved.get(key)
     if (local && (!entry?.replay || local.ticks < entry.replay.ticks)) return local
     return entry?.replay ?? null
+  }
+
+  function best(mode: Mode, version = currentRules(mode), seed = speedrunSeed) {
+    return lookup(mode, version, seed, false) ?? null
+  }
+
+  function listed(mode: Mode, version = currentRules(mode)) {
+    return lookup(mode, version, speedrunSeed, true)
   }
 
   function keep(replay: Replay) {
@@ -114,7 +159,7 @@ export function personalBests() {
     unsaved.delete(key)
     return true
   }
-  return { best, keep }
+  return { best, listed, keep }
 }
 
 export function time(ticks: number) {

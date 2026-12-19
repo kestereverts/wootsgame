@@ -148,7 +148,9 @@ function game(
       })
   }
   const recorder = new Recorder()
-  const { best, keep } = personalBests()
+  const { best, keep, listed } = personalBests(signal, () => {
+    if (screen === 'records') refreshRecords()
+  })
   let earlier: EarlierRuns | undefined
   let screen: Screen = 'home'
   let parent: 'home' | 'pause' | 'playing' = 'home'
@@ -216,6 +218,7 @@ function game(
     online.cancel()
     if (playback && screen === 'playing') transport.cancelDrag()
     screen = next
+    if (next === 'records') refreshRecords()
     mouse.release()
     input.clear()
     accumulator = 0
@@ -342,37 +345,37 @@ function game(
     if (replay) start(mode, replay)
   }
   function refreshRecords() {
+    const speedrun = listed('speedrun'),
+      field = listed('practice'),
+      bus = listed('bus'),
+      legacy = listed('speedrun', 1),
+      bike = listed('bangkok')
     earlier = new Map([
-      ['watchSpeedrun13', best('speedrun', harvestRules)],
-      ['watchPractice12', best('practice', shortBoostRules)],
-      ['watchSpeedrun12', best('speedrun', shortBoostRules)],
-      ['watchPractice11', best('practice', burstRules)],
-      ['watchSpeedrun11', best('speedrun', burstRules)],
-      ['watchPractice10', best('practice', parkedRules)],
-      ['watchSpeedrun10', best('speedrun', parkedRules)],
-      ['watchPractice9', best('practice', curvedRules)],
-      ['watchSpeedrun9', best('speedrun', curvedRules)],
-      ['watchPractice8', best('practice', taperedRules)],
-      ['watchSpeedrun8', best('speedrun', taperedRules)],
-      ['watchPractice1', best('practice', 1)],
-      ['watchSpeedrun7', best('speedrun', safeRecoveryRules)],
-      ['watchBangkok7', best('bangkok', safeRecoveryRules)],
-      ['watchSpeedrun6', best('speedrun', reverseRules)],
-      ['watchBangkok6', best('bangkok', reverseRules)],
-      ['watchSpeedrun5', best('speedrun', forwardOnlyRules)],
-      ['watchBangkok5', best('bangkok', forwardOnlyRules)],
-      ['watchSpeedrun4', best('speedrun', firstNightRules)],
-      ['watchBangkok4', best('bangkok', firstNightRules)],
-      ['watchSpeedrun3', best('speedrun', routeRules)],
-      ['watchBus3', best('bus', routeRules)],
-      ['watchSpeedrun2', best('speedrun', originalRouteRules)],
-      ['watchBus2', best('bus', originalRouteRules)],
+      ['watchSpeedrun13', listed('speedrun', harvestRules)],
+      ['watchPractice12', listed('practice', shortBoostRules)],
+      ['watchSpeedrun12', listed('speedrun', shortBoostRules)],
+      ['watchPractice11', listed('practice', burstRules)],
+      ['watchSpeedrun11', listed('speedrun', burstRules)],
+      ['watchPractice10', listed('practice', parkedRules)],
+      ['watchSpeedrun10', listed('speedrun', parkedRules)],
+      ['watchPractice9', listed('practice', curvedRules)],
+      ['watchSpeedrun9', listed('speedrun', curvedRules)],
+      ['watchPractice8', listed('practice', taperedRules)],
+      ['watchSpeedrun8', listed('speedrun', taperedRules)],
+      ['watchPractice1', listed('practice', 1)],
+      ['watchSpeedrun7', listed('speedrun', safeRecoveryRules)],
+      ['watchBangkok7', listed('bangkok', safeRecoveryRules)],
+      ['watchSpeedrun6', listed('speedrun', reverseRules)],
+      ['watchBangkok6', listed('bangkok', reverseRules)],
+      ['watchSpeedrun5', listed('speedrun', forwardOnlyRules)],
+      ['watchBangkok5', listed('bangkok', forwardOnlyRules)],
+      ['watchSpeedrun4', listed('speedrun', firstNightRules)],
+      ['watchBangkok4', listed('bangkok', firstNightRules)],
+      ['watchSpeedrun3', listed('speedrun', routeRules)],
+      ['watchBus3', listed('bus', routeRules)],
+      ['watchSpeedrun2', listed('speedrun', originalRouteRules)],
+      ['watchBus2', listed('bus', originalRouteRules)],
     ])
-    const speedrun = best('speedrun'),
-      field = best('practice'),
-      bus = best('bus'),
-      legacy = best('speedrun', 1),
-      bike = best('bangkok')
     ui.records(speedrun, field, bus, legacy, earlier, bike)
     online.saved('watchSpeedrun', speedrun)
     online.saved('watchPractice', field)
@@ -418,7 +421,6 @@ function game(
         if (last && !playback) online.publish(last, 'results')
         break
       case 'records':
-        refreshRecords()
         show('records')
         break
       case 'controls':
