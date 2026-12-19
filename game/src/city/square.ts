@@ -69,19 +69,6 @@ export function cathedralSquare(city: District, signs: Lettering) {
       b.box(cap, x, 13.063, -350.161, 0.19, 0.075, 0.195)
     }
   }
-  for (const x of [-10.781, 29.24, 57.874, 80.145]) {
-    const z = x < 32 ? -353.908 : -333.55
-    spire(b, 0x9d764f, x, 12.06, z, 0.889, 0.401, 0.71)
-    spire(b, cap, x, 12.461, z, 0.517, 2.101, 0.289)
-    spire(b, iron, x, 14.556, z, 0.186, 2.432, 0.091)
-    for (let i = -1; i <= 1; i++) {
-      const h = i ? 16.386 : 17.088
-      const u = x + 0.642 * i
-      b.pole(iron, [x, 15.344, z], [u, h, z], 0.085, 0.106)
-      spire(b, 0xffbb60, u, h, z, 0.252, 0.562, 0.33)
-      spire(b, iron, u, h + 0.557, z, 0.392, 0.216, 0.067)
-    }
-  }
   for (let i = 0; i < 17; i++) {
     const z = -357 + i * 3.506
     b.box(limestone, 63.214, 12.226, z, 1.47, 1.027, 3.513)

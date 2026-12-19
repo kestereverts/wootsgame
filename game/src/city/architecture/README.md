@@ -19,4 +19,12 @@ The ballasted deck bears on transverse beams. The end plates line up with the ve
 
 The [street light baker](../../../assets/scripts/luxembourg.ts) reads the original plot dimensions, plaster colours and tree layout. Infill uses live shadows and the existing street probes. The trees in the courtyards are placed after the bake layout is generated. Keep decorative choices independent of the plot stream. Close details go in the district’s existing distance-limited batches, with simplified silhouettes in the bus mirrors.
 
+## Street lighting
+
+The [cast-iron posts](lamps.ts) take their proportions from [Rue du Marché-aux-Herbes](https://commons.wikimedia.org/wiki/File:Luxemburg,_die_Rue_du_March%C3%A9-aux-Herbes.jpg) and the [street view near the palace](https://www.intltravelnews.com/sites/default/files/Lux_ShoppingLuxCity.jpg). The [Place Guillaume II close-up](https://images.trvl-media.com/place/6077198/bf118164-817a-4dcf-9d6e-d402a0d9534d.jpg) shows the vented crown, rolled hood, glazing bars and curved stays. The municipal feature [Lumières sur la ville, pages 40–41](https://www.vdl.lu/sites/default/files/media/magazine/City_CITY2019_10-BD.pdf#page=40) shows a three-lantern standard and the hinged lid opened for maintenance.
+
+The [lantern](lantern.ts) uses an opaque opal diffuser with a warm source behind it. The material simulates the light on the adjoining metal. It adds no point lights, transparency pass or glow overlay. The main instanced meshes cast shadows and appear in the coach reflections. The finer fittings share their own meshes and use shorter visibility ranges. Ten posts shift along the pavement to clear furniture and trees. The square uses the same post with two additional arms.
+
+In the Line 10 recording, look to the right in chase view at 00:36.91 for the lantern and at 01:57.54 for the whole column. For a cab view along the bridge, press **C** and seek forward to 01:26.15.
+
 To inspect the route, choose **Practice → Line 10 → Watch**. Set the time before pressing **C** for the cab. Seeking backwards restores the automatic camera. Check the avenue at 01:43, the railway at 02:44–02:48, the roundhouse and café at 02:50 and the market at 03:04.

@@ -3,7 +3,6 @@ import {
   approach,
   avenue,
   bridgeEnd,
-  bridgeStart,
   elevation,
   offset,
   pointAt,
@@ -15,7 +14,7 @@ import {
 import { Batch, draw, only, type Site, shade } from '../world/mesh.ts'
 import { Branches, tree } from '../world/trees.ts'
 import { beyondCourt, plantCourts } from './architecture/sites.ts'
-import { type District, spire } from './district.ts'
+import type { District } from './district.ts'
 
 function valley(x: number, z: number) {
   const lip = -36 + 38 * smooth((z + 106) / 44) + 8 * smooth((z + 41) / 83) + 96 * smooth((-z - 128) / 92)
@@ -263,46 +262,4 @@ export function plant(city: District) {
       if (site) city.groups.push({ x: site[0], z: site[2], entity: e, radius: 180, range: 197, shadow: true })
     }
   }
-}
-
-export function lamps(city: District) {
-  const b = new Batch()
-  const iron = 0x293438
-  spire(b, iron, 0, 0, 0, 0.183, 0.638, 0.126)
-  spire(b, iron, 0, 0.638, 0, 0.108, 3.966, 0.053)
-  spire(b, 0x896443, 0, 0.671, 0, 0.139, 0.11, 0.14)
-  spire(b, iron, 0, 4.516, 0, 0.114, 0.204, 0.272, 6)
-  spire(b, 0xffbb60, 0, 4.713, 0, 0.241, 0.614, 0.337, 6)
-  for (let i = 0; i < 6; i++) {
-    const c = Math.cos((i * Math.PI) / 3),
-      s = Math.sin((i * Math.PI) / 3)
-    b.pole(iron, [c * 0.237, 4.69, s * 0.237], [c * 0.34, 5.34, s * 0.34], 0.024, 0.019, 4)
-  }
-  spire(b, iron, 0, 5.335, 0, 0.397, 0.247, 0.089, 6)
-  spire(b, iron, 0, 5.55, 0, 0.076, 0.228, 0.018, 6)
-  const sites: Site[] = []
-  for (const path of streets)
-    for (let d = 11; d < roadLength(path); d += 32.35) {
-      const p = pointAt(path, d)
-      const bridge = path === avenue && p.x >= bridgeStart && p.x <= bridgeEnd
-      for (const sign of [-1, 1]) {
-        if (path === avenue && sign === -1 && p.z >= 415 && Math.abs(p.x - 610) < 17) continue
-        if (path === approach && sign === 1 && p.z > -125 && p.z < 93) continue
-        if (path === avenue && p.x > 490 && p.x < 539 && p.z < 0 && p.z > -160 && sign === 1) continue
-        const pos = offset(p, sign * (bridge ? 7.51 : 7.18))
-        if (path === approach && p.z >= -43 && p.z < 84) continue
-        if (
-          roadDistance(pos.x, pos.z) < 7.04 ||
-          (sign === 1 &&
-            Math.min(
-              Math.hypot(pos.x - 5, pos.z - 112),
-              Math.hypot(pos.x + 43, pos.z + 156),
-              Math.hypot(pos.x - 612, pos.z - 421),
-            ) < 19)
-        )
-          continue
-        sites.push([pos.x, elevation(pos.x, pos.z) + 0.114, pos.z, 1, 1, p.h])
-      }
-    }
-  city.instance('Cast iron lamps', b, city.light.masonry, sites, true, city.detail)
 }
