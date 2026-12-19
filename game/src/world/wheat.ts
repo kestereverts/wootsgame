@@ -1,5 +1,5 @@
 import { type AppBase, type Entity, PIXELFORMAT_RGBA8, type StandardMaterial } from 'playcanvas'
-import { length, width } from '../simulation/field.ts'
+import { cropDensity, length, width } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { fieldHeight } from '../simulation/relief.ts'
 import { sceneAtlas } from './assets.ts'
@@ -151,7 +151,11 @@ export function crops(app: AppBase, m: Surfaces, layer: number, rear: number) {
           const a = x + 0.4 * (i + 0.5) + 0.043 * (random() - 0.5),
             b = z + 0.4 * (j + 0.5) + 0.052 * (random() - 0.5)
           const y = fieldHeight(a, b)
-          const height = 0.96 + 0.129 * random() + 0.055 * Math.sin(0.63 * a + 0.32 * b)
+          const height =
+            0.96 +
+            (cropDensity(a, b) - 0.84) * 0.81 +
+            0.129 * random() +
+            0.055 * Math.sin(0.63 * a + 0.32 * b)
           sites.push([a, y - 0.025, b, 1, height, (random() - 0.5) * 0.46])
           clumps.push([a, y - 0.056, b, 0.87 + 0.29 * clumpRandom(), height, Math.PI * clumpRandom()])
         }
@@ -226,7 +230,7 @@ ${
       if (clipped > 0.5) {
         let stub = min(1.0, t / 0.43);
         posW -= sway;
-        posW.y = modelMatrix[3].y + stub * (0.122 + 0.085 * seed);
+        posW.y = modelMatrix[3].y + select(-0.4, stub * (0.122 + 0.085 * seed), clipped > 0.9);
         uv.y = 1.0 - stub * 0.17;
         tint *= 1.38;
       }
@@ -234,7 +238,7 @@ ${
 `
     : `
       uv.x += floor(seed * 8.0) * 0.125;
-      posW.y -= 1.52 * clipped;
+      posW.y -= select(0.0, 1.65, clipped > 0.5);
       posW.y -= 0.24 * (1.0 - smoothstep(uniform.stalkReach - 8.0, uniform.stalkReach - 4.0, far));
 `
 }

@@ -1,8 +1,9 @@
 import { type AppBase, type ContainerResource, Entity, Quat, Vec3 } from 'playcanvas'
-import { cells, trailerX, trailerZ } from '../simulation/field.ts'
-import { dischargeTime, headerTime, pipeTime, type View } from '../simulation/harvest.ts'
+import { trailerX } from '../simulation/field.ts'
+import { dischargeTime, headerTime, pipeTime, truckStart, type View } from '../simulation/harvest.ts'
 import { centre, pivotHeight, runningGear } from '../simulation/suspension.ts'
 import { instrument } from './cab.ts'
+import { exhaust } from './exhaust.ts'
 import { discharge } from './grain.ts'
 
 const degrees = 180 / Math.PI
@@ -25,7 +26,9 @@ function part(root: Entity, name: string) {
 export function vehicles(app: AppBase, combine: ContainerResource, truck: ContainerResource, layer: number) {
   const vehicle = instance(app, 'Combine', combine, 0)
   const tractor = instance(app, 'Grain truck', truck, -0.005)
-  tractor.setPosition(trailerX, 0, trailerZ)
+  const axles = ['Tractor', 'Trailer'].flatMap((name) =>
+    [1, 2, 3].map((i) => part(tractor, `${name} axle ${i}`)),
+  )
   const header = part(vehicle, 'Header'),
     reel = part(vehicle, 'Reel'),
     pipe = part(vehicle, 'Pipe'),
@@ -62,13 +65,23 @@ export function vehicles(app: AppBase, combine: ContainerResource, truck: Contai
   const grainMeshes = [...(bin.render?.meshInstances ?? []), ...(load.render?.meshInstances ?? [])]
   // The empty tank is outside the mirror frustum until the chassis rolls into a turn.
   for (const mesh of grainMeshes) mesh.cull = false
+  const plume = exhaust(app, mounts)
   const pour = discharge(app)
   app.once('frameend', () => {
     for (const mesh of grainMeshes) mesh.cull = true
   })
-  let spin = 0,
+  let previousTruckZ = Number.NaN,
+    spin = 0,
     priming = true
   return (run: View, cab: boolean, dt: number) => {
+    if (run.truckZ !== previousTruckZ) {
+      previousTruckZ = run.truckZ
+      tractor.setPosition(trailerX, 0, run.truckZ)
+      for (const axle of axles) {
+        const radius = axle.getLocalPosition().y
+        axle.setLocalEulerAngles(((run.truckZ - truckStart) / radius) * degrees, 0, 0)
+      }
+    }
     vehicle.setPosition(run.x, 0, run.z)
     vehicle.setEulerAngles(0, -run.heading * degrees, 0)
     monitor(run, cab)
@@ -86,7 +99,7 @@ export function vehicles(app: AppBase, combine: ContainerResource, truck: Contai
     const raised = 0.66 + suspension.lift + (centre + 3.5) * suspension.pitch
     header.setLocalPosition(0, raised * (1 - work) + suspension.headerHeight * work, 0)
     header.setLocalEulerAngles(0, 0, (suspension.headerRoll * work + suspension.roll * (1 - work)) * degrees)
-    spin = (spin + (dt * 4.85 * run.header) / headerTime) % (Math.PI * 2)
+    spin = (spin + dt * run.reelSpeed) % (Math.PI * 2)
     if (run.phase === 'ready') spin = 0
     reel.setLocalEulerAngles(-spin * degrees, 0, 0)
     pipe.setLocalEulerAngles(0, (-90 * run.pipe) / pipeTime, 0)
@@ -99,14 +112,15 @@ export function vehicles(app: AppBase, combine: ContainerResource, truck: Contai
       item.setLocalEulerAngles(-w.angle * degrees, w.steer * degrees, 0)
     }
     const progress = run.unloaded / dischargeTime
-    const fill = (run.cutCells / cells) * (1 - progress)
+    const fill = run.fill
     bin.enabled = priming || fill > 0.002
     bin.setLocalScale(1, Math.max(0.001, fill), 1)
     load.enabled = priming || progress > 0
     load.setLocalScale(1, Math.max(0.001, progress), 1)
-    const active = run.phase === 'unloading'
+    const active = run.pouring
     if (active) pipe.getWorldTransform().transformPoint(outlet, pourAt)
     pour(pourAt, progress, active, priming)
+    plume(run, priming)
     priming = false
     return mounts.getWorldTransform().transformPoint(seat, eye)
   }

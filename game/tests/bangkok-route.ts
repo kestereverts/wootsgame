@@ -1,16 +1,18 @@
 import nightTrace from '../src/bangkok/night-v5.json'
 import { nightRules } from '../src/simulation/bangkok.ts'
+import { harvestRules, taperedRules } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { speedrunReplay } from './bus-route.ts'
 
 export const night = readReplay({ ...nightTrace, rules: nightRules })
-export function fullSpeedrun(line = speedrunReplay(), ride = night): Replay {
+export function fullSpeedrun(line = speedrunReplay(harvestRules), ride = night): Replay {
   const commands = [...line.commands]
   for (let i = 0; i < ride.commands.length; i += 2) {
     commands.push(line.ticks + (ride.commands[i] ?? 0), ride.commands[i + 1] ?? 0)
   }
   return {
     ...ride,
+    rules: line.rules >= taperedRules ? line.rules : ride.rules,
     mode: 'speedrun',
     ticks: line.ticks + ride.ticks,
     targetTick: line.targetTick,

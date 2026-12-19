@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { recordKey, time } from '../src/records.ts'
-import { hz } from '../src/simulation/harvest.ts'
+import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { inspect } from './preview.ts'
 import { fieldRun } from './route.ts'
 
 const folder = process.env.CAPTURES
 if (!folder) throw new Error('Set CAPTURES to the output directory')
 await mkdir(folder, { recursive: true })
-const replay = fieldRun(true)
+const replay = fieldRun(true, harvestRules)
 const poses = [
   [0, 'menu'],
   [10, 'chase'],
@@ -27,7 +27,8 @@ const poses = [
   [130, 'cab'],
   [155, 'cab'],
   [155, 'chase'],
-  [161, 'transfer'],
+  [161, 'chase'],
+  [164, 'transfer'],
 ] as const
 await inspect(
   async (page) => {
@@ -39,7 +40,7 @@ await inspect(
     for (const [seconds, view] of poses) {
       if (tick === 0 && seconds > 0) {
         await page.locator('#home [data-do=records]').click()
-        await page.locator('[data-do=watchLegacy]').click()
+        await page.locator('[data-do=watchPractice]').click()
       }
       const target = Math.round(seconds * hz)
       const next = view === 'cab' ? 1 : view === 'high' ? 2 : 0
@@ -78,7 +79,7 @@ await inspect(
           JSON.stringify({ quality: 'high', sound: false, music: false }),
         )
       },
-      { key: recordKey('speedrun', replay.seed, replay.rules), run: replay },
+      { key: recordKey(replay.mode, replay.seed, replay.rules), run: replay },
     )
   },
   true,

@@ -1,10 +1,21 @@
 import { type AppBase, Vec3 } from 'playcanvas'
-import { fenceX, fenceZ, trailerX } from '../simulation/field.ts'
+import { fenceX, fenceZ, postSpacing, railEnd, railX, trailerX } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
+import { fieldHeight } from '../simulation/relief.ts'
 import type { Surfaces } from './light.ts'
 import { Batch, draw, only, type Point, shade } from './mesh.ts'
 
 export function fence(app: AppBase, m: Surfaces, layer: number) {
+  const current = rails(app, m, layer, true)
+  const legacy = rails(app, m, layer, false)
+  return (curved: boolean) => {
+    current.wood.enabled = current.bolts.enabled = curved
+    legacy.wood.enabled = legacy.bolts.enabled = !curved
+  }
+}
+
+function rails(app: AppBase, m: Surfaces, layer: number, curved: boolean) {
+  const endZ = curved ? railEnd : fenceZ
   const random = stream(speedrunSeed, 'split rails')
   const timber = new Batch(),
     iron = new Batch(),
@@ -48,11 +59,16 @@ export function fence(app: AppBase, m: Surfaces, layer: number) {
   function line(x: number, z: number, dx: number, dz: number, count: number, nx: number, nz: number) {
     let previous: Point | undefined
     for (let i = 0; i <= count; i++) {
-      const a = x + i * dx,
-        c = z + i * dz,
-        gate = z === -fenceZ && dz === 0 && Math.abs(a - dx * 0.5 - trailerX) < 4.5
-      const top: Point = [a + random() * 0.044 - 0.022, 1.19 + 0.108 * random(), c + random() * 0.044 - 0.022]
-      beam([a, -0.06, c], top, 0.163, 0.167, 0xffddb4)
+      const c = z + i * dz
+      const a = curved && dz !== 0 ? railX(-nx, c) : x + i * dx
+      const height = fieldHeight(a, c)
+      const gate = z === -endZ && dz === 0 && Math.abs(a - dx * 0.5 - trailerX) < 4.5
+      const top: Point = [
+        a + random() * 0.044 - 0.022,
+        height + 1.19 + 0.108 * random(),
+        c + random() * 0.044 - 0.022,
+      ]
+      beam([a, height - 0.06, c], top, 0.163, 0.167, 0xffddb4)
       if (previous) {
         const tint = shade(gate ? 0xeed6aa : 0xffe6bd, 0.84 + random() * 0.16)
         for (const level of [0.46, 0.952]) {
@@ -84,9 +100,16 @@ export function fence(app: AppBase, m: Surfaces, layer: number) {
     }
   }
   for (const s of [-1, 1]) {
-    line(s * fenceX, -fenceZ, 0, 3, 44, -s, 0)
-    line(-fenceX, s * fenceZ, 4, 0, 22, 0, -s)
+    line(s * fenceX, -endZ, 0, postSpacing, (2 * endZ) / postSpacing, -s, 0)
+    const z = s * endZ
+    const left = curved ? railX(-1, z) : -fenceX
+    const right = curved ? railX(1, z) : fenceX
+    const count = Math.round((right - left) / 4)
+    line(left, z, (right - left) / count, 0, count, 0, -s)
   }
-  draw(app, 'Boundary and gate', timber.mesh(app, false, uv), m.timber)
-  only(draw(app, 'Rail coach bolts', iron.mesh(app), m.solid, false), layer)
+  const suffix = curved ? '' : ' (legacy)'
+  const wood = draw(app, `Boundary and gate${suffix}`, timber.mesh(app, false, uv), m.timber)
+  const bolts = draw(app, `Rail coach bolts${suffix}`, iron.mesh(app), m.solid, false)
+  only(bolts, layer)
+  return { wood, bolts }
 }

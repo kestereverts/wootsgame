@@ -11,7 +11,7 @@ import {
   TONEMAP_NONE,
   type Vec3,
 } from 'playcanvas'
-import { trailerX, trailerZ } from '../simulation/field.ts'
+import { trailerX } from '../simulation/field.ts'
 import { dischargeTime, type View } from '../simulation/harvest.ts'
 
 export type CameraMode = 'chase' | 'cab' | 'high'
@@ -117,7 +117,7 @@ export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: 
       cos = Math.cos(heading)
     if (mode === 'menu') {
       const a = 0.252 + Math.sin(time * 0.075) * 0.073
-      const range = aspect < 1 ? 20 : 16.5
+      const range = aspect < 1 ? 17 : 14
       camera.setPosition(
         run.x - range * Math.sin(a),
         3.68 + 0.26 * Math.cos(time * 0.12) + run.suspension.lift,
@@ -127,8 +127,8 @@ export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: 
       component.fov = aspect < 1 ? 65 : 46
     } else if (mode === 'transfer') {
       const t = run.unloaded / dischargeTime
-      camera.setPosition(trailerX - 10 + 6 * t, 6.45 + 1.35 * Math.sin(t * Math.PI), trailerZ + 9 - 14 * t)
-      camera.lookAt(trailerX + 2 * (1 - t), 2.82, trailerZ - 6 * t * t)
+      camera.setPosition(trailerX - 10 + 6 * t, 6.45 + 1.35 * Math.sin(t * Math.PI), run.truckZ + 9 - 14 * t)
+      camera.lookAt(trailerX + 2 * (1 - t), 2.82, run.truckZ - 6 * t * t)
       component.fov = 51
     } else if (cab) {
       camera.setPosition(eye)
@@ -142,7 +142,7 @@ export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: 
       const range = (high ? 11.7 : 15.6 - orbit * 1.32) * zoom
       camera.setPosition(
         run.x - range * sin,
-        (high ? 26 : 5.86 - orbit * 0.64) * zoom + run.suspension.lift * 0.6,
+        (high ? 26 : 5.86 - orbit * 0.64) * zoom + run.suspension.lift * 0.9,
         run.z + range * cos,
       )
       camera.setEulerAngles(high ? -57 : -7.9, -heading * degrees, 0)

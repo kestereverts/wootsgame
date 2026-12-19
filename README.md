@@ -31,7 +31,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, line up with the red truck on your left, extend the pipe with **Q** and brake with **Space**. At the bakery, press **E** to kneel and open the doors. Press **E** again to close when clear. In Bangkok, hold **W** to accelerate and tap **A** or **D** to pick a gap. Hold **E** under power for a wheelie. See [controls, records and replay](game/README.md).
+Open [localhost:5174](http://localhost:5174). Press **E** to lower the header and **W** to drive. Harvest 95%, then pull up with the red trailer on your left at the gate. Extend the pipe with **Q** and brake with **Space** when the ring turns green. At the bakery, press **E** to kneel and open the doors. Press **E** again to close when clear. In Bangkok, hold **W** to accelerate and tap **A** or **D** to pick a gap. Hold **E** under power for a wheelie. See [controls, records and replay](game/README.md).
 
 ## Run a prototype
 
@@ -67,15 +67,17 @@ The local, untracked woot reference book (`docs/WOOT.md`) collects stories and r
 
 ## The first run through Luxembourg
 
-It's early morning. A truck is parked by a field gate, a big bakery in Luxembourg City is expecting a delivery, and the bakers on the night shift are nearly ready to clock out.
+It's early morning. A truck waits at the field gate, a big bakery in Luxembourg City is expecting a delivery, and the bakers on the night shift are nearly ready to clock out.
 
 ### 1. The field
 
-You start behind the combine. Switch to the cab or the high view. From here you can see the full width of the cutter, the standing wheat and the truck waiting at the far end of the field.
+You start behind the combine. Switch to the cab or the high view. From here you can see the full width of the cutter, the standing wheat and the truck waiting on the left.
 
-Lower the header and cut a path through the wheat. Cut stalks stay cut, so every missed strip and every bit of overlap is visible in the stubble. Take the rows lengthways for fewer turns, or cut around the edges first to give yourself room to swing the combine around.
+Lower the header and cut a path through the wheat. Cut stalks stay cut, so every missed strip and every bit of overlap is visible in the stubble. Take the rows lengthways for fewer turns, or follow the curves along the fence. Turn on the grass at either end.
 
-Once you've harvested enough grain, pull alongside the truck and swing the unloading pipe over the trailer. As the grain pours in, the camera glides along the trailer to the truck cab. The speedrun currently cuts straight to the bus as soon as the load is in.
+The long rows cross a low ridge. The fence follows the wheat around the hill. A full cutter in tall wheat pulls the engine speed down. Skim the inside edge and the combine picks up speed, but you may need another pass to clear what you left behind.
+
+Finish towards the gate, with the truck on your left. Line up the pipe over the red trailer and stop. Grain pours into the trailer automatically. The last grain takes you straight to the bus.
 
 **Where you save time** — Plan the last pass as carefully as the first. Finish at the wrong end of the field and you'll spend precious seconds driving back over stubble.
 
@@ -111,9 +113,9 @@ The clock starts on your first driving or harvesting input. It continues through
 
 Compare each stop with your best run on the results screen, restart immediately or copy your result into the group chat.
 
-> **Speedrun · 09:40.592**
+> **Speedrun · 09:37.617**
 >
-> Wheat harvest 02:48.458 · Line 10 03:48.642 · Bangkok 03:03.492 · Close passes 110
+> Wheat harvest 02:45.483 · Line 10 03:48.642 · Bangkok 03:03.492 · Close passes 110
 
 Keep the field, traffic and passenger counts consistent between attempts. The first field uses a **95% harvest target** so nobody has to hunt for a stray patch of wheat. Show the remaining amount from the cab. If you get stuck, you can return to your last checkpoint with the clock still running.
 

@@ -10,13 +10,14 @@ function ramp(t: number) {
 
 for (let z = -fenceZ; z <= fenceZ; z++)
   for (let x = -fenceX; x <= fenceX; x++) {
-    const apron = ramp((49 - Math.abs(z)) / 13) * ramp((fenceX - Math.abs(x)) / 15)
+    const apron = ramp((48 - Math.abs(z)) / 19) * ramp((fenceX - x) / 22) * ramp((x + 24) / 23)
+    const ridge = 0.85 * Math.sin(0.089 * z + 0.034 * x) + 0.37 * Math.cos(0.083 * x - 0.048 * z)
     const swell = 0.216 * Math.sin(0.124 * x + 0.068 * z) + 0.153 * Math.sin(0.155 * z - 0.049 * x)
     const furrows =
       0.031 * Math.sin(0.25 * x + 1.052 * z) +
       0.018 * Math.sin(1.48 * x - 0.45 * z) +
       0.009 * Math.sin(0.97 * x + 1.86 * z)
-    ground[(z + fenceZ) * stride + x + fenceX] = apron * (swell + furrows)
+    ground[(z + fenceZ) * stride + x + fenceX] = apron * (ridge + 0.4 * swell + furrows)
   }
 
 // Use the same two triangles per metre as the terrain mesh. The diagonal runs NW to SE.

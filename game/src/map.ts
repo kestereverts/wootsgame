@@ -3,14 +3,19 @@ import {
   columns,
   fenceX,
   fenceZ,
+  headland,
   length,
+  meadowCell,
   pipeZ,
+  postSpacing,
+  railEnd,
+  railX,
   rows,
+  taper,
   trailerX,
-  trailerZ,
   width,
 } from './simulation/field.ts'
-import { pipeTime, type View } from './simulation/harvest.ts'
+import { pipeTime, taperedRules, type View } from './simulation/harvest.ts'
 
 export function fieldMap(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
@@ -22,15 +27,10 @@ export function fieldMap(canvas: HTMLCanvasElement) {
   if (!pixels) throw new Error('Missing map texture')
   const image = pixels.createImageData(columns, rows)
   const data = image.data
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = 255
-    data[i + 1] = 201
-    data[i + 2] = 92
-    data[i + 3] = 255
-  }
   ctx.translate(canvas.width / 2, canvas.height / 2)
   ctx.scale(2.42, 2.42)
-  let previous = -1,
+  let version = 0,
+    previous = -1,
     next = 0
   return (run: View) => {
     if (run.ticks > 0 && run.ticks < next && run.ticks >= next - 6) return
@@ -39,24 +39,55 @@ export function fieldMap(canvas: HTMLCanvasElement) {
     ctx.fillStyle = '#414e37'
     ctx.strokeStyle = '#abaf88'
     ctx.lineWidth = 0.64
-    ctx.fillRect(-fenceX, -fenceZ, 2 * fenceX, 2 * fenceZ)
-    ctx.strokeRect(-fenceX, -fenceZ, 2 * fenceX, 2 * fenceZ)
-    ctx.fillStyle = '#232f24'
-    ctx.fillRect(-width / 2, -length / 2, width, length)
-    if (previous !== run.cutCells) {
-      for (let i = 0; i < run.mask.length; i++) data[4 * i + 3] = run.mask[i] ? 0 : 255
+    if (run.curved) {
+      ctx.beginPath()
+      for (let z = -railEnd; z <= railEnd; z += postSpacing) ctx.lineTo(railX(1, z), z)
+      for (let z = railEnd; z >= -railEnd; z -= postSpacing) ctx.lineTo(railX(-1, z), z)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+    } else {
+      ctx.fillRect(-fenceX, -fenceZ, 2 * fenceX, 2 * fenceZ)
+      ctx.strokeRect(-fenceX, -fenceZ, 2 * fenceX, 2 * fenceZ)
+    }
+    if (run.version === taperedRules) {
+      const x = width / 2 + headland,
+        z = length / 2 + headland
+      ctx.fillStyle = '#665038'
+      ctx.beginPath()
+      ctx.moveTo(-x, -z)
+      ctx.lineTo(x - taper * (0.5 + z / length), -z)
+      ctx.lineTo(x + (taper * headland) / length, z)
+      ctx.lineTo(-x, z)
+      ctx.closePath()
+      ctx.fill()
+    }
+    if (previous !== run.cutCells || version !== run.version) {
+      version = run.version
+      for (let i = 0; i < run.mask.length; i++) {
+        const cell = run.mask[i]
+        if (cell === meadowCell) {
+          data[4 * i + 3] = 0
+          continue
+        }
+        const cut = cell === 255
+        data[4 * i] = cut ? 35 : 255
+        data[4 * i + 1] = cut ? 47 : 201
+        data[4 * i + 2] = cut ? 36 : 92
+        data[4 * i + 3] = 255
+      }
       pixels.putImageData(image, 0, 0)
       previous = run.cutCells
     }
     ctx.drawImage(crop, -width / 2, -length / 2, width, length)
     ctx.fillStyle = '#fff7e6'
-    ctx.fillRect(trailerX - 2, trailerZ - 9, 4, 3.8)
+    ctx.fillRect(trailerX - 2, run.truckZ - 9, 4, 3.8)
     ctx.fillStyle = run.aligned ? '#bce991' : '#f57446'
-    ctx.fillRect(trailerX - 2, trailerZ - 4.5, 4, 9)
+    ctx.fillRect(trailerX - 2, run.truckZ - 4.5, 4, 9)
     if (run.targetTick) {
       ctx.strokeStyle = run.aligned ? '#bce991' : 'white'
       ctx.lineWidth = 1.1
-      ctx.strokeRect(trailerX - 3, trailerZ - 5.5, 6, 11)
+      ctx.strokeRect(trailerX - 3, run.truckZ - 5.5, 6, 11)
     }
     ctx.save()
     ctx.translate(run.x, run.z)

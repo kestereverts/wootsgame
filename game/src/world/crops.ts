@@ -1,4 +1,5 @@
 import type { AppBase } from 'playcanvas'
+import { railEnd, railX } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { elevation } from './layout.ts'
 import type { Surfaces } from './light.ts'
@@ -56,14 +57,14 @@ export function verge(app: AppBase, m: Surfaces, layer: number) {
       const sites: Site[] = []
       const meadow = shape === blade
       for (let i = 0; i < (meadow ? 560 : 132); i++) {
-        const z = 130 * rng() - 65,
-          x = s * (42.8 + rng() * 2.58)
+        const z = 2 * railEnd * rng() - railEnd,
+          x = railX(s, z) + s * (rng() * 2.58 - 1.2)
         sites.push([x, elevation(x, z) - 0.009, z, 0.69 + 0.45 * rng(), 0.66 + 0.6 * rng(), rng() * 6.28])
       }
       if (s < 0) {
         for (let i = 0; i < (meadow ? 80 : 17); i++) {
           const x = -31.7 + 4 * rng(),
-            z = -66.72 + rng() * 0.58
+            z = -railEnd - 0.72 + rng() * 0.58
           sites.push([x, elevation(x, z), z, 0.65 + rng(), 0.86 + rng() * 0.7, rng() * 6.28])
         }
       }

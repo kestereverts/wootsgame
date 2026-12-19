@@ -27,7 +27,7 @@
     "bangkok/model.py": "cc9ff2ab0fef5116ae824148c192c2c9dfe4740a523d941387c4dfbbd4b233ab",
     "bangkok/scooter.py": "6aa19865e8e38bee97af1308b2a323efb93010ae62e6749d593ddb2b64a6d4ab",
     "bangkok/streetkit.py": "34bce603dd046ab98cad19ff4b165bf3e456382db65bba30a4a77f7e67f91a78",
-    "build.py": "f6538eda80f59ef451903ec0382953b059b2ce367d2c3b60d52941f5b0aaeeab",
+    "build.py": "c3c1ed212713c784fd003d734c3a9a7a33bc1db6814b30848b472e0e8c812148",
     "bus/cab.py": "6bb2d68c863f4adbe4b7249363cf6265ec7049f472b9e5e2189b343e1ad673b4",
     "bus/check.py": "3529529437cdbf627b811d1b213e0e8aab73a60fbb938108bc731076244e5787",
     "bus/depot.py": "29c05f456437dfbde57c7fafd6ea55effbd7aca9ae05d97363dc8c7368fd2b21",
@@ -54,7 +54,7 @@
     "machinery.py": "3763b8992862adf638221d5ef7a4109fb5ab57f19155d77cd0db04ab24c147fa",
     "occlusion.py": "0f02034912b129fb6cd753ea8ae634cdf131dc6e349ef9c62437147ec54182a7",
     "people.py": "84551f7648920e3b8147561b9649a680b09ddb693128e429145137744a52dd64",
-    "vehicles.py": "1a44e14ac4c45a84b9254e4c80c0f36a0e6a001fd683f80f52f585dc0526db6a"
+    "vehicles.py": "ca9c2bf419dfd8802e47fb1e5dde30230fbd690614478ad3cedd7f3c011442d9"
   },
   "assets": [
     {
@@ -295,7 +295,7 @@
     },
     {
       "source": "assets/blender/truck.blend",
-      "sourceSha256": "377e0033b697a832ebb7dc12bfa0ad82e4c0c022f76cd695381ca6b85c3579c4",
+      "sourceSha256": "7aba318f7105df7a30326c540d0f6cfbdc3fc9a1b73ace19b561718d34e2f3dc",
       "origin": "Original for woot's game, Blender 5.3.1",
       "usage": "Project-owned artwork",
       "export": "public/models/truck.glb.gz",
@@ -303,13 +303,19 @@
       "nodes": [
         "Load",
         "Tractor",
-        "Trailer"
+        "Tractor axle 1",
+        "Tractor axle 2",
+        "Tractor axle 3",
+        "Trailer",
+        "Trailer axle 1",
+        "Trailer axle 2",
+        "Trailer axle 3"
       ],
       "triangles": 17764,
-      "glbBytes": 746856,
-      "glbSha256": "0b49d7c9f36ec4021a2a3ed724992b79040c9c3e4658c20d702953a42b39ad5d",
-      "sha256": "30d95274e0288076630e2c87521f1808ab6fcc049fde28cdbe25093778d88283",
-      "bytes": 136956
+      "glbBytes": 699492,
+      "glbSha256": "f502f2ec988cd98fc530ba9e2467334daebd4231567e55f0e7aab322758e38ea",
+      "sha256": "2a2293bd4d3dfe76993cb45ceb699ce24d881b7f859241c985bc1d7570a4a9df",
+      "bytes": 109649
     },
     {
       "source": "assets/textures/asphalt_02_diff_1k.jpg",
@@ -769,14 +775,14 @@
       "inputs": {
         "src/world/layout.ts": "06bed10fdfbf6fe2c11ce08ce7701f0c1767cdb8794edac91c8b3312d104036a",
         "src/simulation/random.ts": "b3f6badd9df9190f56211797cfefc4be5b84e27df0914482d924dd34c00d4ec0",
-        "src/simulation/relief.ts": "638e85025b7d7a7a40d1fe212ab923dbcfc1ca2eb76ee7e071a275b3250f20c7",
-        "src/simulation/field.ts": "4690c8cce4cba669c5b01e9f90fbc5fcf0ad72492eeb609650eb86a41db1f903"
+        "src/simulation/relief.ts": "4bb70915502ca5c2f3c856041dd7683c16576f11d2bf7893e8d8f25c98592f34",
+        "src/simulation/field.ts": "e952186ec646d322f73a6edf4456904d9121588c8e3627d02eff6f0bbbbfc8a5"
       },
       "origin": "Seeded Gutland height field, trees, farm and sunrise",
       "usage": "Project-owned artwork",
       "export": "public/valley.bin.gz",
-      "sha256": "a28ea0ba02dc63f23ceda2887e405c0d6afcadd7d4af41ac33f2917d9ef58674",
-      "bytes": 45367
+      "sha256": "e20269e0f50c4e9de5093de08abc592cb9a0f5991859b10fe615b9628ba5d6fe",
+      "bytes": 45330
     },
     {
       "source": "assets/scripts/luxembourg.ts",

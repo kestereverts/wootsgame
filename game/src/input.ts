@@ -1,4 +1,4 @@
-import { Brake, command, Header, Horn, Pipe, Recover } from './simulation/commands.ts'
+import { Brake, command, Header, Horn, Nitros, Pipe, Recover } from './simulation/commands.ts'
 
 export type Device = 'keyboard' | 'pad' | 'touch'
 export type Shortcut =
@@ -31,7 +31,12 @@ const keys: Record<string, string> = {
   ShiftLeft: 'glance',
   ShiftRight: 'glance',
 }
-const actions: Record<string, number> = { header: Header, pipe: Pipe, recover: Recover, horn: Horn }
+const actions: Record<string, number> = {
+  header: Header,
+  pipe: Pipe,
+  recover: Recover,
+  horn: Horn,
+}
 const shortcuts: Record<string, Shortcut> = {
   Escape: 'back',
   KeyP: 'pause',
@@ -66,6 +71,7 @@ export function controls(
   let padLook = 0
   let gamepadsBlocked = false
   let padGlance = false,
+    padNitros = false,
     padLift = false
   let queued = 0,
     padDrive = 0,
@@ -174,7 +180,7 @@ export function controls(
     for (const button of document.querySelectorAll('[data-control].held')) button.classList.remove('held')
     queued = padDrive = padTurn = 0
     padBrake = false
-    padGlance = padLift = false
+    padGlance = padLift = padNitros = false
     waitForRelease = true
   }
   function gamepads() {
@@ -198,7 +204,7 @@ export function controls(
     if (!pad) {
       previous = padDrive = padTurn = padLook = 0
       padBrake = false
-      padGlance = padLift = false
+      padGlance = padLift = padNitros = false
       return
     }
     let buttons = 0
@@ -236,6 +242,7 @@ export function controls(
     padBrake = Boolean(buttons & 2)
     padGlance = !!(buttons & 2048)
     padLift = !!(buttons & 1)
+    padNitros = !!(buttons & 32)
     if (pressed & 1) queued |= Header
     if (pressed & 4) queued |= Pipe
     if (pressed & 16) queued |= Recover
@@ -251,15 +258,15 @@ export function controls(
   function sample(leg: 'field' | 'city' | 'bangkok') {
     const drive = active('drive') - active('reverse') || padDrive
     const steer = active('right') - active('left') || padTurn
-    const data = command(
-      drive,
-      steer,
-      (leg === 'bangkok'
-        ? (queued & ~Pipe) | (active('header') || padLift ? Header : 0)
-        : leg === 'city'
-          ? queued
-          : queued & ~Horn) | (active('brake') || padBrake ? Brake : 0),
-    )
+    let flags = queued
+    if (leg === 'field') {
+      flags &= ~Horn
+      if (active('horn') || active('nitros') || padNitros) flags |= Nitros
+    } else if (leg === 'bangkok') {
+      flags &= ~Pipe
+      if (active('header') || padLift) flags |= Header
+    }
+    const data = command(drive, steer, flags | (active('brake') || padBrake ? Brake : 0))
     queued = 0
     return data
   }

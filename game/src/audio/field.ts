@@ -1,5 +1,4 @@
 import { Brake, throttle } from '../simulation/commands.ts'
-import { cells } from '../simulation/field.ts'
 import { dischargeTime, headerTime, hz, pipeTime, type View } from '../simulation/harvest.ts'
 import { cropFlow, follow, unit } from './drive.ts'
 import { cues, type Stage } from './voices.ts'
@@ -26,6 +25,7 @@ export function harvest(stage: Stage) {
   let header = 0,
     pipe = 0,
     target = false,
+    boosting = false,
     unloading = false,
     down = false,
     extended = false
@@ -33,11 +33,15 @@ export function harvest(stage: Stage) {
   return (t: number, run: View, input: number, inside: boolean) => {
     const dt = (run.ticks - previous) / hz
     const moving = Math.abs(run.speed)
-    const auger = run.phase === 'unloading'
+    const boost = run.boosting
+    if (boost && !boosting) stage.shot(t, cues.start.dump, 0.26, 1.52, -0.15)
+    if (!boost && boosting) stage.shot(t, cues.start.dump, 0.16, 0.79, 0.14)
+    boosting = boost
+    const auger = run.pouring
     const knives = run.header / headerTime
     const lift = run.header > 0 && run.header < headerTime
     const swing = run.pipe > 0 && run.pipe < pipeTime
-    const driving = input & Brake || auger ? 0 : Math.abs(throttle(input))
+    const driving = input & Brake || run.phase === 'unloading' ? 0 : Math.abs(throttle(input))
     const acceleration = dt ? unit((moving - speed) / (dt * 2.6)) : 0
     const feed = flow(run.cutCells, dt)
     const load = unit(
@@ -45,12 +49,19 @@ export function harvest(stage: Stage) {
         0.46 * acceleration +
         0.23 * knives +
         0.37 * feed +
-        (0.11 * run.cutCells) / cells +
+        (0.11 * run.cutCells) / run.area +
         (auger ? 0.69 : 0) +
         (lift || swing ? 0.16 : 0),
     )
     const governor = Math.max(knives, auger ? 0.86 : 0, 0.47 * driving + (0.37 * moving) / 7.5)
-    const targetRpm = 850 + 1090 * governor - feed * 51 - acceleration * 67 + (swing ? 65 : 0)
+    const targetRpm =
+      850 +
+      1090 * governor +
+      (boost ? 740 * driving : 0) -
+      feed * 51 -
+      run.workload * 125 -
+      acceleration * 67 +
+      (swing ? 65 : 0)
     rpm = follow(rpm, targetRpm, dt, rpm < targetRpm ? 0.31 : 0.55)
     const revs = rpm + 5.2 * Math.sin(t * 3.14) + 3.1 * Math.sin(t * 5.1)
     const spin = unit((rpm - 940) / 795)
@@ -59,8 +70,13 @@ export function harvest(stage: Stage) {
     work(t, spin * (0.195 + 0.113 * load) * (inside ? 0.46 : 1), revs / 1920)
     cab(t, (inside ? 0.412 : 0.219) * spin, revs / 1840)
     diesel(t, 0.165 + 0.184 * load, revs / 1800)
-    stage.turbo(t, 0.042 * load, 0.4 + revs / 2800 + load * 0.07, 0.23)
-    spinPhase = (spinPhase + dt * 4.85 * knives) % (2 * Math.PI)
+    stage.turbo(
+      t,
+      0.042 * load + (boost ? 0.14 * driving : 0),
+      0.4 + revs / 2800 + load * 0.07,
+      boost ? 0.07 : 0.23,
+    )
+    spinPhase = (spinPhase + dt * run.reelSpeed) % (2 * Math.PI)
     const bat = Math.cos(6 * spinPhase)
     reel(t, knives * (0.086 + feed * 0.057) * (1 + 0.19 * bat), 0.53 + 0.46 * knives, 0.047)
     straw(t, 0.099 * feed * (1 + 0.22 * bat), 0.74 + 0.27 * feed, 0.041)

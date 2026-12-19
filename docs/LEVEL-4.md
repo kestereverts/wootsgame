@@ -49,7 +49,7 @@ These are game measurements. The bike uses a balance assist, low-speed steering 
 
 ## Timing and replay
 
-The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. New runs use rules 7. Personal bests from [rules 4](../game/src/bangkok/night-v4.json), 5 and 6 still play with their original controls, traffic and recovery positions in both practice and the full speedrun.
+The [rules 5 recording](../game/src/bangkok/night-v5.json) contains 137 command changes. An offline search selected digital inputs at 125 ms intervals. Traffic and railways restart at local tick zero, independent of the preceding jobs. The [browser check](../game/tests/bangkok-browser.ts) re-enters those commands through the live keyboard adapter. Bangkok practice uses rules 7. The rules 8 and 9 speedruns keep those bike controls and change the harvest. Personal bests from [rules 4](../game/src/bangkok/night-v4.json), 5 and 6 still play with their original controls, traffic and recovery positions in both practice and the full speedrun.
 
 The [keyboard regression](../game/tests/bangkok-browser.ts) starts from rest on the speedrun seed. Hold W and E at tick 0, release E at 120 and hold D from 575 to 743. At 1,180 the rider is pinned against the median at 179.238 m. Switch to S and A for 600 ticks and then W for 500. The rider passes 220 m without a recovery. With rules 5, S only applied the brakes. A [second trace](../game/tests/bangkok.test.ts) backs up in Talat Noi and finishes in 23,179 ticks under three render schedules.
 
@@ -64,7 +64,7 @@ The [rules 6 recovery recording](../game/tests/fixtures/bangkok-recovery-v6.json
 | Yaowarat | 6.0 km | 18,989 | 2:38.242 |
 | Talat Noi | 7.2 km | 22,019 | 3:03.492 |
 
-The ride has 110 close passes, zero impacts and a 15.304 m wheelie. Speed peaks at 171.1 km/h and the maximum bank is 37.5°. Time alone decides a personal best. The full speedrun ends at **9:40.592**. A head-on collision returns the rider to a clear spot behind them on the left. Other contact costs speed. There is no separate damage score or time limit.
+The ride has 110 close passes, zero impacts and a 15.304 m wheelie. Speed peaks at 171.1 km/h and the maximum bank is 37.5°. Time alone decides a personal best. The rules 8 reference speedrun ends at **9:37.617**. The rules 7 recording finishes in **9:40.592**. A head-on collision returns the rider to a clear spot behind them on the left. Other contact costs speed. There is no separate damage score or time limit.
 
 ![Stalls under the finish gate at Talat Noi.](art-direction/bangkok-market.webp)
 

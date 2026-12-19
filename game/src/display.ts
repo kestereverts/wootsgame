@@ -6,8 +6,8 @@ import { channels, type Settings, time } from './records.ts'
 import { districts, finishLine } from './simulation/avenue.ts'
 import type { RideView } from './simulation/bangkok.ts'
 import { type BusView, revs } from './simulation/bus.ts'
-import { cells, trailerX, trailerZ } from './simulation/field.ts'
-import { dischargeTime, type View } from './simulation/harvest.ts'
+import { trailerX } from './simulation/field.ts'
+import { burstRules, dischargeTime, hz, type View } from './simulation/harvest.ts'
 import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
@@ -42,14 +42,14 @@ function lookup(words: Text, key: string | undefined) {
   return words[key as keyof Text]
 }
 
-function hint(run: View, t: Text) {
+function hint(run: View, t: Text, device: Device) {
   if (run.phase === 'unloading') return ''
   if (run.impact && run.ticks - run.impact < 240) return t.hit
   if (run.targetTick) {
-    if (!run.pipeOut) return t.extend
-    if (run.aligned) return t.stop
-    if (Math.hypot(run.x - trailerX, run.z - trailerZ) > 18) return t.reach
-    return t.aim
+    if (Math.hypot(run.x - trailerX, run.z - run.truckZ) > 24) return t.reach
+    if (!run.pipeOut) return device === 'touch' ? t.extend : `${device === 'pad' ? 'X' : 'Q'} · ${t.extend}`
+    if (!run.aligned) return t.aim
+    return device === 'touch' ? t.stop : `${device === 'pad' ? 'B' : 'Space'} · ${t.stop}`
   }
   if (!run.headerDown && run.phase !== 'ready') return t.ready
   if (run.phase === 'ready') return t.goal
@@ -96,6 +96,12 @@ export function display(settings: Settings) {
   const header = element('header'),
     pipe = element('pipe'),
     harvester = element('harvester')
+  const control = element('nitros')
+  if (!(control instanceof HTMLButtonElement)) throw new Error('Missing NITROS button')
+  const nitrosButton = control
+  const nitrosKey = element('nitrosKey'),
+    nitrosTime = element('nitrosTime'),
+    nitrosFill = element('nitrosFill')
   const label = element('watching')
   const secondaryKey = element('secondaryKey')
   const cameraKeys = document.querySelectorAll<HTMLElement>('[data-do=camera] kbd')
@@ -320,6 +326,24 @@ export function display(settings: Settings) {
     device: Device = 'keyboard',
     ride: RideView | null = null,
   ) {
+    const showNitros = !bus && !ride && run.version >= burstRules
+    if (nitrosButton.hidden === showNitros) nitrosButton.hidden = !showNitros
+    if (showNitros) {
+      const remainingTicks = run.nitrosLeft
+      const firing = run.boosting
+      const disabled = replay || !remainingTicks
+      if (nitrosButton.disabled !== disabled) nitrosButton.disabled = disabled
+      nitrosButton.classList.toggle('firing', firing)
+      nitrosButton.classList.toggle('spent', !remainingTicks)
+      const hideKey = replay || device === 'touch' || !remainingTicks
+      if (nitrosKey.hidden !== hideKey) nitrosKey.hidden = hideKey
+      write(nitrosKey, device === 'pad' ? 'RB' : 'F')
+      write(
+        nitrosTime,
+        remainingTicks ? `${(Math.ceil((remainingTicks * 10) / hz) / 10).toFixed(1)} s` : t.empty,
+      )
+      nitrosFill.style.transform = `scaleX(${remainingTicks / run.nitrosCapacity})`
+    }
     playing.classList.toggle('city', !!bus && !ride)
     playing.classList.toggle('night', !!ride)
     if (ride) {
@@ -393,11 +417,12 @@ export function display(settings: Settings) {
       drawLine(bus)
       return
     }
-    const pouring = run.phase === 'unloading'
-    if (playing.classList.contains('pouring') !== pouring) playing.classList.toggle('pouring', pouring)
-    const fraction = pouring ? run.unloaded / dischargeTime : run.cutCells / cells
+    const parked = run.phase === 'unloading'
+    const transferring = parked || run.unloaded > 0
+    if (playing.classList.contains('pouring') !== parked) playing.classList.toggle('pouring', parked)
+    const fraction = transferring ? run.unloaded / dischargeTime : run.cutCells / run.area
     write(timer, time(run.ticks))
-    write(objective, pouring ? t.transfer : mode === 'speedrun' ? t.harvest : t.practice)
+    write(objective, transferring ? t.transfer : mode === 'speedrun' ? t.harvest : t.practice)
     write(percent, `${Math.floor(fraction * 100)}%`)
     fill.value = fraction
     const kmh = Math.abs(run.speed) * 3.6
@@ -407,7 +432,7 @@ export function display(settings: Settings) {
     write(header, run.headerDown ? t.down : t.up)
     write(pipe, run.pipeOut ? t.out : t.in)
     write(harvester, run.headerDown ? t.raise : t.lower)
-    write(tip, replay ? '' : hint(run, t))
+    write(tip, replay ? '' : hint(run, t, device))
     drawMap(run)
   }
   localize()

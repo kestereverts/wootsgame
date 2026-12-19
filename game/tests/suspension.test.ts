@@ -8,7 +8,7 @@ import { runningGear, suspend } from '../src/simulation/suspension.ts'
 import reference from './fixtures/harvest-v1.json'
 
 test('accelerating lifts the nose, braking dives and the machine settles on level ground', () => {
-  const run = new Harvest()
+  const run = new Harvest(undefined, 1)
   run.x = 0
   run.z = 56
   run.seatWheels()
@@ -38,7 +38,7 @@ test('steady cornering loads the outside tyres and the grain tank compresses all
 })
 
 test('the v1 trace keeps hubs on the soil and the knife above the furrows on every tick', () => {
-  const run = new Harvest(),
+  const run = new Harvest(undefined, 1),
     playback = new Playback(readReplay(reference))
   let pitch = 0,
     roll = 0,

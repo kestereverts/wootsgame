@@ -20,7 +20,7 @@ import {
   reverseRules,
 } from '../src/simulation/bangkok.ts'
 import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
-import { hz } from '../src/simulation/harvest.ts'
+import { harvestRules, hz, taperedRules } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
 import { speedrunSeed, stream } from '../src/simulation/random.ts'
 import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
@@ -496,4 +496,15 @@ test('The same train collision finishes with separate rules 6 and 7 scores and r
   expect(readReplay(current)).toEqual(current)
   for (const mode of ['speedrun', 'bangkok'] as const)
     expect(recordKey(mode, speedrunSeed)).not.toBe(recordKey(mode, speedrunSeed, recovery.rules))
+}, 15000)
+
+test('Connected replays keep each Gutland rules version and its own record key', () => {
+  const keys = new Set<string>()
+  for (let version = taperedRules; version <= harvestRules; version++) {
+    const run = fullSpeedrun(speedrunReplay(version))
+    expect(run.rules).toBe(version)
+    expect(readReplay({ ...run, mode: 'campaign' })).toEqual(run)
+    keys.add(recordKey(run.mode, run.seed, run.rules))
+  }
+  expect(keys.size).toBe(harvestRules - taperedRules + 1)
 }, 15000)

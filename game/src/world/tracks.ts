@@ -1,5 +1,5 @@
 import { ADDRESS_CLAMP_TO_EDGE, type AppBase, FILTER_LINEAR, PIXELFORMAT_R8, Texture } from 'playcanvas'
-import { fenceX, fenceZ } from '../simulation/field.ts'
+import { fenceX, fenceZ, trailerX } from '../simulation/field.ts'
 import type { View } from '../simulation/harvest.ts'
 import type { Surfaces } from './light.ts'
 
@@ -55,7 +55,12 @@ export function wheelMarks(app: AppBase, m: Surfaces) {
   }
 
   function trace(run: View) {
-    if (run.phase !== 'driving' || run.speed === 0) return
+    if (run.phase !== 'driving') return
+    if (run.truckSpeed > 0) {
+      stamp(trailerX - 1.032, run.truckZ - 6.274, 0, run.truckZ / 0.516, 0.2)
+      stamp(trailerX + 1.032, run.truckZ - 6.274, 0, run.truckZ / 0.516, 0.2)
+    }
+    if (run.speed === 0) return
     const c = Math.cos(run.heading),
       s = Math.sin(run.heading)
     for (const w of run.suspension.wheels) {
@@ -73,15 +78,10 @@ export function wheelMarks(app: AppBase, m: Surfaces) {
     values.fill(0)
     dirty = true
   }
-  function opening(x: number, z: number) {
-    clear()
-    for (let a = z; a < 50; a += 0.04)
-      for (const side of [-1.51, 1.51]) stamp(x + side, a, 0, (50 - a) / 1.043, 0.49)
-  }
   function upload() {
     if (!dirty) return
     map.upload()
     dirty = false
   }
-  return { trace, clear, opening, upload }
+  return { trace, clear, upload }
 }

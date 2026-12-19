@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
-import { dischargeTime, hz } from '../src/simulation/harvest.ts'
+import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
 import { checkLowPace, checkStalls } from './pace.ts'
@@ -60,7 +60,7 @@ function countTriangles() {
 
 const bike = process.argv.includes('bangkok')
 const city = process.argv.includes('bus') || bike
-const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true)
+const replay = bike ? night : city ? busReplay(!!process.env.LONG) : fieldRun(true, harvestRules)
 const settings = process.argv[2] ?? 'high'
 if (!['low', 'medium', 'high'].includes(settings)) throw new Error('Invalid preset')
 const checkPace = checkLowPace(settings)
@@ -221,12 +221,12 @@ await inspect(async (page) => {
         }
         app.timeScale = rate
         app.on('frameend', sample)
-        if (!city) document.querySelector<HTMLButtonElement>('[data-do=watchLegacy]')?.click()
+        if (!city) document.querySelector<HTMLButtonElement>('[data-do=watchPractice]')?.click()
         if (cabOnly) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
       })
     },
     {
-      transfer: (replay.ticks - dischargeTime) / hz,
+      transfer: (replay.commands.at(-2) ?? replay.ticks) / hz + 1,
       rate: Number(process.env.RATE ?? 1),
       city,
       bike,
