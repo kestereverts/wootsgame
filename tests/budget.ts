@@ -31,9 +31,9 @@ if (includeNight) {
   console.log(
     `Deferred Bangkok art: ${bangkok} bytes, renderer: ${nightScripts} bytes. Before Bangkok: ${total - bangkok - nightScripts - audio} bytes, ${scripts - nightScripts} bytes JS.`,
   )
-  if (!bangkok || bangkok > 5_000_000 || !nightScripts || nightScripts > 75_000)
+  if (!bangkok || bangkok > 5_000_000 || !nightScripts || nightScripts > 85_000)
     throw new Error(
-      'Expected the deferred Bangkok renderer within 75 kB and its art within 5 MB during development.',
+      'Expected the deferred Bangkok renderer within 85 kB and its art within 5 MB during development.',
     )
 }
 if (

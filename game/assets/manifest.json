@@ -715,7 +715,7 @@
         "src/bangkok/geometry.ts": "4a87d82aeea19503e7ef40052028dfc8641717d1eccf46e8b91a5218a37bdb27",
         "src/bangkok/finishes.ts": "745bfb84d362b2a820f42101506f4464249f21ee14307db6b6199639aa7c3dad",
         "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
-        "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea"
+        "src/simulation/avenue.ts": "e159591110bda0ed861098a28cff4da07970aea7bc6107cce6e6b8cd907f287e"
       },
       "origin": "Procedural Bangkok crossing hardware",
       "usage": "Project-owned artwork",
@@ -756,7 +756,7 @@
         "src/bangkok/geometry.ts": "4a87d82aeea19503e7ef40052028dfc8641717d1eccf46e8b91a5218a37bdb27",
         "src/bangkok/finishes.ts": "745bfb84d362b2a820f42101506f4464249f21ee14307db6b6199639aa7c3dad",
         "src/world/mesh.ts": "6a83f2331ed36072222609659bd13ac4ecb943e374a3473ad25fbe983961207e",
-        "src/simulation/avenue.ts": "27d0660adf6a24560c99151ec3e69a2b29572673f8d44c9bc9febdefc432f6ea",
+        "src/simulation/avenue.ts": "e159591110bda0ed861098a28cff4da07970aea7bc6107cce6e6b8cd907f287e",
         "src/simulation/random.ts": "b3f6badd9df9190f56211797cfefc4be5b84e27df0914482d924dd34c00d4ec0"
       },
       "origin": "Procedural Bangkok street furniture, tuk-tuk and planting",

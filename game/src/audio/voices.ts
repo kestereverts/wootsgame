@@ -1,5 +1,6 @@
 import cues from '../../assets/audio/cues.json'
 import type { BusCamera } from '../city/cameras.ts'
+import type { FootContact } from '../city/foot-contact.ts'
 import { mixLevels, type Settings } from '../records.ts'
 import { hz } from '../simulation/harvest.ts'
 import { stream } from '../simulation/random.ts'
@@ -80,13 +81,6 @@ function layer(out: AudioNode, bank: Bank, clip?: Clip, position?: number, phase
     lastLevel = 0
   }
   return { move, stop }
-}
-
-export type FootContact = {
-  support: 'pavement' | 'road' | 'sill' | 'floor'
-  x: number
-  y: number
-  z: number
 }
 
 export function stage(
@@ -213,15 +207,6 @@ export function stage(
       step.locate(t, contact.x, contact.y, contact.z)
       const distance = ear.distance(contact.x, contact.y, contact.z)
       play(step.input, shoe, t, volume / (1 + 0.058 * Math.max(0, distance - 2)), rate)
-    } else if (
-      front &&
-      rear &&
-      (clip === bank.heel || clip === bank.step || clip === bank.sole || clip === bank.shuffle)
-    ) {
-      // The unfeatured rider cues encode their door in the original pan value.
-      const door = x > 0.25 ? front : rear
-      const step = clip === bank.heel ? bank.threshold : clip === bank.shuffle && x > 0 ? bank.pavement : clip
-      door.shot(t, step, volume, rate)
     } else play(effects, clip, t, volume, rate, x)
   }
   function warning(t: number, strength: number) {

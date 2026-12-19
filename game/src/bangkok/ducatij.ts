@@ -404,10 +404,6 @@ function panels(
   return draw
 }
 
-function frontCompression(bike: { readonly frontCompression: number } | { readonly fork: number }) {
-  return 'frontCompression' in bike ? bike.frontCompression : bike.fork
-}
-
 function monoshock(bike: Entity, body: Entity, swing: Entity) {
   const shock = part(bike, 'Monoshock')
   const spring = part(shock, 'Shock spring')
@@ -512,7 +508,7 @@ export async function ducatij(
     bank.setLocalEulerAngles(0, 0, -b.lean * degrees)
     lift.setLocalEulerAngles(b.pitch * degrees, 0, 0)
     body.setLocalPosition(0, -b.rear, 0)
-    const compression = frontCompression(b)
+    const compression = b.frontCompression
     const attitude = (b.rear - compression) / axleSpan
     body.setLocalEulerAngles(attitude * degrees, 0, 0)
     // The clevis follows the sprung frame while the wheel axle stays at the hub.
@@ -653,7 +649,7 @@ export function director(lights: Lights, camera: Entity) {
     if (mode === 'cab') {
       camera.setPosition(eye)
       camera.setEulerAngles(
-        -14.2 + lift * 22 + (b.rear - frontCompression(b)) * 14,
+        -14.2 + lift * 22 + (b.rear - b.frontCompression) * 14,
         -(b.heading + look) * degrees - b.yawRate * 3.1,
         -b.lean * 21.5,
       )
@@ -689,7 +685,7 @@ export function director(lights: Lights, camera: Entity) {
       const pivotX = x + 0.7 * sine
       const pivotZ = z - 0.7 * cosine
       const range = scale * (scenic ? 3.29 : high ? 7.46 : 4.15 + v * 0.39 - 0.57 * settle)
-      const compression = 0.44 * frontCompression(b) + 0.23 * b.rear
+      const compression = 0.44 * b.frontCompression + 0.23 * b.rear
       const y = high ? 5.83 : scenic ? 1.09 : 2.045 + 0.28 * v - 0.725 * settle - compression
       let cx = pivotX - Math.sin(angle) * range
       if (Math.abs(x) > 1.65 && Math.sign(x) * cx < 1.38) cx = Math.sign(x) * 1.38

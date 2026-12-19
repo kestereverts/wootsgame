@@ -1,6 +1,6 @@
 # Ducatij 404 R · Bangkok practice
 
-Select **Practice → Bangkok**. The large card starts rules 14. **Watch** runs the original demonstration under its recorded rules. The speedrun still uses rules 13 and its rules 7 bike.
+Select **Practice → Bangkok**. The large card starts rules 14. **Watch** runs the original demonstration under its recorded rules. Speedrun rules 16 use this bike. Speedrun rules 7 through 13 keep the rules 7 bike.
 
 ## Riding
 
