@@ -35,6 +35,7 @@ await inspect(async (page) => {
   await page.addInitScript(installTriangleCounter)
   await page.reload()
   await page.locator('#home [data-do=records]').click()
+  await page.locator('#records[aria-busy=false]').waitFor()
   if (city) {
     await page.evaluate(() => {
       window.landscape.timeScale = 0

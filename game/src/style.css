@@ -777,7 +777,7 @@
       font-size: 14px;
     }
   }
-  @media (max-width: 590px) {
+  @media (max-width: 590px) and (orientation: portrait) {
     #home {
       background: linear-gradient(#121a1e6e, transparent 45%, #15190dcc 89%);
       align-items: end;
@@ -801,6 +801,8 @@
       padding: 9px 15px;
       min-height: 42px;
     }
+  }
+  @media (max-width: 590px) {
     .clock {
       left: auto;
       right: var(--pad);
@@ -1790,6 +1792,11 @@
   .title-menu h1 {
     font-size: 38px;
     margin-bottom: 12px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #home .how {
+    inset: calc(var(--pad) + 42px) var(--pad) auto auto;
   }
 }
 
