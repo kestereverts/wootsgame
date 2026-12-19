@@ -8,6 +8,8 @@ import {
   Layer,
   type Light,
   type MeshInstance,
+  MIPMAPFILTER_BOX,
+  MIPMAPFILTER_GAUSSIAN,
   PIXELFORMAT_DEPTH,
   PIXELFORMAT_R32F,
   PIXELFORMAT_RGBA8,
@@ -16,6 +18,7 @@ import {
   RENDERTARGET_ORIGIN_BOTTOM,
   type RenderComponent,
   RenderPass,
+  type RenderPassShaderQuad,
   RenderTarget,
   SHADER_FORWARD,
   SHADER_PREPASS,
@@ -33,7 +36,7 @@ export function warm(
   root: Entity,
   hdr: boolean,
   secondary: { detail: number; rear: number } & (
-    | { pass: number; layer: number }
+    | { pass: number; layer: number; effects: Iterable<RenderPassShaderQuad> }
     | { sun: Light; reflected: Layer }
   ),
   budget?: CompilationBudget,
@@ -42,7 +45,7 @@ export function warm(
     throw new Error('WebGPU required for pipeline warm-up')
   const device = app.graphicsDevice
   const world = app.scene.layers.getLayerById(LAYERID_WORLD)
-  if (!world) return
+  if (!world) return Promise.resolve()
   const unlit = new Layer()
   const night = 'pass' in secondary
   // Shadow bias is baked into the WebGPU pipeline. The active field sun has a different bias.
@@ -61,7 +64,7 @@ export function warm(
     }
     app.renderer._shadowRendererDirectional.prepareShadowMap(sun)
   }
-  const resumed = sun && !budget ? new CompilationBudget() : undefined
+  const resumed = !budget ? new CompilationBudget() : undefined
   let schedule = budget
   let pending = 0
   async function compile(gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) {
@@ -79,10 +82,6 @@ export function warm(
       policy?.completed(start, performance.now(), app.frame - frame, night)
     }
   }
-  // The pinned PlayCanvas patch uses the normal pipeline key and descriptor,
-  // but skips the hidden draw until compilation finishes. Live draws never wait on this hook.
-  const pipelines: typeof device.renderPipeline & { precompile?: typeof compile } = device.renderPipeline
-
   function stage(
     format: number,
     samples: number,
@@ -136,6 +135,7 @@ export function warm(
     let cursor = 0
     return {
       texture,
+      target,
       add(item: MeshInstance, key: string) {
         if (seen.has(key)) return
         seen.add(key)
@@ -155,11 +155,9 @@ export function warm(
         sceneDepth?.setValue(depthInput)
         visible.push(item)
         part.count = Math.min(3, count)
-        pipelines.precompile = compile
         try {
           pass.render()
         } finally {
-          delete pipelines.precompile
           part.count = count
           visible.length = 0
           sceneDepth?.setValue(previousDepth)
@@ -185,7 +183,8 @@ export function warm(
     SHADER_FORWARD,
     depth?.texture,
   )
-  const reflection = night || hdr ? stage(PIXELFORMAT_RGBA16F, 1, foreground) : null
+  const reflectedFormat = device.textureHalfFloatRenderable ? PIXELFORMAT_RGBA16F : PIXELFORMAT_SRGBA8
+  const reflection = night || hdr ? stage(reflectedFormat, 1, foreground) : null
   const mirror = stage(PIXELFORMAT_SRGBA8, 1, foreground)
   const lamp = night ? stage(PIXELFORMAT_RGBA8, 1, unlit, secondary.pass) : null
   const shadow = sun ? stage(PIXELFORMAT_DEPTH, 1, unlit) : null
@@ -221,34 +220,63 @@ export function warm(
       if ((!night && worldLayer) || component.layers.includes(secondary.rear)) mirror.add(item, key)
     }
   }
+  function* prepare() {
+    for (const stage of stages) while (stage?.draw()) yield
+    if (!night || !reflection) return
+    for (const filter of [MIPMAPFILTER_BOX, MIPMAPFILTER_GAUSSIAN]) {
+      device.setRenderTarget(reflection.target)
+      device.mipmapRenderer.prepare(reflection.texture, filter, compile)
+      yield
+    }
+    if (!hdr) return
+    for (const pass of secondary.effects) {
+      const target = pass.renderTarget
+      if (!target?.colorBuffer) continue
+      target.colorBuffer.name = 'Pipeline warm-up'
+      device.initRenderTarget(target)
+      device.setRenderTarget(target)
+      pass.quadRender?.prepare(pass)
+      yield
+    }
+  }
   return new Promise<void>((resolve) => {
-    let index = 0
+    const steps = prepare()
+    let done = false
     function stop() {
       app.off('frameupdate', request)
       app.off('postrender', advance)
       app.off('destroy', stop)
+      steps.return()
       for (const stage of stages) stage?.destroy()
       resolve()
     }
     function request() {
-      if (!app.autoRender) app.renderNextFrame = true
+      if (!app.autoRender && (!budget || budget.foreground)) app.renderNextFrame = true
     }
     function advance() {
       if (!root.enabled) {
         // A cancelled practice load can outlive the curtain and overlap a new harvest.
-        if (resumed) schedule = world?.meshInstances.length ? resumed : undefined
+        schedule = budget?.foreground
+          ? undefined
+          : (budget ?? (world?.meshInstances.length ? resumed : undefined))
         if (schedule && !schedule.ready(performance.now())) return
         const batch = schedule ? 1 : 12
-        let remaining = batch
-        while (index < stages.length && pending < batch && remaining > 0) {
-          if (stages[index]?.draw()) remaining--
-          else index++
+        // Use the engine's exact cache keys. Live draws never wait for this hook.
+        const pipelines: typeof device.renderPipeline & { precompile?: typeof compile } =
+          device.renderPipeline
+        const previous = device.renderTarget
+        pipelines.precompile = compile
+        try {
+          for (let i = 0; i < batch && pending < batch && !done; i++) done = !!steps.next().done
+        } finally {
+          delete pipelines.precompile
+          device.setRenderTarget(previous)
         }
-        if (pending || index < stages.length) return
+        if (pending || !done) return
       }
       stop()
     }
-    if (!budget) app.on('frameupdate', request)
+    app.on('frameupdate', request)
     app.on('postrender', advance)
     app.on('destroy', stop)
   })

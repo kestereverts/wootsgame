@@ -26,6 +26,12 @@ fn displayLight(light: vec3f) -> vec3f {
 export type Lighting = 'field' | 'city' | 'night'
 
 export function exposure(app: AppBase, camera: CameraComponent) {
+  const { destroy, ...lens } = createExposure(app, camera)
+  app.on('destroy', destroy)
+  return lens
+}
+
+export function createExposure(app: AppBase, camera: CameraComponent) {
   const device = app.graphicsDevice
   const samples = 4
   const hdr =
@@ -79,10 +85,10 @@ export function exposure(app: AppBase, camera: CameraComponent) {
     rain.anisotropy = 0.53
     rain.extinction = 0.79
     rain.steps = 11
-    app.on('destroy', () => {
-      frame.destroy()
-      sharpen?.destroy()
-    })
+  }
+  function destroy() {
+    frame?.destroy()
+    sharpen?.destroy()
   }
   function setExposure(quality: Quality, lighting: Lighting) {
     const night = lighting === 'night'
@@ -126,5 +132,5 @@ export function exposure(app: AppBase, camera: CameraComponent) {
   const probe = (gpu: FrameQueue) => {
     if (adaptive && frame?.enabled) resolution.probe(gpu)
   }
-  return { setExposure, frame, pace, probe }
+  return { setExposure, frame, pace, probe, destroy }
 }

@@ -105,15 +105,20 @@ index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b
  		const pipeline = wgpu.createRenderPipeline(desc);
  		return pipeline;
 diff --git a/build/playcanvas.d.ts b/build/playcanvas.d.ts
-index b8c0b0d10659a7d41c1d0d7649b17a1606da2aef..b8ccafaaed1b5d05a42a65388cae30ca53bf5d41 100644
 --- a/build/playcanvas.d.ts
 +++ b/build/playcanvas.d.ts
-@@ -82855,4 +82855,5 @@
+@@ -25141,2 +25141,3 @@
+ declare class QuadRender {
++    prepare(pass: RenderPassShaderQuad): void;
+     /**
+@@ -82855,2 +82856,3 @@
  declare class WebgpuComputePipeline extends WebgpuPipeline {
 +    prepare(shader: Shader): Promise<boolean>;
      lookupHashes: Uint32Array<ArrayBuffer>;
-     /**
-      * The cache of compute pipelines
+@@ -83007,2 +83009,3 @@
+ declare class WebgpuMipmapRenderer {
++    prepare(texture: Texture, filter: string, compile: (gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) => Promise<GPURenderPipeline | null>): void;
+     constructor(device: any);
 diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
 index d5c9dba27012b9615e1d0adde0f68462a5d9a07d..1037f898585d0f7ebd1cde82e86887b9341c529f 100644
 --- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
@@ -593,18 +598,55 @@ index 369b35e..a9682a5 100644
 +                transientDepth: this.depth
              });
 diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d61504988b2e4 100644
 --- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
 +++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -17,6 +17,7 @@
+@@ -17,8 +17,12 @@
  	linearSampler = null;
  	constructor(device) {
  		this.device = device;
 +		this.mipChains = new WeakMap();
  		this.getShader("2d");
  		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
++	}
++	prepare(texture, filter, compile) {
++		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
  	}
-@@ -105,9 +106,16 @@
+ 	destroy() {
+ 		this.shaders.forEach((shader) => shader.destroy());
+@@ -40,12 +44,12 @@
+ 		}
+ 		return shader;
+ 	}
+-	getPipeline(variant, format) {
++	getPipeline(variant, format, compile) {
+ 		const key = `${variant}:${format}`;
+ 		let pipeline = this.pipelineCache.get(key);
+ 		if (!pipeline) {
+ 			const webgpuShader = this.getShader(variant).impl;
+-			pipeline = this.device.wgpu.createRenderPipeline({
++			const desc = {
+ 				layout: "auto",
+ 				vertex: {
+ 					module: webgpuShader.getVertexShaderModule(),
+@@ -61,7 +65,16 @@
+ 				primitive: {
+ 					topology: "triangle-strip"
+ 				}
+-			});
++			};
++			const gpu = this.device.wgpu;
++			if (compile) {
++				compile(gpu, desc).then((prepared) => {
++					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++					this.pipelineCache.set(key, prepared);
++				});
++				return;
++			}
++			pipeline = gpu.createRenderPipeline(desc);
+ 			this.pipelineCache.set(key, pipeline);
+ 		}
+ 		return pipeline;
+@@ -105,9 +118,16 @@
  		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
  		const firstFace = layer ?? 0;
  		const lastFace = layer === void 0 ? numFaces : layer + 1;
@@ -623,7 +665,7 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  				dimension: "2d",
  				baseMipLevel: 0,
  				mipLevelCount: 1,
-@@ -117,7 +125,8 @@
+@@ -117,7 +137,8 @@
  		const commandEncoder = device.getCommandEncoder();
  		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
  			for (let face = firstFace; face < lastFace; face++) {
@@ -633,7 +675,7 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  					dimension: "2d",
  					baseMipLevel: i,
  					mipLevelCount: 1,
-@@ -131,10 +140,9 @@
+@@ -131,10 +152,9 @@
  					}]
  				});
  				passEncoder.setPipeline(pipeline);
@@ -646,18 +688,55 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  		}
  		device.pipeline = null;
 diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-index 481db06f57929ee57fa96a293b007d6ee3553617..aab3673aa7b52f0ae33c4cd72b76cf60efbc9ccb 100644
 --- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
 +++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -44,6 +44,7 @@
+@@ -44,8 +44,12 @@
       */
      __publicField(this, "linearSampler", null);
      this.device = device;
 +    this.mipChains = new WeakMap();
      this.getShader("2d");
      this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
++  }
++  prepare(texture, filter, compile) {
++    this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
    }
-@@ -180,9 +181,16 @@
+   destroy() {
+     this.shaders.forEach((shader) => shader.destroy());
+@@ -83,12 +87,12 @@
+    * @returns {GPURenderPipeline} The render pipeline.
+    * @private
+    */
+-  getPipeline(variant, format) {
++  getPipeline(variant, format, compile) {
+     const key = `${variant}:${format}`;
+     let pipeline = this.pipelineCache.get(key);
+     if (!pipeline) {
+       const webgpuShader = this.getShader(variant).impl;
+-      pipeline = this.device.wgpu.createRenderPipeline({
++      const desc = {
+         layout: "auto",
+         vertex: {
+           module: webgpuShader.getVertexShaderModule(),
+@@ -104,7 +108,16 @@
+         primitive: {
+           topology: "triangle-strip"
+         }
+-      });
++      };
++      const gpu = this.device.wgpu;
++      if (compile) {
++        compile(gpu, desc).then((prepared) => {
++          if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++          this.pipelineCache.set(key, prepared);
++        });
++        return;
++      }
++      pipeline = gpu.createRenderPipeline(desc);
+       DebugHelper.setLabel(pipeline, `RenderPipeline-MipmapRenderer-${key}`);
+       this.pipelineCache.set(key, pipeline);
+     }
+@@ -180,9 +193,16 @@
      const firstFace = layer ?? 0;
      const lastFace = layer === void 0 ? numFaces : layer + 1;
      Debug.assert(firstFace >= 0 && lastFace <= numFaces, `MipmapRenderer: layer ${layer} is out of range for texture ${texture.name}`);
@@ -676,7 +755,7 @@ index 481db06f57929ee57fa96a293b007d6ee3553617..aab3673aa7b52f0ae33c4cd72b76cf60
          dimension: "2d",
          baseMipLevel: 0,
          mipLevelCount: 1,
-@@ -193,7 +201,8 @@
+@@ -193,7 +213,8 @@
      DebugGraphics.pushGpuMarker(device, "MIPMAP-RENDERER");
      for (let i = 1; i < textureDescr.mipLevelCount; i++) {
        for (let face = firstFace; face < lastFace; face++) {
@@ -686,7 +765,7 @@ index 481db06f57929ee57fa96a293b007d6ee3553617..aab3673aa7b52f0ae33c4cd72b76cf60
            dimension: "2d",
            baseMipLevel: i,
            mipLevelCount: 1,
-@@ -208,10 +217,9 @@
+@@ -208,10 +229,9 @@
          });
          DebugHelper.setLabel(passEncoder, `MipmapRenderer-PassEncoder_${i}`);
          passEncoder.setPipeline(pipeline);
@@ -699,18 +778,55 @@ index 481db06f57929ee57fa96a293b007d6ee3553617..aab3673aa7b52f0ae33c4cd72b76cf60
      }
      DebugGraphics.popGpuMarker(device);
 diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d61504988b2e4 100644
 --- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
 +++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -17,6 +17,7 @@
+@@ -17,8 +17,12 @@
  	linearSampler = null;
  	constructor(device) {
  		this.device = device;
 +		this.mipChains = new WeakMap();
  		this.getShader("2d");
  		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
++	}
++	prepare(texture, filter, compile) {
++		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
  	}
-@@ -105,9 +106,16 @@
+ 	destroy() {
+ 		this.shaders.forEach((shader) => shader.destroy());
+@@ -40,12 +44,12 @@
+ 		}
+ 		return shader;
+ 	}
+-	getPipeline(variant, format) {
++	getPipeline(variant, format, compile) {
+ 		const key = `${variant}:${format}`;
+ 		let pipeline = this.pipelineCache.get(key);
+ 		if (!pipeline) {
+ 			const webgpuShader = this.getShader(variant).impl;
+-			pipeline = this.device.wgpu.createRenderPipeline({
++			const desc = {
+ 				layout: "auto",
+ 				vertex: {
+ 					module: webgpuShader.getVertexShaderModule(),
+@@ -61,7 +65,16 @@
+ 				primitive: {
+ 					topology: "triangle-strip"
+ 				}
+-			});
++			};
++			const gpu = this.device.wgpu;
++			if (compile) {
++				compile(gpu, desc).then((prepared) => {
++					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++					this.pipelineCache.set(key, prepared);
++				});
++				return;
++			}
++			pipeline = gpu.createRenderPipeline(desc);
+ 			this.pipelineCache.set(key, pipeline);
+ 		}
+ 		return pipeline;
+@@ -105,9 +118,16 @@
  		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
  		const firstFace = layer ?? 0;
  		const lastFace = layer === void 0 ? numFaces : layer + 1;
@@ -729,7 +845,7 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  				dimension: "2d",
  				baseMipLevel: 0,
  				mipLevelCount: 1,
-@@ -117,7 +125,8 @@
+@@ -117,7 +137,8 @@
  		const commandEncoder = device.getCommandEncoder();
  		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
  			for (let face = firstFace; face < lastFace; face++) {
@@ -739,7 +855,7 @@ index 511917617e3f66eaa129a3e3b43bf7d94cdef099..9ff15517183898a32a1a52e5c94d6150
  					dimension: "2d",
  					baseMipLevel: i,
  					mipLevelCount: 1,
-@@ -131,10 +140,9 @@
+@@ -131,10 +152,9 @@
  					}]
  				});
  				passEncoder.setPipeline(pipeline);
@@ -883,3 +999,78 @@ diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-c
  	transformCoreVS,
  	transformInstancingVS,
  	transmissionPS,
+diff --git a/build/playcanvas/src/scene/graphics/quad-render.js b/build/playcanvas/src/scene/graphics/quad-render.js
+--- a/build/playcanvas/src/scene/graphics/quad-render.js
++++ b/build/playcanvas/src/scene/graphics/quad-render.js
+@@ -29,6 +29,21 @@
+ 			const bindGroupFormat = this.shader.meshBindGroupFormat;
+ 			this.bindGroup = new BindGroup(device, bindGroupFormat);
+ 		}
++	}
++	prepare(pass) {
++		const device = this.shader.device;
++		const empty = device.emptyBindGroup.format.impl;
++		const formats = [empty, empty, this.bindGroup.format.impl, empty];
++		if (this.uniformBuffer) {
++			this.uniformBuffer.startUpdate(_dynamicBindGroup);
++			this.uniformBuffer.endUpdate();
++			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
++		}
++		device.renderPipeline.get(
++			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++		);
+ 	}
+ 	destroy() {
+ 		this.uniformBuffer?.destroy();
+diff --git a/build/playcanvas.dbg/src/scene/graphics/quad-render.js b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
+--- a/build/playcanvas.dbg/src/scene/graphics/quad-render.js
++++ b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
+@@ -50,6 +50,21 @@
+       this.bindGroup = new BindGroup(device, bindGroupFormat);
+       DebugHelper.setName(this.bindGroup, `QuadRender-MeshBindGroup_${this.bindGroup.id}`);
+     }
++  }
++  prepare(pass) {
++    const device = this.shader.device;
++    const empty = device.emptyBindGroup.format.impl;
++    const formats = [empty, empty, this.bindGroup.format.impl, empty];
++    if (this.uniformBuffer) {
++      this.uniformBuffer.startUpdate(_dynamicBindGroup);
++      this.uniformBuffer.endUpdate();
++      formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
++    }
++    device.renderPipeline.get(
++      _quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++      this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++      !!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++    );
+   }
+   /**
+    * Destroys the resources associated with this instance.
+diff --git a/build/playcanvas.prf/src/scene/graphics/quad-render.js b/build/playcanvas.prf/src/scene/graphics/quad-render.js
+--- a/build/playcanvas.prf/src/scene/graphics/quad-render.js
++++ b/build/playcanvas.prf/src/scene/graphics/quad-render.js
+@@ -29,6 +29,21 @@
+ 			const bindGroupFormat = this.shader.meshBindGroupFormat;
+ 			this.bindGroup = new BindGroup(device, bindGroupFormat);
+ 		}
++	}
++	prepare(pass) {
++		const device = this.shader.device;
++		const empty = device.emptyBindGroup.format.impl;
++		const formats = [empty, empty, this.bindGroup.format.impl, empty];
++		if (this.uniformBuffer) {
++			this.uniformBuffer.startUpdate(_dynamicBindGroup);
++			this.uniformBuffer.endUpdate();
++			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
++		}
++		device.renderPipeline.get(
++			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++		);
+ 	}
+ 	destroy() {
+ 		this.uniformBuffer?.destroy();

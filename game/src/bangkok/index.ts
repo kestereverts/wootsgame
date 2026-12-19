@@ -20,6 +20,7 @@ import { roofs } from './canopies.ts'
 import { cockpit } from './cockpit.ts'
 import { kernels } from './compute.ts'
 import { director, ducatij, replayAngle } from './ducatij.ts'
+import { nightEffects } from './effects.ts'
 import { interchanges, viaducts } from './expressway.ts'
 import { Streetscape } from './geometry.ts'
 import { lightsInRain } from './lamps.ts'
@@ -188,7 +189,13 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, preheat)
+    const prepared = warm(
+      app,
+      root,
+      !!frame && quality !== 'low',
+      { ...light.beam, detail, rear, effects: nightEffects(app, quality) },
+      preheat,
+    )
     if (!preheat) {
       await prepared
       controller.signal.throwIfAborted()
@@ -235,6 +242,7 @@ export async function buildBangkok(
     }
     return {
       root,
+      prepared,
       update,
       trace: water.trace,
       atlas,

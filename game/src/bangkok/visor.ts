@@ -59,14 +59,19 @@ fn applyVisor(inputColor: vec4f, uv: vec2f) -> vec4f {
   return scene;
 }`
 
+export function addVisor(frame: CameraFrame) {
+  const mask = new CameraFrameEffect(frame.device, 'visor', { slot: COMPOSESLOT_SCENE, wgsl })
+  mask.enabled = false
+  frame.addEffect(mask)
+  return mask
+}
+
 export function visor(app: AppBase, frame: CameraFrame | null, offset: Float32Array) {
   const water = new Float32Array(4)
   if (frame) {
-    const mask = new CameraFrameEffect(app.graphicsDevice, 'visor', { slot: COMPOSESLOT_SCENE, wgsl })
-    mask.enabled = false
+    const mask = addVisor(frame)
     mask.setUniform('visorWater', water)
     mask.setUniform('visorOffset', offset)
-    frame.addEffect(mask)
     app.on('destroy', () => mask.destroy())
   }
   return (run: RideView, inside: boolean, seconds: number) => {
