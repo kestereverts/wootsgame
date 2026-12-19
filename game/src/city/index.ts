@@ -141,9 +141,14 @@ export async function buildCity(
     const sharedCasters = (root.findComponents('render') as RenderComponent[])
       .filter((r) => r.castShadows && r.layers.includes(detail) && r.layers.includes(rear))
       .flatMap((r) => r.meshInstances)
-    if (!light.sun.light) throw new Error('Missing city light')
-    if (preheat)
-      warm(app, root, hdr, { rear, detail, sun: light.sun.light.light, reflected: reflect.layer }, preheat)
+    const sun = light.sun.light?.light
+    if (!sun) throw new Error('Missing city light')
+    const prepared = warm(app, root, hdr, { rear, detail, sun, reflected: reflect.layer }, preheat)
+    if (!preheat) {
+      await prepared
+      abort.signal.throwIfAborted()
+      sun.shadowMap = null
+    }
     const view = viewpoints(app, camera)
     const portrait =
       import.meta.env.DEV && new URLSearchParams(location.search).has('baker')
