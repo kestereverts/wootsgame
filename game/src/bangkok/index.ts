@@ -59,6 +59,7 @@ export async function buildBangkok(
   frame: CameraFrame | null,
 ) {
   const controller = new AbortController()
+  const foreground = !preheat || preheat.foreground
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
   const next = () => sceneStep(app, controller.signal, preheat)
@@ -111,6 +112,8 @@ export async function buildBangkok(
         controller.signal,
       ),
     ])
+    const kit = streetKit(parts)
+    const head = readHead(heads)
     await load(app, [vehicle, ...fleet, signals], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
@@ -157,20 +160,13 @@ export async function buildBangkok(
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
-    const kit = streetKit(parts)
     streets(city, light.beam.layer, cityPaint(light, true), kit)
     await next()
     wires(city, kit)
     await next()
     const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
     await next()
-    const trains = railCrossings(
-      city,
-      light,
-      readHead(heads),
-      signals,
-      cityPaint(light, false, texture(paint)),
-    )
+    const trains = railCrossings(city, light, head, signals, cityPaint(light, false, texture(paint)))
     const metro = skytrains(city)
     await viaducts(city, next)
     await next()
@@ -189,14 +185,23 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    const prepared = warm(
-      app,
-      root,
-      !!frame && quality !== 'low',
-      { ...light.beam, detail, rear, effects: nightEffects(app, quality) },
-      preheat,
-    )
-    if (!preheat) {
+    function prepare(q: Quality, budget?: CompilationBudget) {
+      light.setLow(q === 'low')
+      return warm(
+        app,
+        root,
+        !!frame && q !== 'low',
+        { ...light.beam, detail, rear, effects: () => nightEffects(app, q) },
+        budget,
+      )
+    }
+    let warmed: Quality | undefined = quality
+    const lost = app.graphicsDevice.on('devicelost', () => {
+      warmed = undefined
+    })
+    app.on('destroy', () => lost.off())
+    let prepared = prepare(quality, preheat)
+    if (foreground) {
       await prepared
       controller.signal.throwIfAborted()
     }
@@ -242,7 +247,16 @@ export async function buildBangkok(
     }
     return {
       root,
-      prepared,
+      get prepared() {
+        return prepared
+      },
+      warm(q: Quality, budget?: CompilationBudget) {
+        if (warmed !== q) {
+          warmed = q
+          prepared = prepared.then(() => prepare(q, budget))
+        }
+        return prepared
+      },
       update,
       trace: water.trace,
       atlas,

@@ -1,3 +1,37 @@
+// Cancelled practice loads can still be building when another job starts.
+// Render and compute work share a limit even if their pacing policies differ.
+class CompilationQueue {
+  private readonly jobs = new Set<Promise<unknown>>()
+
+  get pending() {
+    return this.jobs.size
+  }
+
+  async track<T>(work: Promise<T>) {
+    this.jobs.add(work)
+    try {
+      return await work
+    } finally {
+      this.jobs.delete(work)
+    }
+  }
+
+  idle() {
+    return Promise.allSettled(this.jobs)
+  }
+}
+
+const queues = new WeakMap<object, CompilationQueue>()
+
+export function compilationQueue(device: object) {
+  let queue = queues.get(device)
+  if (!queue) {
+    queue = new CompilationQueue()
+    queues.set(device, queue)
+  }
+  return queue
+}
+
 // Some drivers finish an async compilation without presenting another frame.
 // Only space out requests when the wait also cost frames on this device.
 export class CompilationBudget {
