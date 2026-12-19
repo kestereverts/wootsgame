@@ -135,7 +135,8 @@ def cab(body):
 
 def implement():
     header = Part("Header", surface=rubber)
-    header.box(IRON, (0, 0.875, -1.86), (1.66, 0.52, 2.45), 0.15, rotation(-0.35, "X"))
+    feeder = Part("Feeder", (0, 1.33, -0.941), rubber)
+    feeder.box(IRON, (0, 0.875, -1.86), (1.66, 0.52, 2.45), 0.15, rotation(-0.35, "X"))
     header.box(BLACK, (0, 0.33, -3.27), (10, 0.145, 1.36), 0.058)
     header.box(GOLD, (0, 0.76, -2.662), (10, 1.05, 0.113), 0.049)
     header.box(YELLOW, (0, 1.24, -2.656), (10, 0.089, 0.151))
@@ -162,9 +163,9 @@ def implement():
             x = s * (0.25 + a * 0.406)
             header.rod(STEEL, (x, 1.162, -2.564), (x, 1.162, -2.598), 0.023, 6)
             header.box(0x7B521C, (x, 0.726, -2.58), (0.035, 0.766, 0.046))
-        header.rod(0x665848, (s * 0.731, 1.33, -0.941), (s * 1.168, 0.582, -2.55), 0.074, 8)
-        header.rod(STEEL, (s * 0.819, 1.186, -1.221), (s * 1.169, 0.582, -2.561), 0.059, 8)
-        header.tube(
+        feeder.rod(0x665848, (s * 0.731, 1.33, -0.941), (s * 1.168, 0.582, -2.55), 0.074, 8)
+        feeder.rod(STEEL, (s * 0.819, 1.186, -1.221), (s * 1.169, 0.582, -2.561), 0.059, 8)
+        feeder.tube(
             BLACK,
             [
                 (s * 0.745, 1.447, -0.815),
@@ -175,6 +176,7 @@ def implement():
             [0.032] * 4,
             7,
         )
+    feeder.finish()
     header.finish()
     reel = Part("Reel", (0, 1.027, -3.73), rubber, header)
     reel.rod(BLACK, (-4.91, 1.027, -3.73), (4.91, 1.027, -3.73), 0.104, 12)

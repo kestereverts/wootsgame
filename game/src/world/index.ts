@@ -88,14 +88,14 @@ export async function landscape(app: AppBase) {
   opening.x = 8
   opening.seatWheels()
   let inMenu = false
-  function update(state: View, mode: Shot, dt: number, look = 0) {
+  function update(state: View, mode: Shot, dt: number, look = 0, waiting = 0) {
     const run = mode === 'menu' ? opening : state
     if (mode === 'menu' && !inMenu) tracks.clear()
     inMenu = mode === 'menu'
     boundary(run.curved)
     tracks.upload()
     elapsed += dt
-    const eye = machinery(run, mode === 'cab', dt)
+    const eye = machinery.update(run, mode === 'cab', inMenu ? elapsed : waiting)
     views.shot(run, mode, elapsed, look, eye)
     const weatherTime = inMenu ? elapsed : run.ticks / hz
     particles.update(run, weatherTime, inMenu)
@@ -159,6 +159,7 @@ export async function landscape(app: AppBase) {
     quality,
     update,
     trace(run: View) {
+      machinery.trace(run)
       tracks.trace(run)
       particles.trail.trace(run)
     },

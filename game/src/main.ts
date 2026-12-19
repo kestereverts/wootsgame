@@ -67,6 +67,7 @@ function game(
   let photoParent: 'pause' | 'playing' | 'results' = 'playing'
   const journey = new Journey()
   const run = journey.field
+  let idleSeconds = 0
   const loader = element('cityLoad')
   const cityStatus = element('cityStatus')
   const cityError = element('cityError')
@@ -223,6 +224,7 @@ function game(
   }
   function start(next: Mode, replay: Replay | null = null) {
     mode = next
+    idleSeconds = 0
     lastCommand = 0
     sound.start()
     camera = shownCamera = 'chase'
@@ -638,6 +640,7 @@ function game(
             sound.prepare('bangkok')
         }
         if (leg === 'field') scene.trace(run)
+        if (leg === 'city') city?.trace(journey.bus)
         if (leg === 'bangkok') night?.trace(journey.ride)
         if (
           leg === 'city' &&
@@ -679,6 +682,7 @@ function game(
     const transfer = run.phase === 'unloading' || run.phase === 'finished'
     if (run.phase === 'unloading' && mouse.active()) mouse.release()
     const paused = !menu && (screen !== 'playing' || (!!playback && transport.stopped))
+    if (!journey.ticks && !playback && !menu && !paused && !preparingLevel()) idleSeconds += dt
     const drivingBus = !menu && journey.inCity
     const riding = !menu && journey.leg === 'bangkok'
     loadScreen()
@@ -725,6 +729,7 @@ function game(
         picture?.yaw,
         picture?.tilt,
         picture?.zoom,
+        idleSeconds,
       )
     } else
       scene.update(
@@ -738,6 +743,7 @@ function game(
               : camera,
         paused ? 0 : dt,
         viewAngle(),
+        idleSeconds,
       )
     if (!picture && listening !== 'kerb') shownCamera = listening
     sound.update(
