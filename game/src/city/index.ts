@@ -1,4 +1,4 @@
-import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type Texture } from 'playcanvas'
+import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type RenderComponent, type Texture } from 'playcanvas'
 import { recordWalls } from '../audio/streets.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { streets } from '../simulation/streets.ts'
@@ -137,6 +137,10 @@ export async function buildCity(
     const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)
+    const mirrors = app.scene.layers.getLayerById(rear)
+    const sharedCasters = (root.findComponents('render') as RenderComponent[])
+      .filter((r) => r.castShadows && r.layers.includes(detail) && r.layers.includes(rear))
+      .flatMap((r) => r.meshInstances)
     if (!light.sun.light) throw new Error('Missing city light')
     if (preheat)
       warm(app, root, hdr, { rear, detail, sun: light.sun.light.light, reflected: reflect.layer }, preheat)
@@ -173,6 +177,8 @@ export async function buildCity(
       occlusion.submit()
       const eyePos = camera.getPosition()
       city.update(eyePos.x, eyePos.z, q)
+      // Re-enabling a stop or the bus adds its casters to both layers of the same sun.
+      mirrors?.removeShadowCasters(sharedCasters)
       rail(mode === 'high')
       signals(run)
       light.update(run, q)

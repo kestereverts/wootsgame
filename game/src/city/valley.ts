@@ -15,6 +15,8 @@ import { Batch, draw, only, type Site, shade } from '../world/mesh.ts'
 import { Branches, tree } from '../world/trees.ts'
 import { beyondCourt, plantCourts } from './architecture/sites.ts'
 import type { District } from './district.ts'
+import { visibleSites } from './sites.ts'
+import { staticSections } from './visible.ts'
 
 function valley(x: number, z: number) {
   const lip = -36 + 38 * smooth((z + 106) / 44) + 8 * smooth((z + 41) / 83) + 96 * smooth((-z - 128) / 92)
@@ -48,7 +50,8 @@ export function valleyFloor(city: District) {
       )
       if (i && j) ground.indices.push(v - xs.length - 1, v - 1, v, v - xs.length - 1, v, v - xs.length)
     }
-  city.add('Pétrusse gorge', ground, city.light.gardens, 1100, false, city.detail)
+  const gorge = city.add('Pétrusse gorge', ground, city.light.gardens, 1100, false, city.detail)
+  staticSections(city.app, gorge, ground, 1)
   const river = new Batch()
   for (let i = 0; i < 80; i++) {
     const z = -309 + i * 5,
@@ -230,8 +233,14 @@ export function plant(city: District) {
       }
       group.push(site)
     }
-  for (const [id, sites] of woodland)
-    only(draw(city.app, `Wooded slopes ${id}`, leafCluster, city.light.foliage, false, sites), city.detail)
+  visibleSites(
+    city.app,
+    'Wooded slopes',
+    leafCluster,
+    city.light.foliage,
+    city.detail,
+    Array.from(woodland.values()).flat(),
+  )
   const full = tree(false, true)
   const plane = tree(false, true, crownLift / planeHeight)
   only(

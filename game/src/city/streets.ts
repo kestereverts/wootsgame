@@ -26,6 +26,7 @@ import { signCase } from '../world/signs.ts'
 import type { District } from './district.ts'
 import type { Lettering } from './lettering.ts'
 import { stopDetails } from './stop-details.ts'
+import { staticSections } from './visible.ts'
 
 function value(p: RoadPoint, side: number, y: number, d = 0): Point {
   const a = offset(p, side, d)
@@ -339,7 +340,8 @@ export async function streetscape(city: District, signs: Lettering, next?: () =>
   if (next) await next()
   city.add('Carriageway', tarmac, city.light.asphalt, 900, false, city.rear, uv)
   city.add('Pavements', paving, city.light.sidewalk, 900, false, city.rear, slabs)
-  city.add('Cut kerbs', iron, city.light.solid, 900, false, city.rear)
+  const kerbs = city.add('Cut kerbs', iron, city.light.solid, 900, false, city.rear)
+  staticSections(city.app, kerbs, iron, 3)
   if (next) await next()
   const detail = markings
   for (const stop of stops) {
@@ -468,7 +470,8 @@ export async function streetscape(city: District, signs: Lettering, next?: () =>
         )
     }
   }
-  city.add('Platforms and lane paint', detail, city.light.paint, 900, false, city.rear)
+  const markingsEntity = city.add('Platforms and lane paint', detail, city.light.paint, 900, false, city.rear)
+  staticSections(city.app, markingsEntity, detail, 3)
   const legacy = installEdges(city, 'Original', original)
   const furniture = stopDetails(city, current.markings, current.iron)
   const revised = installEdges(city, 'Line 10', current)

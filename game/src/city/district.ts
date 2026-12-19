@@ -1,7 +1,10 @@
 import type { AppBase, Entity, StandardMaterial } from 'playcanvas'
 import type { Quality } from '../world/light.ts'
 import { Batch, draw, only, type Site } from '../world/mesh.ts'
+import { masonry } from './masonry.ts'
+import { visibleSites } from './sites.ts'
 import type { CityLight } from './sun.ts'
+import type { Section } from './visible.ts'
 
 const detailRange = { high: 77, medium: 60, low: 44 }
 const meshCoordinates = 136000
@@ -22,6 +25,7 @@ export class District {
   readonly tiles = new Map<string, Batch>()
   readonly reflections = new Map<number, Batch>()
   readonly groups: Group[] = []
+  readonly blocks: { part: Section; radius: number; close: boolean }[] = []
   constructor(app: AppBase, light: CityLight, detail: number, rear: number) {
     this.app = app
     this.light = light
@@ -98,18 +102,36 @@ export class District {
   }
   async flush(yieldFrame: () => Promise<void>, background = false) {
     let work = 0
-    for (const [name, b] of this.tiles) {
-      if (background && work && work + b.p.length > meshCoordinates) {
-        await yieldFrame()
-        work = 0
+    const tiles = Array.from(this.tiles).filter(([, b]) => b.indices.length)
+    for (let start = 0; start < tiles.length; ) {
+      let end = start,
+        size = 0
+      while (end < tiles.length && size < meshCoordinates * 8) size += tiles[end++]?.[1].p.length ?? 0
+      const batch = masonry(this.app, this.light.masonry, this.detail, size / 3)
+      // PlayCanvas sorts opaque draws of the same material by descending mesh id.
+      for (let i = end - 1; i >= start; i--) {
+        const tile = tiles[i]
+        if (!tile) continue
+        const [name, b] = tile
+        if (background && work && work + b.p.length > meshCoordinates) {
+          await yieldFrame()
+          work = 0
+        }
+        const part = batch.add(b)
+        const { halfExtents } = part.box
+        this.blocks.push({
+          part,
+          radius: Math.hypot(halfExtents.x, halfExtents.z),
+          close: name.startsWith('Close'),
+        })
+        work += b.p.length
+        if (work > meshCoordinates) {
+          work = 0
+          await yieldFrame()
+        }
       }
-      const close = name.startsWith('Close')
-      this.add(name, b, this.light.masonry, close ? detailRange.high : 395)
-      work += b.p.length
-      if (work > meshCoordinates) {
-        work = 0
-        await yieldFrame()
-      }
+      batch.finish()
+      start = end
     }
     this.tiles.clear()
     for (const [id, b] of this.reflections) {
@@ -118,12 +140,18 @@ export class District {
     }
     this.reflections.clear()
   }
-  instance(name: string, b: Batch, mat: StandardMaterial, sites: Site[], cast: boolean, layer?: number) {
-    const e = draw(this.app, name, b.mesh(this.app), mat, cast, sites)
-    if (layer !== undefined) only(e, layer)
-    return e
+  instance(name: string, b: Batch, mat: StandardMaterial, sites: Site[], cast: boolean, layer: number) {
+    const mesh = b.mesh(this.app)
+    if (cast) visibleSites(this.app, `${name} · shadows`, mesh, mat, layer, sites, true)
+    return visibleSites(this.app, name, mesh, mat, layer, sites)
   }
   update(x: number, z: number, quality: Quality) {
+    for (const block of this.blocks) {
+      const p = block.part.box.center
+      const distance = Math.hypot(p.x - x, p.z - z) - block.radius
+      block.part.enabled = distance < (block.close ? detailRange[quality] : 395)
+      block.part.shadow = distance < (quality === 'low' ? 94 : 135)
+    }
     for (const item of this.groups) {
       const at = item.entity.getPosition()
       const dx = item.x + at.x - x

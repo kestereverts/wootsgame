@@ -18,6 +18,7 @@ import { isBaker } from './footprints.ts'
 import { passengerModel } from './passenger-model.ts'
 import { RiderRig } from './rider-rig.ts'
 import type { CityLight } from './sun.ts'
+import { Section, visibleSections } from './visible.ts'
 
 type Rig = Awaited<ReturnType<typeof fleet>>
 const colours = [0x3f695f, 0x762e35, 0xf0d4ae, 0xae6d35, 0x203545, 0x69667b, 0x415871, 0x6a4839]
@@ -179,14 +180,11 @@ function meshCrowd(
   const normals = calculateNormals(b.p, b.indices)
   const coords = new Float32Array(b.p)
   const indices = new Uint32Array(b.indices)
-  const active = new Uint32Array(indices.length)
-  const visible = figures.map(() => false)
   const model = new Mesh(app.graphicsDevice)
-  model.clear(true, true)
+  model.clear(true, false)
   model.setPositions(coords)
   model.setNormals(normals)
   model.setColors32(b.colors)
-  model.setIndices(b.indices)
   model.update()
   // Mesh.update uploads the whole vertex buffer. Keep its non-interleaved
   // storage and send only contiguous runs of visible poses via ranged unlock.
@@ -211,7 +209,11 @@ function meshCrowd(
   const mi = entity.render?.meshInstances[0]
   if (!mi) throw new Error('Empty passenger mesh')
   const bounds = new BoundingBox(new Vec3(), new Vec3(98, 7, 98))
-  let count = 0
+  const sections = figures.map(
+    (p, i) => new Section(indices.subarray(figures[i - 1]?.lastIndex ?? 0, p.lastIndex)),
+  )
+  const positions = figures.map((p, i) => vertices.subarray(p.start, figures[i + 1]?.start))
+  visibleSections(app, mi, sections, 4)
   function rig(person: Figure, pose: Pose) {
     const { sit, h, lean, stride, walk } = pose
     const c = Math.cos(h),
@@ -291,40 +293,26 @@ function meshCrowd(
     }
   }
   function update(poses: Pose[], run: BusView) {
-    let changed = false
     let first = -1
     for (let i = 0; i < figures.length; i++) {
       const p = figures[i],
-        pose = poses[i]
-      if (!p || !pose) continue
+        pose = poses[i],
+        section = sections[i],
+        points = positions[i]
+      if (!p || !pose || !section || !points) continue
       const on = pose.y > -80 && Math.hypot(pose.x - run.x, pose.z - run.z) < 87
+      section.enabled = on
       if (on) {
         if (first < 0) first = p.start
         if ('animate' in p) p.animate(coords, normals, vertices, ns)
         else rig(p, pose)
+        section.box.compute(points)
       } else if (first >= 0) {
         upload(first, p.start)
         first = -1
       }
-      if (visible[i] !== on) {
-        changed = true
-        visible[i] = on
-      }
     }
     if (first >= 0) upload(first, coords.length)
-    if (changed) {
-      count = 0
-      let start = 0
-      for (let i = 0; i < figures.length; i++) {
-        const end = figures[i]?.lastIndex ?? start
-        if (visible[i]) for (let j = start; j < end; j++) active[count++] = indices[j] ?? 0
-        start = end
-      }
-      model.setIndices(active, count)
-      model.update(undefined, false)
-      const primitive = model.primitive[0]
-      if (primitive) primitive.count = count
-    }
     bounds.center.set(run.x, elevation(run.x, run.z), run.z)
     mi?.setCustomAabb(bounds)
   }
