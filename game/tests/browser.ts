@@ -6,7 +6,7 @@ import { trailerZ } from '../src/simulation/field.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
 import { keyboard } from './keyboard.ts'
-import { inspect, retryMemory } from './preview.ts'
+import { inspect, retryMemory, sceneReady } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook } from './visibility.ts'
 
@@ -103,7 +103,7 @@ await inspect(async (page) => {
   await capture('controls-lb')
   await press('Escape')
   await click('language')
-  assert.equal(await page.locator('#home nav button').count(), 4)
+  assert.equal(await page.locator('#home nav button').count(), 5)
   assert.equal(
     await page.evaluate(
       () => performance.getEntriesByType('resource').filter((e) => e.name.includes('practice-')).length,
@@ -129,6 +129,7 @@ await inspect(async (page) => {
   await page.keyboard.up('Enter')
   assert.equal(await selected(), 'harvest')
   await click('harvest')
+  await sceneReady(page, 'Gutland')
   await capture('ready')
   assert.equal(await page.locator('#playing [data-do=camera] kbd').textContent(), 'C')
   const direction = () => page.evaluate(() => window.landscape.root.findByName('Player')?.forward.z ?? 0)
@@ -275,6 +276,7 @@ await inspect(async (page) => {
   })
   await click('practice')
   await click('harvest')
+  await sceneReady(page, 'Gutland')
   async function body() {
     await frame()
     return page.evaluate(() => {
@@ -325,6 +327,7 @@ await inspect(async (page) => {
   await click('home')
   await click('practice')
   await click('harvest')
+  await sceneReady(page, 'Gutland')
   await page.keyboard.press('e')
   await page.keyboard.down('w')
   await advance(2 * hz)
@@ -609,6 +612,7 @@ await inspect(
     await publish(key, JSON.stringify(run))
     await click('practice')
     await click('harvest')
+    await sceneReady(page, 'Gutland')
     await keyboard(page, { ticks: hz, commands: [0, Brake] })
     await keyboard(page, run)
     assert.equal(await page.locator('#resultTime').textContent(), time(run.ticks + hz))
@@ -629,6 +633,7 @@ await inspect(
     }, key)
     await click('practice')
     await click('harvest')
+    await sceneReady(page, 'Gutland')
     await keyboard(page, run)
     assert.match((await page.locator('#notice').textContent()) ?? '', /only in memory/)
     assert.equal(await stored(), null)

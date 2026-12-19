@@ -1,17 +1,7 @@
-import { firstNightRules, forwardOnlyRules, NightRide, nightRules, reverseRules } from './bangkok.ts'
+import { firstNightRules, NightRide, nightRules } from './bangkok.ts'
 import { Bus, originalRouteRules, routeRules } from './bus.ts'
 import { Horn, Pipe, validCommand } from './commands.ts'
-import {
-  burstRules,
-  curvedRules,
-  Harvest,
-  harvestRules,
-  hz,
-  parkedRules,
-  rules,
-  shortBoostRules,
-  taperedRules,
-} from './harvest.ts'
+import { burstRules, Harvest, harvestRules, hz, rules, taperedRules } from './harvest.ts'
 import { isSeed } from './random.ts'
 
 export type Mode = 'speedrun' | 'practice' | 'bus' | 'bangkok'
@@ -133,6 +123,9 @@ export class Playback {
   constructor(replay: Replay) {
     this.replay = replay
   }
+  rewind() {
+    this.next = this.current = 0
+  }
   input(tick: number) {
     if (this.replay.commands[this.next] === tick) {
       this.current = this.replay.commands[this.next + 1] ?? 0
@@ -146,43 +139,26 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object'
 }
 
+export function isMode(mode: unknown): mode is Mode {
+  return mode === 'speedrun' || mode === 'practice' || mode === 'bus' || mode === 'bangkok'
+}
+
+export function supportsReplay(mode: Mode, version: number) {
+  if (!Number.isInteger(version)) return false
+  if (mode === 'practice') return version === rules || (version >= taperedRules && version <= harvestRules)
+  if (mode === 'bus') return version === routeRules || version === originalRouteRules
+  if (mode === 'bangkok') return version >= firstNightRules && version <= nightRules
+  return version >= rules && version <= harvestRules
+}
+
 export function readReplay(value: unknown): Replay {
-  if (
-    !record(value) ||
-    value.format !== 1 ||
-    (value.rules !== rules &&
-      value.rules !== originalRouteRules &&
-      value.rules !== routeRules &&
-      value.rules !== firstNightRules &&
-      value.rules !== forwardOnlyRules &&
-      value.rules !== reverseRules &&
-      value.rules !== nightRules &&
-      value.rules !== taperedRules &&
-      value.rules !== curvedRules &&
-      value.rules !== parkedRules &&
-      value.rules !== burstRules &&
-      value.rules !== shortBoostRules &&
-      value.rules !== harvestRules)
-  )
+  if (!record(value) || value.format !== 1 || typeof value.rules !== 'number')
     throw new Error('Unsupported replay version')
   const { seed, ticks, targetTick, cutCells, commands } = value
   const mode = value.mode === storedSpeedrun ? 'speedrun' : value.mode
+  if (!isMode(mode) || !supportsReplay(mode, value.rules)) throw new Error('Unsupported replay version')
   if (
-    (mode !== 'speedrun' && mode !== 'practice' && mode !== 'bus' && mode !== 'bangkok') ||
-    (mode === 'practice' &&
-      value.rules !== rules &&
-      value.rules !== taperedRules &&
-      value.rules !== curvedRules &&
-      value.rules !== parkedRules &&
-      value.rules !== burstRules &&
-      value.rules !== shortBoostRules &&
-      value.rules !== harvestRules) ||
-    (mode === 'bus' && value.rules !== routeRules && value.rules !== originalRouteRules) ||
-    (mode === 'bangkok' &&
-      (value.rules > nightRules ||
-        value.rules < firstNightRules ||
-        value.stops !== undefined ||
-        value.fieldTicks !== undefined)) ||
+    (mode === 'bangkok' && (value.stops !== undefined || value.fieldTicks !== undefined)) ||
     ((value.rules < firstNightRules || mode === 'practice') &&
       (value.districts !== undefined ||
         value.strikes !== undefined ||

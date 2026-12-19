@@ -21,6 +21,9 @@ export type Screen =
   | 'settings'
   | 'controls'
   | 'records'
+  | 'board'
+  | 'publish'
+  | 'shared'
   | 'results'
   | 'photo'
 
@@ -315,6 +318,7 @@ export function display(settings: Settings) {
           ? t.newBest
           : `${delta < 0 ? t.newBest : t.best} · ${delta < 0 ? `${t.previous} ` : ''}${time(previous.ticks)} (${delta < 0 ? '−' : '+'}${time(Math.abs(delta))})`,
     )
+    button('publish').hidden = !available || replay
     button('watchLast').hidden = !available
     write(element('notice'), !available ? t.limit : !saved ? t.storage : '')
   }

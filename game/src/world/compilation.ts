@@ -1,6 +1,18 @@
 // Some drivers finish an async compilation without presenting another frame.
 // Only space out requests when the wait also cost frames on this device.
 export class CompilationBudget {
+  replayWaiting = false
+  private yieldAt = 0
+
+  // A replay seek can build several batches per task behind the loading screen.
+  continueLoading() {
+    if (!this.replayWaiting) return false
+    const now = performance.now()
+    if (now < this.yieldAt) return true
+    this.yieldAt = now + 8
+    return false
+  }
+
   private spread = false
   private next = 0
   private fieldTime = 120_000

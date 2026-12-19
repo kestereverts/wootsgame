@@ -11,6 +11,7 @@ import {
   Texture,
 } from 'playcanvas'
 import sky from '../../../prototypes/atmosphere/sunrise.webp?url'
+import type { CompilationBudget } from './compilation.ts'
 
 const names = [
   'timber',
@@ -92,9 +93,10 @@ export async function graphicsReady(app: AppBase, signal: AbortSignal) {
   }
 }
 
-export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: boolean) {
+export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: CompilationBudget | undefined) {
+  if (preheat?.continueLoading()) return graphicsReady(app, signal)
   await new Promise<void>((resolve) => {
-    if (preheat) requestAnimationFrame(() => resolve())
+    if (preheat && !preheat.replayWaiting) requestAnimationFrame(() => resolve())
     else setTimeout(resolve, 0)
   })
   await graphicsReady(app, signal)

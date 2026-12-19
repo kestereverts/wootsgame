@@ -31,7 +31,36 @@
       <symbol id="shareicon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
     </defs>
   </svg>
-  <div id="loading" role="status"><svg aria-hidden="true"><use href="#wheat"/></svg><span id="loadingText" data-i="loading">Preparing the field…</span><code id="loadingError" class="load-error"></code><button id="reload" type="button" class="primary" hidden>Try again</button></div>
+  <div id="loading" class="curtain" role="status">
+    <svg class="horizon" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#213547"/><stop offset=".37" stop-color="#bc7766"/><stop offset=".65" stop-color="#ffce80"/><stop offset="1" stop-color="#6c7359"/></linearGradient>
+        <radialGradient id="light"><stop stop-color="#fff5aa"/><stop offset=".35" stop-color="#ffb951" stop-opacity=".58"/><stop offset="1" stop-color="#ffab51" stop-opacity="0"/></radialGradient>
+        <path id="poplar" d="M-2 0L-3-21Q-23-31-11-97L-2-132Q7-145 15-68Q22-33 3-21L2 0Z"/>
+      </defs>
+      <rect width="1440" height="810" fill="url(#dawn)"/>
+      <circle cx="887" cy="447" r="418" fill="url(#light)"/><circle cx="887" cy="447" r="54" fill="#fff2b0"/>
+      <path fill="#925e5c" opacity=".55" d="M0 400L128 387 384 462 507 448 646 481 842 470 914 481 1140 412 1232 432 1440 352V810H0Z"/>
+      <path fill="#75575a" d="M0 426Q236 391 502 486T1061 465Q1295 390 1440 440V810H0Z"/>
+      <path fill="#49484a" d="M0 448Q301 476 641 550T1440 419V810H0Z"/>
+      <g fill="#283739">
+        <path d="M0 485Q300 434 630 555T1440 473V810H0Z"/>
+        <path d="M373 515V468L402 446L428 467V419L440 364L452 419V461L477 459L492 478V535Z"/>
+        <use href="#poplar" transform="translate(346 501) scale(.6)"/><use href="#poplar" transform="translate(318 499) scale(.48)"/>
+        <use href="#poplar" transform="translate(1051 554) scale(.85)"/><use href="#poplar" transform="translate(1088 555) scale(1.02)"/>
+        <use href="#poplar" transform="translate(1142 543) scale(1.4)"/><use href="#poplar" transform="translate(1215 534) scale(1.87)"/>
+      </g>
+      <path fill="#142628" d="M0 598Q210 557 584 602T1150 545Q1332 485 1440 466V810H0Z"/>
+      <path fill="#101d1c" d="M0 542Q253 481 670 630T1440 549V810H0Z"/>
+    </svg>
+    <div class="opening-title">woot's game</div>
+    <div class="load-copy">
+      <div class="load-track" aria-hidden="true"></div>
+      <span id="loadingText" data-i="loading">Preparing the field…</span>
+      <code id="loadingError" class="load-error"></code>
+      <button id="reload" type="button" class="primary" hidden>Try again</button>
+    </div>
+  </div>
   <main id="main" hidden>
     <div id="home" class="screen">
       <div class="title-menu">
@@ -39,7 +68,8 @@
         <nav>
           <button type="button" data-do="speedrun" class="primary"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="start"></span></button>
           <button type="button" data-do="practice" aria-controls="practice"><svg aria-hidden="true"><use href="#cone"/></svg><span data-i="practice"></span></button>
-          <button type="button" data-do="records"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="records"></span></button>
+          <button type="button" data-do="board" aria-controls="board"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="leaderboard"></span></button>
+          <button type="button" data-do="records"><svg aria-hidden="true"><use href="#timer"/></svg><span data-i="records"></span></button>
           <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
         </nav>
       </div>
@@ -50,7 +80,16 @@
       </div>
       <button type="button" class="how" data-do="controls"><svg aria-hidden="true"><use href="#pad"/></svg><span data-i="controls"></span></button>
     </div>
-    <div id="cityLoad" class="panel" role="status" hidden><span id="cityStatus"></span><code id="cityError" class="load-error"></code></div>
+    <div id="cityLoad" class="curtain" hidden>
+      <div class="destination">
+        <span><svg aria-hidden="true"><use href="#pin"/></svg><b id="loadPlace"></b></span>
+        <strong id="loadJob"></strong>
+        <div class="load-track" aria-hidden="true"></div>
+        <span id="cityStatus" role="status"></span>
+        <code id="cityError" class="load-error"></code>
+      </div>
+      <button type="button" data-do="cancelLoad"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+    </div>
     <section id="playing" class="screen" hidden>
       <div class="night-job panel">
         <svg aria-hidden="true"><use href="#bike"/></svg>
@@ -90,6 +129,20 @@
         <span><kbd id="secondaryKey">Q</kbd><span id="secondary" data-i="pipe"></span></span>
         <span><kbd>␣</kbd><span data-i="brake"></span></span>
         <button type="button" data-do="controls" data-label="help"><svg aria-hidden="true"><use href="#pad"/></svg></button>
+      </div>
+      <div id="transport" class="panel" hidden>
+        <button type="button" aria-keyshortcuts="Space"><svg aria-hidden="true"><use href="#pauseicon"/></svg></button>
+        <div class="timeline">
+          <time id="position"></time>
+          <input type="range" min="0" step="1" value="0" data-label="seekReplay">
+          <time id="duration"></time>
+        </div>
+        <fieldset data-label="replaySpeed">
+          <button type="button" data-rate="1" aria-keyshortcuts="1">1×</button>
+          <button type="button" data-rate="2" aria-keyshortcuts="2">2×</button>
+          <button type="button" data-rate="4" aria-keyshortcuts="4">4×</button>
+          <button type="button" data-rate="8" aria-keyshortcuts="8">8×</button>
+        </fieldset>
       </div>
       <div id="touch">
         <div><button type="button" data-control="left" data-label="left">◀</button><button type="button" data-control="right" data-label="right">▶</button></div>
@@ -193,6 +246,42 @@
         <p data-i="guide2"></p>
         <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
       </section>
+      <section id="board" class="sheet" hidden>
+        <h2 data-i="leaderboard">Leaderboard</h2>
+        <fieldset class="events" data-label="leaderboard">
+          <button type="button" data-event="speedrun" data-i="speedrun"></button>
+          <button type="button" data-event="practice" data-i="harvest"></button>
+          <button type="button" data-event="bus" data-i="bus"></button>
+          <button type="button" data-event="bangkok" data-i="bangkok"></button>
+        </fieldset>
+        <p id="boardStatus" role="status"></p>
+        <input id="boardLink" class="link-fallback" readonly data-label="copyLink" hidden>
+        <div id="times"></div>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
+      <section id="publish" class="sheet" hidden>
+        <h2 data-i="shareRun">Share replay or post time</h2>
+        <strong class="stamp" id="shareStamp"></strong>
+        <p data-i="linkNote"></p>
+        <button type="button" id="makeLink"><svg aria-hidden="true"><use href="#shareicon"/></svg><span data-i="copyLink"></span></button>
+        <form id="submitRun">
+          <label for="nickname" data-i="nickname">Driver name</label>
+          <input type="text" autocomplete="nickname" maxlength="24" id="nickname" required>
+          <p data-i="postNote"></p>
+          <button id="submitScore" class="primary" type="submit" data-i="postTime"></button>
+        </form>
+        <p id="postStatus" role="status"></p>
+        <input id="replayURL" readonly data-label="copyLink" hidden>
+        <button type="button" id="viewBoard" data-i="leaderboard" hidden></button>
+        <button type="button" class="return" data-do="back"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="back"></span></button>
+      </section>
+      <section id="shared" class="sheet" hidden>
+        <h2 data-i="sharedRun">Shared replay</h2>
+        <strong class="stamp" id="sharedStamp"></strong>
+        <p id="sharedStatus" role="status"></p>
+        <button type="button" class="primary" id="playShared" data-i="watch" hidden></button>
+        <button type="button" class="return" data-do="home"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+      </section>
       <section id="records" class="sheet" hidden>
         <h2 data-i="records">Personal bests</h2>
         <p data-i="onlyHere"></p>
@@ -242,6 +331,7 @@
         <div id="notice"></div>
         <nav>
           <button type="button" data-do="retry" class="primary"><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>
+          <button type="button" data-do="publish"><svg aria-hidden="true"><use href="#trophy"/></svg><span data-i="shareRun"></span></button>
           <button type="button" data-do="share"><svg aria-hidden="true"><use href="#shareicon"/></svg><span id="share"></span></button>
           <button type="button" data-do="watchLast"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
           <button type="button" data-do="photo" hidden><svg aria-hidden="true"><use href="#camera"/></svg><span data-i="photo"></span></button>
