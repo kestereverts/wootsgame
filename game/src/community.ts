@@ -293,7 +293,7 @@ export function community(
   )
   viewBoard.addEventListener('click', () => void board(selected?.mode), { signal })
   url.addEventListener('click', () => url.select(), { signal })
-  function saved(action: string, run: Replay | null) {
+  function saved(action: string, run: Replay | null | undefined) {
     const button = document.querySelector<HTMLButtonElement>(`[data-do="${action}"]`)
     if (!button) return
     const existing = button.parentElement?.classList.contains('watch-pair') ? button.parentElement : undefined
@@ -307,10 +307,14 @@ export function community(
       button.replaceWith(pair)
       pair.append(button)
     }
-    const share = iconButton('shareicon', text(settings.language).shareRun)
-    share.className = 'share-best'
+    const title = text(settings.language).shareRun
+    let share = pair.querySelector<HTMLButtonElement>('.share-best')
+    if (!share || share.title !== title) {
+      share = iconButton('shareicon', title)
+      share.className = 'share-best'
+      pair.replaceChildren(button, share)
+    }
     share.onclick = () => publish(run, 'records')
-    pair.replaceChildren(button, share)
   }
   function incoming() {
     if (!location.hash.startsWith('#replay=')) return

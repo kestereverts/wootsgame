@@ -1,3 +1,4 @@
+import { approachWidths } from '../simulation/approaches.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { signalState, signalZ } from '../simulation/bus.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
@@ -24,6 +25,8 @@ import { Batch, draw, only, type Point, shade } from '../world/mesh.ts'
 import { signCase } from '../world/signs.ts'
 import type { District } from './district.ts'
 import type { Lettering } from './lettering.ts'
+import { stopDetails } from './stop-details.ts'
+import { staticSections } from './visible.ts'
 
 function value(p: RoadPoint, side: number, y: number, d = 0): Point {
   const a = offset(p, side, d)
@@ -151,14 +154,28 @@ function arrows(b: Batch, p: RoadPoint, side: number, turn: number) {
     )
   }
 }
+function roadside() {
+  return { paving: new Batch(), iron: new Batch(), markings: new Batch(), slabs: [] as number[] }
+}
+
+function installEdges(city: District, title: string, side: ReturnType<typeof roadside>) {
+  return [
+    city.add(`Pavements · ${title}`, side.paving, city.light.sidewalk, 900, false, city.rear, side.slabs),
+    city.add(`Kerbs · ${title}`, side.iron, city.light.solid, 900, false, city.rear),
+    city.add(`Markings · ${title}`, side.markings, city.light.paint, 900, false, city.rear),
+  ].flatMap((entity) => entity?.render?.meshInstances ?? [])
+}
+
 export async function streetscape(city: District, signs: Lettering, next?: () => Promise<void>) {
   const rand = stream(speedrunSeed, 'Luxembourg paving')
-  const tarmac = new Batch(),
-    paving = new Batch(),
-    markings = new Batch(),
-    iron = new Batch()
-  const uv: number[] = [],
-    slabs: number[] = []
+  const tarmac = new Batch()
+  const uv: number[] = []
+  const shared = roadside(),
+    original = roadside(),
+    current = roadside()
+  const { paving, markings, iron, slabs } = shared
+  const common = [shared],
+    versions = [original, current]
   for (const path of streets) {
     for (let i = 1; i < path.length; i++) {
       if (next && i % 96 === 0) await next()
@@ -198,57 +215,80 @@ export async function streetscape(city: District, signs: Lettering, next?: () =>
           : path === approach && direction === 1 && a.z < 91 && a.z > -119
             ? 1.75
             : 3.85
-        const wa = inner ? taper(path, a, ea, width) : width
-        const wb = inner ? taper(path, b, eb, width) : width
-        const edge = (x: number, y: number, p: RoadPoint, h: number) =>
-          value(p, x + Math.min(p === a ? wa : wb, y) * direction, h)
+        const changed = direction > 0 && approachWidths.has(a) && approachWidths.has(b)
         const kerb = shade(0xe4cfad, 0.84 + rand() * 0.16)
-        iron.face(
-          0xb19d83,
-          edge(ea, 0, a, -0.04),
-          edge(ea, 0, a, ha - 0.028),
-          edge(eb, 0, b, hb - 0.028),
-          edge(eb, 0, b, -0.04),
-        )
-        iron.face(
-          kerb,
-          edge(ea, 0, a, ha - 0.028),
-          edge(ea, 0.026, a, ha),
-          edge(eb, 0.026, b, hb),
-          edge(eb, 0, b, hb - 0.028),
-        )
-        iron.face(
-          kerb,
-          edge(ea, 0.026, a, ha),
-          edge(ea, 0.257, a, ha),
-          edge(eb, 0.257, b, hb),
-          edge(eb, 0.026, b, hb),
-        )
-        paving.face(
-          0xb5a490,
-          edge(ea, 0.257, a, ha),
-          edge(ea, width, a, ha),
-          edge(eb, width, b, hb),
-          edge(eb, 0.257, b, hb),
-        )
-        slabs.push(0, a.s, wa, a.s, wb, b.s, 0, b.s)
-        iron.face(
-          0x978370,
-          edge(ea, width, a, ha),
-          edge(ea, width, a, -0.82),
-          edge(eb, width, b, -0.82),
-          edge(eb, width, b, hb),
-        )
-        const rim = ea - direction * 0.235
-        if (Math.abs(ea - eb) < 0.01) {
-          strip(markings, 0x353239, a, b, ea - direction * 0.19, ea, 0.01)
-          strip(markings, 0xd3c4a4, a, b, rim - direction * 0.074, rim, 0.017)
-        }
-        if (i % 9 === 1 && wa > 0.58 && wb > 0.58) {
-          const drain = city.lot(a.x, a.z, true)
-          line(drain, 0x252327, a, ea - direction * 0.285, 0, 0.406, 0.716, 0.021)
-          for (let j = 0; j < 10; j++)
-            line(drain, 0x675e55, a, ea - direction * 0.285, j * 0.065 - 0.302, 0.38, 0.023, 0.024)
+        const start = ea,
+          end = eb
+        for (const surface of changed ? versions : common) {
+          const { iron, paving, markings, slabs } = surface
+          const ea = surface === current ? (approachWidths.get(a) ?? start) : start
+          const eb = surface === current ? (approachWidths.get(b) ?? end) : end
+          const wa = inner ? taper(path, a, ea, width) : width + (start - ea)
+          const wb = inner ? taper(path, b, eb, width) : width + (end - eb)
+          const edge = (x: number, y: number, p: RoadPoint, h: number) =>
+            value(p, x + Math.min(p === a ? wa : wb, y) * direction, h)
+          iron.face(
+            0xb19d83,
+            edge(ea, 0, a, -0.04),
+            edge(ea, 0, a, ha - 0.028),
+            edge(eb, 0, b, hb - 0.028),
+            edge(eb, 0, b, -0.04),
+          )
+          iron.face(
+            kerb,
+            edge(ea, 0, a, ha - 0.028),
+            edge(ea, 0.026, a, ha),
+            edge(eb, 0.026, b, hb),
+            edge(eb, 0, b, hb - 0.028),
+          )
+          iron.face(
+            kerb,
+            edge(ea, 0.026, a, ha),
+            edge(ea, 0.257, a, ha),
+            edge(eb, 0.257, b, hb),
+            edge(eb, 0.026, b, hb),
+          )
+          paving.face(
+            0xb5a490,
+            edge(ea, 0.257, a, ha),
+            edge(ea, wa, a, ha),
+            edge(eb, wb, b, hb),
+            edge(eb, 0.257, b, hb),
+          )
+          slabs.push(0, a.s, wa, a.s, wb, b.s, 0, b.s)
+          iron.face(
+            0x978370,
+            edge(ea, wa, a, ha),
+            edge(ea, wa, a, -0.82),
+            edge(eb, wb, b, -0.82),
+            edge(eb, wb, b, hb),
+          )
+          const rim = ea - direction * 0.235
+          if (surface === current) {
+            markings.face(
+              0x302c30,
+              value(a, ea - 0.19, 0.01),
+              value(a, ea, 0.01),
+              value(b, eb, 0.01),
+              value(b, eb - 0.19, 0.01),
+            )
+            markings.face(
+              0xe1d0ae,
+              value(a, ea - 0.31, 0.017),
+              value(a, ea - 0.23, 0.017),
+              value(b, eb - 0.23, 0.017),
+              value(b, eb - 0.31, 0.017),
+            )
+          } else if (Math.abs(ea - eb) < 0.01) {
+            strip(markings, 0x353239, a, b, ea - direction * 0.19, ea, 0.01)
+            strip(markings, 0xd3c4a4, a, b, rim - direction * 0.074, rim, 0.017)
+          }
+          if (i % 9 === 1 && wa > 0.58 && wb > 0.58) {
+            const drain = surface === shared ? city.lot(a.x, a.z, true) : iron
+            line(drain, 0x252327, a, ea - direction * 0.285, 0, 0.406, 0.716, 0.021)
+            for (let j = 0; j < 10; j++)
+              line(drain, 0x675e55, a, ea - direction * 0.285, j * 0.065 - 0.302, 0.38, 0.023, 0.024)
+          }
         }
         if (path === approach && direction === 1 && a.z < 91 && a.z > -119) {
           const wall = city.lot(a.x, a.z)
@@ -300,7 +340,8 @@ export async function streetscape(city: District, signs: Lettering, next?: () =>
   if (next) await next()
   city.add('Carriageway', tarmac, city.light.asphalt, 900, false, city.rear, uv)
   city.add('Pavements', paving, city.light.sidewalk, 900, false, city.rear, slabs)
-  city.add('Cut kerbs', iron, city.light.solid, 900, false, city.rear)
+  const kerbs = city.add('Cut kerbs', iron, city.light.solid, 900, false, city.rear)
+  staticSections(city.app, kerbs, iron, 3)
   if (next) await next()
   const detail = markings
   for (const stop of stops) {
@@ -429,8 +470,19 @@ export async function streetscape(city: District, signs: Lettering, next?: () =>
         )
     }
   }
-  city.add('Platforms and lane paint', detail, city.light.paint, 900, false, city.rear)
+  const markingsEntity = city.add('Platforms and lane paint', detail, city.light.paint, 900, false, city.rear)
+  staticSections(city.app, markingsEntity, detail, 3)
+  const legacy = installEdges(city, 'Original', original)
+  const furniture = stopDetails(city, current.markings, current.iron)
+  const revised = installEdges(city, 'Line 10', current)
+  revised.push(...furniture)
+  let active: boolean | undefined
   return (run: BusView) => {
+    if (active !== run.revisedStops) {
+      active = run.revisedStops
+      for (const item of legacy) item.visible = !active
+      for (const item of revised) item.visible = active
+    }
     const phase = signalState(run.ticks)
     const visible = Math.hypot(run.x - 535, run.z - signalZ) < 140
     for (const b of bulbs) if (b.entity) b.entity.enabled = visible && phase === b.state

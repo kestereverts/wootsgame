@@ -1,17 +1,20 @@
-import { firstNightRules, NightRide, nightRules } from './bangkok.ts'
+import { approachRules } from './approaches.ts'
+import { firstNightRules, NightRide, nightRules, safeRecoveryRules } from './bangkok.ts'
 import { Bus, originalRouteRules, routeRules } from './bus.ts'
 import { Horn, Pipe, validCommand } from './commands.ts'
 import { burstRules, Harvest, harvestRules, hz, rules, taperedRules } from './harvest.ts'
 import { isSeed } from './random.ts'
 
 export type Mode = 'speedrun' | 'practice' | 'bus' | 'bangkok'
+export const speedrunRules = 16
 // Format 1 and personal-best keys must stay readable by earlier builds.
 const storedSpeedrun = 'campaign'
 export function storedMode(mode: Mode) {
   return mode === 'speedrun' ? storedSpeedrun : mode
 }
 export function currentRules(mode: Mode) {
-  return mode === 'bus' ? routeRules : mode === 'bangkok' ? nightRules : harvestRules
+  if (mode === 'speedrun') return speedrunRules
+  return mode === 'bus' ? approachRules : mode === 'bangkok' ? nightRules : harvestRules
 }
 export { routeRules }
 export type Replay = {
@@ -58,11 +61,23 @@ export class Journey {
     return this.field.ticks + this.bus.ticks + this.ride.ticks
   }
   reset(mode: Mode, seed: string, version = currentRules(mode)) {
+    if (!supportsReplay(mode, version)) throw new Error('Unsupported replay version')
     this.mode = mode
     this.version = version
+    if (version === speedrunRules) {
+      this.field.reset(seed, harvestRules)
+      this.bus.reset(approachRules)
+      this.ride.reset(seed, nightRules)
+      return
+    }
     this.ride.reset(seed, version)
-    this.field.reset(seed, version >= taperedRules ? version : rules)
-    this.bus.reset(version === originalRouteRules ? originalRouteRules : routeRules)
+    this.field.reset(
+      seed,
+      (mode === 'practice' || mode === 'speedrun') && version >= taperedRules ? version : rules,
+    )
+    this.bus.reset(
+      mode === 'bus' ? version : version === originalRouteRules ? originalRouteRules : routeRules,
+    )
   }
   step(data: number) {
     if (this.leg === 'bangkok') this.ride.step(data, this.mode === 'speedrun')
@@ -91,10 +106,16 @@ export class Recorder {
     const ticks = run.ticks + (bus?.ticks ?? 0) + (ride?.ticks ?? 0)
     if ((ride ? !ride.finished : bus ? !bus.finished : run.phase !== 'finished') || ticks > maxTicks)
       return null
+    const connected =
+      mode === 'speedrun' &&
+      run.version === harvestRules &&
+      bus?.version === approachRules &&
+      ride?.version === nightRules
     return {
       format: 1,
-      rules:
-        (mode === 'practice' || mode === 'speedrun') && run.version >= taperedRules
+      rules: connected
+        ? speedrunRules
+        : (mode === 'practice' || mode === 'speedrun') && run.version >= taperedRules
           ? run.version
           : (ride?.version ?? bus?.version ?? rules),
       ...(ride
@@ -146,9 +167,11 @@ export function isMode(mode: unknown): mode is Mode {
 export function supportsReplay(mode: Mode, version: number) {
   if (!Number.isInteger(version)) return false
   if (mode === 'practice') return version === rules || (version >= taperedRules && version <= harvestRules)
-  if (mode === 'bus') return version === routeRules || version === originalRouteRules
-  if (mode === 'bangkok') return version >= firstNightRules && version <= nightRules
-  return version >= rules && version <= harvestRules
+  if (mode === 'bus')
+    return version === approachRules || version === routeRules || version === originalRouteRules
+  if (mode === 'bangkok')
+    return (version >= firstNightRules && version <= safeRecoveryRules) || version === nightRules
+  return (version >= rules && version <= harvestRules) || version === speedrunRules
 }
 
 export function readReplay(value: unknown): Replay {
@@ -159,7 +182,7 @@ export function readReplay(value: unknown): Replay {
   if (!isMode(mode) || !supportsReplay(mode, value.rules)) throw new Error('Unsupported replay version')
   if (
     (mode === 'bangkok' && (value.stops !== undefined || value.fieldTicks !== undefined)) ||
-    ((value.rules < firstNightRules || mode === 'practice') &&
+    ((value.rules < firstNightRules || mode === 'practice' || mode === 'bus') &&
       (value.districts !== undefined ||
         value.strikes !== undefined ||
         value.wheelieMm !== undefined ||
@@ -210,13 +233,13 @@ export function readReplay(value: unknown): Replay {
   run.reset(mode, seed, value.rules)
   for (let tick = 0; tick < ticks; tick++) {
     const data = player.input(tick)
-    if (run.leg === 'field' && value.rules < burstRules && data & Horn)
+    if (run.leg === 'field' && run.field.version < burstRules && data & Horn)
       throw new Error('Invalid field command')
     if (run.leg === 'bangkok' && data & Pipe) throw new Error('Invalid bike command')
     run.step(data)
     if (run.ticks !== tick + 1) throw new Error('Replay diverged')
   }
-  if (value.rules >= firstNightRules && mode !== 'practice') {
+  if (value.rules >= firstNightRules && (mode === 'speedrun' || mode === 'bangkok')) {
     const stages: unknown = value.districts
     const ride = run.ride
     if (

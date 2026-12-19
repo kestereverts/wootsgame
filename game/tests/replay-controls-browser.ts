@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
-import { inspect, sceneReady } from './preview.ts'
+import { currentNight, currentSpeedrun, night } from './bangkok-route.ts'
+import { inspect, sceneReady, speedrunReady } from './preview.ts'
 
-const record = fullSpeedrun()
+const record = currentSpeedrun()
 const key = recordKey(record.mode, record.seed)
-const endBus = record.ticks - night.ticks
+const endBus = record.ticks - currentNight.ticks
 const bus = record.fieldTicks
 if (!bus) throw new Error('Missing harvest split')
 await inspect(
@@ -89,6 +89,7 @@ await inspect(
     assert.equal(await page.locator('#resultTime').textContent(), time(record.ticks))
     assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), JSON.stringify(record))
     await click('retry')
+    await speedrunReady(page)
     assert.equal(await page.locator('#transport').isVisible(), false)
     await page.keyboard.down('w')
     await advance(1)
@@ -108,10 +109,15 @@ await inspect(
     console.log('Replay controls, seeking, handovers, saved time and retry passed')
   },
   async (page) => {
-    await page.addInitScript(({ key, record }) => localStorage.setItem(key, JSON.stringify(record)), {
-      key,
-      record,
-    })
+    await page.addInitScript(
+      ({ key, record }) => {
+        if (location.protocol === 'http:') localStorage.setItem(key, JSON.stringify(record))
+      },
+      {
+        key,
+        record,
+      },
+    )
     await page.setViewportSize({ width: 1280, height: 768 })
   },
   true,

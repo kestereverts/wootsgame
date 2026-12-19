@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { text } from '../src/text.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { currentNight, currentSpeedrun } from './bangkok-route.ts'
 import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, trackMemory } from './preview.ts'
 
-const trace = fullSpeedrun()
+const trace = currentSpeedrun()
 const quality = process.argv[2] ?? 'high'
 assert.ok(['low', 'medium', 'high'].includes(quality))
 const checkPace = checkLowPace(quality)
@@ -18,6 +18,20 @@ await inspect(
   async (page) => {
     const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
+    await page.locator('[data-do=watchSpeedrun]').waitFor()
+    const construction = await page.evaluateHandle(() => {
+      const app = window.landscape
+      let bus = 0,
+        roads = 0
+      const frames = app.on('frameend', () => {
+        const city = app.root.findByName('Luxembourg City')
+        if (!city?.findByName('Fleet 317')) return
+        if (!city.findByName('Driver · 317')) bus++
+        else if (!city.findByName('Carriageway')) roads++
+        else frames.off()
+      })
+      return () => ({ bus, roads })
+    })
     const stats = await page.evaluate(
       async ({ at, hz, busEnd, full, quality }) => {
         const app = window.landscape
@@ -131,9 +145,22 @@ await inspect(
             hitches,
           }
         }
-        async function approach(split: number, settle: number, readyName: string) {
+        async function approach(split: number, settle: number, readyName: string, initial: number) {
           const target = split - hz
           if (full) return measure(() => ticks() >= target, readyName)
+          // A slow driver can spread compilation over much of the preceding leg.
+          // Skip only the quiet part, keeping the real deadline and measuring every extra frame.
+          const prepared = () => {
+            if (background === initial || pending) return false
+            for (const texture of app.graphicsDevice.textures)
+              if (texture.name === 'Pipeline warm-up') return false
+            return true
+          }
+          const extra = prepared()
+            ? undefined
+            : await measure(() => ticks() >= target || prepared(), readyName)
+          if (!prepared()) throw new Error(`Background preparation missed the handover at tick ${split}`)
+          if (ticks() >= target) return extra
           app.timeScale = 0
           await frame()
           const skip = target - ticks()
@@ -141,6 +168,7 @@ await inspect(
           app.fire('update', (skip + 1e-6) / hz)
           for (let i = 0; i < settle; i++) await frame()
           app.timeScale = 1
+          return extra
         }
         for (let i = 0; i < 36; i++) await frame()
         const watch = document.querySelector<HTMLButtonElement>('[data-do=watchSpeedrun]')
@@ -148,7 +176,8 @@ await inspect(
         watch.click()
         app.timeScale = 1
         const generation = await measure(480)
-        const field = await approach(at, 18, 'Shop and stop signs')
+        const field = await approach(at, 18, 'Shop and stop signs', 0)
+        const preparedCity = background
         const transfer = await measure(188)
         const cityActive = app.root.findByName('Luxembourg City')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
@@ -156,7 +185,7 @@ await inspect(
         const nightBuild = await measure(480, 'Mirror road')
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         const high = await measure(60)
-        const bus = await approach(busEnd, 1, 'Mirror road')
+        const bus = await approach(busEnd, 1, 'Mirror road', preparedCity)
         const bikeTransfer = await measure(188, 'Mirror road')
         const nightActive = app.root.findByName('Bangkok')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
@@ -186,9 +215,12 @@ await inspect(
           resident,
         }
       },
-      { at, hz, busEnd: trace.ticks - night.ticks, full, quality },
+      { at, hz, busEnd: trace.ticks - currentNight.ticks, full, quality },
     )
     console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
+    const slices = await construction.evaluate((read) => read())
+    await construction.dispose()
+    assert.ok(slices.bus > 1 && slices.roads > 1, 'Bus and road construction must each span multiple frames')
     assert.ok(stats.generation.background > 0)
     assert.ok(stats.nightBuild.background + stats.cab.background + stats.transfer.background > 0)
     assert.equal(stats.warmup.blocking, 0)
@@ -211,8 +243,11 @@ await inspect(
     if (full) {
       assert.equal(await page.locator('#resultTime').textContent(), time(trace.ticks))
       assert.equal(await page.locator('#cutTime').textContent(), time(at))
-      assert.equal(await page.locator('#finishTime').textContent(), time(trace.ticks - night.ticks - at))
-      assert.equal(await page.locator('#rideTime').textContent(), time(night.ticks))
+      assert.equal(
+        await page.locator('#finishTime').textContent(),
+        time(trace.ticks - currentNight.ticks - at),
+      )
+      assert.equal(await page.locator('#rideTime').textContent(), time(currentNight.ticks))
       const t = text('en')
       assert.equal(
         await page.locator('#rideStats').textContent(),
@@ -227,6 +262,7 @@ await inspect(
   async (page) => {
     await page.addInitScript(
       ({ key, run, full, quality }) => {
+        if (location.protocol !== 'http:') return
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem(
           'woot.settings.1',

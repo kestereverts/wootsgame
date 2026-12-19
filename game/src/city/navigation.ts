@@ -1,9 +1,11 @@
 import type { Device } from '../input.ts'
 import { time } from '../records.ts'
+import { approachWidths, avenueParking } from '../simulation/approaches.ts'
 import { angle } from '../simulation/articulation.ts'
 import {
   type BusView,
   firstLanding,
+  firstRearLanding,
   maximumDoorAngle,
   serviceSpeed,
   signalState,
@@ -15,7 +17,6 @@ import {
   boulevard,
   halfRoad,
   offset,
-  parked,
   pointAt,
   roadDistance,
   roadLength,
@@ -60,7 +61,15 @@ function cue(bus: BusView, t: Text) {
     if (bus.obstruction) return t[bus.obstruction]
   }
   if (bus.missed) return t.missed
-  if (bus.stop === 3 && bus.x > 485 && bus.x < parked.x + 14 && bus.z > 362) return t.parked
+  if (bus.stop === 3 && bus.x > 485 && bus.x < bus.coach.x + (bus.revisedStops ? 2 : 14) && bus.z > 362)
+    return t.parked
+  if (bus.revisedStops && Math.abs(bus.side) < 11) {
+    if (!bus.stop && bus.along < -20) return b.speed ? t.approachStop : t.driveAway
+    if (bus.stop === 1 && bus.along > -58 && bus.along < -28) return t.bendExit
+    if (bus.stop === 2 && bus.along > -80 && bus.along < -37) return t.passCars
+    if (bus.along < firstRearLanding && bus.aligned === 1 && b.speed >= 0 && b.speed <= serviceSpeed)
+      return t.rearApproach
+  }
   if (Math.abs(bus.along) < 73 && Math.abs(bus.side) < 11 && bus.along < -18 && b.speed > 6)
     return t.approachStop
   if (Math.abs(bus.along) < 25 && Math.abs(bus.side) < 11) {
@@ -136,7 +145,26 @@ export function navigation(canvas: HTMLCanvasElement) {
     for (const p of path) roads.lineTo(p.x, p.z)
   }
   const kerb = new Path2D()
+  const revised = new Path2D()
+  const carriageway = new Path2D()
   for (const path of streets) {
+    for (const p of path) {
+      const pos = offset(p, approachWidths.get(p) ?? halfRoad)
+      if (!p.s) {
+        revised.moveTo(pos.x, pos.z)
+        carriageway.moveTo(pos.x, pos.z)
+      } else {
+        revised.lineTo(pos.x, pos.z)
+        carriageway.lineTo(pos.x, pos.z)
+      }
+    }
+    for (let i = path.length - 1; i >= 0; i--) {
+      const p = path[i]
+      if (!p) continue
+      const pos = offset(p, -halfRoad)
+      carriageway.lineTo(pos.x, pos.z)
+    }
+    carriageway.closePath()
     for (let i = 0; i < roadLength(path); i += 1) {
       const p = pointAt(path, i)
       const pos = offset(p, halfRoad + bay(p.x, p.z))
@@ -164,19 +192,31 @@ export function navigation(canvas: HTMLCanvasElement) {
     ctx.scale(scale, scale)
     ctx.rotate(-b.h)
     ctx.translate(-bus.x, -bus.z)
-    ctx.lineWidth = 15
     ctx.strokeStyle = '#4b6466'
-    ctx.stroke(roads)
-    ctx.lineWidth = 12.8
-    ctx.strokeStyle = '#203942'
-    ctx.stroke(roads)
+    if (bus.revisedStops) {
+      ctx.lineWidth = 2.2
+      ctx.stroke(carriageway)
+      ctx.fillStyle = '#203942'
+      ctx.fill(carriageway)
+    } else {
+      ctx.lineWidth = 15
+      ctx.stroke(roads)
+      ctx.lineWidth = 12.8
+      ctx.strokeStyle = '#203942'
+      ctx.stroke(roads)
+    }
     ctx.strokeStyle = '#597379'
     ctx.lineWidth = 0.32
-    ctx.stroke(kerb)
+    ctx.stroke(bus.revisedStops ? revised : kerb)
     ctx.lineWidth = scale < 3 ? 1.265 : 0.257
     ctx.strokeStyle = '#d3b87c'
     ctx.stroke(roads)
-    shape(parked.x, parked.z, parked.h, 2.52, 11.4, -5.7, '#adaca0')
+    const coach = bus.coach
+    shape(coach.x, coach.z, coach.h, 2 * coach.width, 2 * coach.half, -coach.half, '#adaca0')
+    if (bus.revisedStops) {
+      for (const car of avenueParking)
+        shape(car.x, car.z, car.h, 2 * car.width, 2 * car.half, -car.half, '#adaca0')
+    }
     for (const car of bus.traffic)
       shape(car.x, car.z, car.h, car.width * 2, car.half * 2, -car.half, '#d57f5b')
     shape(

@@ -28,7 +28,7 @@ export function wheelMarks(app: AppBase, m: Surfaces) {
     magFilter: FILTER_LINEAR,
     mipmaps: false,
   })
-  for (const mat of [m.ground, m.meadow, m.sprigs]) mat.setParameter('tracks', map)
+  for (const mat of [m.ground, m.meadow, m.sprigs, m.grain]) mat.setParameter('tracks', map)
   app.on('destroy', () => map.destroy())
   let dirty = true
 

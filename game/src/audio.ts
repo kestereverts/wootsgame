@@ -28,32 +28,37 @@ function library(context: AudioContext, signal: AbortSignal, initial?: ReturnTyp
   const shared: Bank = { buffer: null }
   const sounds = (): Sounds => ({ start, shared, local: { buffer: null }, air: { buffer: null } })
   const banks: Library = { field: sounds(), city: sounds(), bangkok: sounds() }
-  const pending = new Set<Bank>()
-  async function load(bank: Bank, filename: string, request?: ReturnType<typeof fetchBank>) {
-    if (bank.buffer || pending.has(bank)) return
-    pending.add(bank)
-    try {
-      for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
-        const data = await (attempt === 0 && request ? request : fetchBank(filename, signal))
-        if (!data || signal.aborted) continue
-        try {
-          const buffer = await context.decodeAudioData(data)
-          if (!signal.aborted) bank.buffer = buffer
-          break
-        } catch (error: unknown) {
-          if (!signal.aborted) console.warn('Invalid audio layer', filename, error)
-        }
+  const pending = new Map<Bank, Promise<void>>()
+  async function decode(bank: Bank, filename: string, request?: ReturnType<typeof fetchBank>) {
+    for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+      const data = await (attempt === 0 && request ? request : fetchBank(filename, signal))
+      if (!data || signal.aborted) continue
+      try {
+        const buffer = await context.decodeAudioData(data)
+        if (!signal.aborted) bank.buffer = buffer
+        break
+      } catch (error: unknown) {
+        if (!signal.aborted) console.warn('Invalid audio layer', filename, error)
       }
-    } finally {
-      pending.delete(bank)
     }
   }
+  function load(bank: Bank, filename: string, request?: ReturnType<typeof fetchBank>) {
+    if (bank.buffer) return
+    const loading = pending.get(bank)
+    if (loading) return loading
+    const work = decode(bank, filename, request).finally(() => pending.delete(bank))
+    pending.set(bank, work)
+    return work
+  }
   if (initial) void load(start, 'start.flac', initial)
-  function prepare(place: Place) {
-    void load(start, 'start.flac')
-    void load(shared, 'shared.flac')
-    void load(banks[place].local, `${place}.flac`)
-    void load(banks[place].air, `${place}-air.mp3`)
+  async function prepare(place: Place) {
+    await Promise.all([
+      load(start, 'start.flac'),
+      load(shared, 'shared.flac'),
+      load(banks[place].local, `${place}.flac`),
+      load(banks[place].air, `${place}-air.mp3`),
+    ])
+    return !!(start.buffer && shared.buffer && banks[place].local.buffer && banks[place].air.buffer)
   }
   return { banks, prepare }
 }
@@ -143,7 +148,8 @@ function session(
   initial?: ReturnType<typeof fetchBank>,
 ) {
   const sounds = library(context, signal, initial)
-  const mix = mixer(context, sounds.banks, listener)
+  const headphones = new URLSearchParams(location.search).get('audio') === 'hrtf'
+  const mix = mixer(context, sounds.banks, listener, headphones ? 'hrtf' : 'stereo')
   const score = soundtrack(context, mix.music)
   let place: Place | undefined
   function destroy() {
@@ -236,6 +242,7 @@ export function audio(enabled: boolean) {
     destroy,
     update,
     start: () => player?.mix.reset(),
+    seek: () => player?.mix.reset(true),
     preview: () => player?.mix.preview(),
     press: (back: boolean) => player?.mix.press(back),
     prepare: (place: Place) => player?.prepare(place),

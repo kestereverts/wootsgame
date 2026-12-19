@@ -51,6 +51,10 @@ export class MotorcycleV4 {
   private frontSpeed = 0
   private gas = 0
 
+  get frontCompression() {
+    return this.fork
+  }
+
   reset() {
     this.speed = this.heading = this.lean = this.rollRate = this.steer = this.yawRate = 0
     this.rearTravel = this.frontTravel = this.pitch = this.pitchRate = this.fork = this.rear = 0

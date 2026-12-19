@@ -1,22 +1,20 @@
 import type { BusView } from '../simulation/bus.ts'
 import { elevation } from '../simulation/streets.ts'
-import { Batch, shade } from '../world/mesh.ts'
-import { signCase } from '../world/signs.ts'
+import { Batch } from '../world/mesh.ts'
+import { girders, joint } from './architecture/ironwork.ts'
+import { track } from './architecture/track.ts'
+import { approaches, railHeight, railings } from './architecture/viaduct.ts'
 import type { District } from './district.ts'
-import { arch } from './landmarks.ts'
-import type { Lettering } from './lettering.ts'
 import { railX as crossing, expressX, railZ as z } from './timetable.ts'
 
-const iron = 0x20363d,
-  steel = 0x496766,
-  stone = 0xb39472,
-  brass = 0xb58244
-const deck = elevation(crossing, z) + 10.029
+const iron = 0x20363d
+const railHead = elevation(crossing, z) + railHeight
+const deck = railHead - 0.019
 
 function railwayCar(b: Batch, x: number, cab: number) {
   const coach = 0xe7dcbf,
     red = 0xac3136,
-    glass = 0x1b2c37
+    glass = 0x1e3746
   b.box(iron, x, 0.76, 0, 20.265, 0.58, 2.52)
   b.box(coach, x, 2.81, 0, 21.14, 2.1, 2.96, 0, 0.982)
   b.box(red, x, 1.34, 0, 21.16, 0.842, 2.974)
@@ -34,7 +32,7 @@ function railwayCar(b: Batch, x: number, cab: number) {
         b.box(red, k, 2.37, side, 1.464, 2.807, 0.041)
         for (const dir of [-1, 1]) b.box(glass, k + dir * 0.313, 2.67, side + s * 0.027, 0.5, 1.285, 0.031)
       } else {
-        b.box(i % 3 ? 0x314958 : 0x9e8361, k, 2.771, side, 1.29, 1.157, 0.041)
+        b.box(i % 3 ? 0x21394b : 0x9e8361, k, 2.771, side, 1.29, 1.157, 0.041)
         b.box(iron, k, 3.102, side + s * 0.025, 1.29, 0.056, 0.03)
       }
     }
@@ -47,7 +45,7 @@ function railwayCar(b: Batch, x: number, cab: number) {
           [x + end * 7.83 + k * 1.143, 0.399, s * 1.135],
           0.38,
           0.38,
-          10,
+          12,
         )
     }
     if (cab) {
@@ -63,57 +61,42 @@ function railwayCar(b: Batch, x: number, cab: number) {
   }
 }
 
-export function railway(city: District, signs: Lettering, run: BusView) {
-  const bridge = new Batch(),
-    rails = new Batch()
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 10; i++) {
-      const u = crossing + s * (13.47 + 18 * i)
-      const top = deck - 1.026
-      const spring = top - 6.454
-      arch(bridge, u + s * 9, spring, z, 7.36, 5.61, 8.7, 0.645, top, 12)
-      bridge.box(shade(stone, 1 - 0.078 * (i % 3)), u, spring - 9.68, z, 3.62, 19.36, 9.25, 0, 0.89)
-      bridge.box(0xdeb783, u, spring - 0.112, z, 3.805, 0.398, 9.53)
-      bridge.box(0xad8564, u, top + 0.168, z, 18.022, 0.376, 9.24)
-      bridge.box(0xddbc95, u, top + 0.411, z, 18.037, 0.148, 9.37)
-    }
-    const span = z + s * 4.32
-    bridge.box(iron, crossing, deck - 0.837, span, 24.824, 1.638, 0.52)
-    bridge.box(steel, crossing, deck + 0.102, span, 25.89, 0.279, 0.86)
-    bridge.box(steel, crossing, deck - 1.702, span, 25.967, 0.23, 0.893)
-    bridge.box(0x152d2f, crossing, deck - 0.806, z, 25.166, 0.81, 8.446)
-    for (let i = 0; i < 15; i++) {
-      const x = crossing - 11.42 + i * 1.63
-      bridge.box(steel, x, deck - 0.81, span, 0.102, 1.56, 0.694)
-      for (let j = 0; j < 4; j++)
-        rails.box(brass, x, deck - 0.14 - j * 0.424, span + s * 0.357, 0.09, 0.089, 0.057)
-      if (i % 2 === 0) bridge.box(iron, x, deck - 0.936, z, 0.266, 0.961, 8.616)
-    }
-    rails.box(iron, crossing, deck + 1.313, span, 356.3, 0.092, 0.101)
-    for (let i = -40; i <= 40; i++)
-      rails.box(iron, crossing + i * 4.41, deck + 0.548, span, 0.12, 1.473, 0.096)
-    rails.box(iron, crossing, deck - 0.041, z + s * 0.72, 358, 0.132, 0.076)
-    for (let i = -6; i < 6; i++) {
-      const x = crossing + (i + 0.5) * 27.3
-      rails.box(iron, x, deck + 3.474, z + s * 3.646, 0.214, 7.546, 0.184)
-      rails.box(steel, x, deck + 7.13, z, 0.227, 0.232, 7.672)
-      rails.pole(iron, [x, deck + 5.454, z + s * 3.644], [x, deck + 7.12, z + s * 2.087], 0.077)
-    }
-  }
-  rails.box(iron, crossing, deck + 6.219, z, 367.42, 0.065, 0.046)
-  signCase(bridge, 0x214241, [crossing, deck - 0.821, z - 4.8], [7.934, 0.96, 0.16], [0.228, 0.139], Math.PI)
-  signs.sign('BON VOYAGE', crossing, deck - 0.821, z - 4.88, Math.PI, 7.934, 0.96, '#173c3d')
-  const span = city.add('Bonnevoie · railway bridge', bridge, city.light.masonry, 548, true)
+export async function railway(city: District, run: BusView, next?: () => Promise<void>) {
+  const stone = new Batch(),
+    joints = new Batch(),
+    steel = new Batch(),
+    fittings = new Batch()
+  approaches(city, stone, joints)
+  const arches = city.add('Bonnevoie · railway bridge', stone, city.light.masonry, 548)
+  if (next) await next()
+  const rails = new Batch()
+  girders(steel, fittings, rails)
+  railings(rails, joints)
+  track(rails, joints, steel)
+  const relief = city.add('Bonnevoie · dressed abutments', joints, city.light.masonry, 95, false)
+  const span = city.add('Bonnevoie · BON VOYAGE', steel, city.light.solid, 445)
   const wire = city.add('Contact wire', rails, city.light.solid, 270, false)
+  const fixings = city.add('Bonnevoie · ironwork', fittings, city.light.solid, 92, false)
+  const structure = [arches, relief, span, wire, fixings]
+  for (const piece of structure) piece?.setPosition(crossing, railHead, z)
+  const mirror = new Batch()
+  mirror.box(0x385058, 0, -0.368, 0, joint * 2, 2.894, 8.53)
+  for (const s of [-1, 1]) {
+    mirror.box(0xc3a780, s * 13.134, -5.216, 0, 4.732, 10.161, 9.408)
+    mirror.box(0xb89c7c, s * 31, -1.079, 0, 34, 2.08, 8.69)
+  }
+  city.reflect(mirror, crossing, railHead, z, 0)
+  if (next) await next()
   const train = new Batch()
   for (let i = -2; i < 3; i++) railwayCar(train, i * 21.806, Math.abs(i) === 2 ? Math.sign(i) : 0)
-  const express = city.add('First train to the south', train, city.light.masonry, 460, false)
+  const express = city.add('First train to the south', train, city.light.traffic, 460, false)
   return (overhead: boolean) => {
-    if (!express || !span || !wire) return
+    if (!express) return
     const gap = Math.abs(run.z - z)
     const hidden = overhead && gap < 17 && Math.abs(run.x - crossing) < 35
     if (hidden) {
-      span.enabled = wire.enabled = false
+      if (span) span.enabled = false
+      if (fixings) fixings.enabled = false
     }
     const tx = expressX(run.ticks)
     express.enabled =

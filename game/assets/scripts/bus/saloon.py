@@ -237,6 +237,26 @@ def tip_seat(parent, ctrl, where, z, index):
     drive(q.obj, "rotation_euler", "-1.42*v", {"v": (ctrl, "Tip seats")}, 1)
 
 
+def handgrip(parent, pivot, where):
+    x, _, z = pivot
+    grip = Piece("Strap 01", parent, rubber, pivot, where)
+    grip.box(SEAL, (x, 2.245, z), (0.024, 0.19, 0.029))
+    grip.use(trim).pipe(
+        0xC2B395,
+        [
+            (x, 2.162, z),
+            (x, 2.067, z - 0.086),
+            (x, 2.042, z - 0.071),
+            (x, 2.042, z + 0.071),
+            (x, 2.067, z + 0.086),
+            (x, 2.162, z),
+        ],
+        0.012,
+        6,
+    )
+    return grip.finish()
+
+
 def interior(front, rear, ctrl, where):
     seats = []
     for row in range(4):
@@ -253,6 +273,8 @@ def interior(front, rear, ctrl, where):
         obj = template.copy(f"Seat {i + 2 if i < 15 else i + 4:02}", parent, coord)
         obj.rotation_euler.z = a
 
+    grip = None
+    count = 0
     for parent, low, high, stations in (
         (front, 2.36, 9.38, (3.69, 4.693, 6.318, 7.992, 9.423)),
         (rear, 11.40, 15.89, (11.43, 12.582, 14.315, 15.812)),
@@ -286,20 +308,12 @@ def interior(front, rear, ctrl, where):
                 p.use(paint).rod(GOLD, (x2, 1.46, z - 0.036), (x2, 1.46, z + 0.036), 0.032, 10)
                 p.use(lens).rod(RED, (x2, 1.46, z - 0.044), (x2, 1.46, z + 0.044), 0.025, 12)
             for z in (stations[1] + 0.31, stations[1] + 0.72, stations[1] + 1.13):
-                p.use(rubber).box(SEAL, (x, 2.245, z), (0.024, 0.19, 0.029))
-                p.use(trim).pipe(
-                    0xC2B395,
-                    [
-                        (x, 2.162, z),
-                        (x, 2.067, z - 0.086),
-                        (x, 2.042, z - 0.071),
-                        (x, 2.042, z + 0.071),
-                        (x, 2.067, z + 0.086),
-                        (x, 2.162, z),
-                    ],
-                    0.012,
-                    6,
-                )
+                pivot = (x, 2.338, z)
+                count += 1
+                if grip is None:
+                    grip = handgrip(parent, pivot, where)
+                else:
+                    grip.copy(f"Strap {count:02}", parent, pivot)
             if parent == front:
                 p.use(paint).pipe(
                     GOLD,

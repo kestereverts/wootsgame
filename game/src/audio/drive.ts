@@ -1,3 +1,4 @@
+import type { GraphNode } from 'playcanvas'
 import { density, halfHeader } from '../simulation/field.ts'
 import { hz, workingSpeed } from '../simulation/harvest.ts'
 
@@ -12,8 +13,11 @@ export function cropFlow() {
   const capacity = 2 * halfHeader * density ** 2 * workingSpeed
   let harvested = 0,
     rate = 0
-  return (cells: number, dt: number) => {
-    if (dt > 0) {
+  return (cells: number, dt: number, prime = false) => {
+    if (prime) {
+      harvested = cells
+      rate = 0
+    } else if (dt > 0) {
       // The knife collects whole rows in bursts. Smooth before limiting so frame grouping cannot discard grain.
       rate = follow(rate, (cells - harvested) / (dt * capacity), dt, 0.18)
       harvested = cells
@@ -37,7 +41,19 @@ export function transmission(bike: boolean) {
     shiftTick = -hz
   let throttle = 0,
     lastLift = -hz
-  function update(tick: number, target: number, demand: number, next: number, shifting = false) {
+  function update(
+    tick: number,
+    target: number,
+    demand: number,
+    next: number,
+    shifting = false,
+    prime = false,
+  ) {
+    if (prime) {
+      gear = next
+      state.rpm = target
+      state.load = throttle = demand
+    }
     const dt = Math.min(0.15, (tick - previous) / hz)
     previous = tick
     state.change = 0
@@ -76,9 +92,9 @@ export function transmission(bike: boolean) {
 export function contact() {
   let previous = -Infinity,
     speed = 0
-  return (ticks: number, impact: number, velocity: number) => {
+  return (ticks: number, impact: number, velocity: number, prime = false) => {
     const fresh = impact > 0 && ticks - impact < 0.16 * hz
-    const hit = fresh && impact - previous > 0.66 * hz
+    const hit = !prime && fresh && impact - previous > 0.66 * hz
     if (fresh) previous = impact
     const lost = Math.max(0, speed - Math.abs(velocity))
     speed = Math.abs(velocity)
@@ -86,10 +102,10 @@ export function contact() {
   }
 }
 
-export type Listener = { readonly right: { readonly x: number; readonly z: number } }
+export type Listener = Pick<GraphNode, 'getPosition' | 'right' | 'forward' | 'up'>
 
 export function bearing(
-  listener: Listener | undefined,
+  listener: { readonly right: { readonly x: number; readonly z: number } } | undefined,
   heading: number,
   x: number,
   z: number,

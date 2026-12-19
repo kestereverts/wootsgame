@@ -17,6 +17,7 @@ import {
 } from 'playcanvas'
 import { lines } from '../shaders/filtering.ts'
 import { painted } from '../shaders/numerics.ts'
+import { driverFinish, fibres, occlusion, specularFilter } from '../shaders/surfaces.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { elevation, offset, stops } from '../simulation/streets.ts'
 import { cityAirWGSL } from '../world/daylight.generated.ts'
@@ -26,9 +27,12 @@ import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { declarations, skyFunctions, vertexWGSL } from '../world/sky.ts'
+import { lanternFinish } from './architecture/lantern.ts'
 import { altitude, azimuth } from './daylight.ts'
+import { coachDeclarations, coachDetails, coachNormals, coachVarying, coachVertex } from './finishes.ts'
 import type { CityMaps } from './index.ts'
 import { cabin, indirect, shopLight, type volumes } from './indirect.ts'
+import { passengerLight } from './passenger-light.ts'
 
 const sunVector = new Float32Array([
   Math.sin(azimuth) * Math.cos(altitude),
@@ -183,9 +187,13 @@ color *= mix(1.0, clamp(0.17 + chip * 3.23 + coarse * 1.05, 0.48, 2.0), nearRoad
 color *= 0.81 + 0.38 * longWear + 0.15 * drips - 0.207 * tar;
 color *= 1.0 - edgeWear * 0.19 * wear;
 color += vec3f(0.028, 0.021, 0.017) * smoothstep(0.085, 0.18, coarse);
-let lightFall = pow(max(0.0, dot(reflect(ray, normal), uniform.sunVector)), 29.0);
+let variance = normalVariance(normal);
+let facing = dot(reflect(ray, normal), uniform.sunVector);
+let open = 1.0 - 0.53 * nearRoad * (1.0 - smoothstep(0.128, 0.264, 0.71 * fine + 0.29 * coarse));
+let shadow = microShadow(dot(normal, uniform.sunVector), open);
+let lightFall = filteredGlint(facing, 29.0, variance) * (0.46 + 0.54 * shadow);
 color += vec3f(1.0, 0.54, 0.21) * lightFall * (0.08 + 0.92 * visibility) * (0.149 + 0.38 * wear + 0.29 * path + 0.18 * tar) * (0.27 + fine + 0.49 * drips + chip * 2.36);
-let sparkle = pow(max(0.0, dot(reflect(ray, normal), uniform.sunVector)), 196.0);
+let sparkle = filteredGlint(facing, 196.0, variance) * shadow;
 color += vec3f(1.0, 0.452, 0.138) * sparkle * visibility * nearRoad * (0.23 + smoothstep(0.24, 0.42, chip) * 1.31);
 let gutter = smoothstep(5.2, 6.42, lane);
 color *= 1.0 - 0.25 * gutter * (1.0 - drips);
@@ -223,7 +231,7 @@ color += 0.34 * litArgs_albedo * sunward * (0.31 + 0.69 * visibility);`
 const reflectedStreet = `
 let bounced = reflect(ray, normal);
 let skyColor = pow(heavens(normalize(vec3f(bounced.x, abs(bounced.y) * 0.71, bounced.z))), vec3f(2.2));
-let facing = visibility * pow(max(0.0, dot(bounced, uniform.sunVector)), 92.0);
+let facing = visibility * filteredGlint(dot(bounced, uniform.sunVector), 92.0, normalVariance(normal));
 let rim = pow(1.0 - clamp(abs(dot(normal, ray)), 0.0, 1.0), 3.0);
 let samplePoint = world + bounced * 15.0;
 let facade = vec2f(samplePoint.x + samplePoint.z, samplePoint.y);
@@ -236,6 +244,13 @@ buildings = mix(buildings, vec3f(0.036, 0.054, 0.023), smoothstep(0.46, 0.59, tr
 var env = mix(buildings, skyColor * 1.36, smoothstep(skyline - 0.055, skyline + 0.055, bounced.y));
 env = mix(vec3f(0.046, 0.036, 0.031), env, smoothstep(-0.28, 0.058, bounced.y));
 env += vec3f(1.0, 0.56, 0.18) * facing * 1.29;`
+const driver = `
+ let width = length(fwidth(vLocal.xy));
+ let fibre = (noiseAt(vLocal.xy * 156.0) - 0.5) * (1.0 - smoothstep(0.003, 0.009, width));
+ color *= 0.96 + 0.16 * fibre;
+ color += driverFinish(vLocal, normal, -ray, uniform.sunVector, visibility, litArgs_albedo) + 0.083 * litArgs_albedo;
+`
+
 const body =
   reflectedStreet +
   `
@@ -250,35 +265,7 @@ let band = exp(-abs(bounced.y - 0.19) * 7.0);
 let skim = mix(vec3f(0.16, 0.145, 0.154), vec3f(0.59, 0.325, 0.144), visibility);
 color *= mix(1.0, streetShade * (1.0 - 0.18 * spray), enamel);
 color += litArgs_albedo * enamel * vec3f(0.205, 0.113, 0.074) * (0.61 + 0.39 * height);
-color += env * (0.009 + rim * 0.30 + 0.045 * coat + 0.032 * enamel) * mix(1.0, 0.51, roadSide);
-color += enamel * skim * band * (0.37 + 0.72 * rim);
-color += enamel * vec3f(1.0, 0.54, 0.21) * (0.43 + 1.6 * rim) * facing;
-let panel = vec2f(vLocal.x+vLocal.z, vLocal.y - 0.32*vLocal.z);
-let pitch = fwidth(panel);
-let clothUV = vec2f(panel.x+panel.y,panel.x-panel.y);
-let close = 1.0-smoothstep(4.0,18.0,rangeToEye);
-if (close>0.0) {
-  let grain = noiseAt(panel*vec2f(6.0,124.0));
-  let soft = 1.0-smoothstep(0.002,0.011,pitch.y);
-  if(abs(tag-0.08)<0.012) {
-    let tread = sin(clothUV*vec2f(230.0,304.0));
-    let weave = tread.x*tread.y * (1.0-smoothstep(0.003,0.012,pitch.x+pitch.y));
-    let nap = noiseAt(clothUV*39.0)-0.5;
-    color *= 1.0 + close*(weave*0.31 + nap*0.24);
-    color += vec3f(0.037,0.068,0.078)*close*rim*(1.0+nap);
-  } else if(abs(tag-0.27)<0.012) {
-    let brush = (grain-0.5)*soft;
-    let strip = exp(-abs(bounced.y-0.17+brush*0.034)*26.0);
-    color += close*(env*0.115+skim*strip*(0.39+brush*0.36));
-  } else if(abs(tag-0.13)<0.012) {
-    color *= mix(1.0,0.75+0.16*(grain-0.5)*soft,close);
-    color += close*rim*vec3f(0.013,0.019,0.026);
-  } else if(enamel>0.5) {
-    let orangePeel = noiseAt(panel * vec2f(29.0, 2.1));
-    color *= 1.0 + 0.043 * close * (orangePeel - 0.5);
-    color += close*skim*band*(0.018+0.11*rim)*(0.95+(grain-0.5)*soft);
-  }
-}
+${coachDetails}
 if (enamel > 0.5 && abs(normal.y) < 0.42 && abs(vLocal.x) > 1.19) {
   let front = vLocal.z < 0.0;
   let activePane = select(uniform.reflectionOn.y, uniform.reflectionOn.x, front);
@@ -435,15 +422,21 @@ ${skyFunctions}
     mat.cull = CULLFACE_NONE
     mat.twoSidedLighting = true
     mat.gloss = 0.25
-    projectFromEye(mat, 'output.vLocal = vertex_position.xyz;')
+    projectFromEye(mat, `output.vLocal = vertex_position.xyz;${finish === body ? coachVertex : ''}`)
     const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
-    chunks.set('litUserDeclarationVS', 'varying vLocal: vec3f;')
+    chunks.set('litUserDeclarationVS', `varying vLocal: vec3f;\n${finish === body ? coachVarying : ''}`)
+    if (finish === body) chunks.set('normalMapPS', coachNormals)
     chunks.set(
       'litUserDeclarationPS',
       declarations +
         cityAirWGSL +
         painted +
         lines +
+        (finish === road || finish.startsWith(reflectedStreet) ? specularFilter : '') +
+        (finish === road ? occlusion : '') +
+        (finish === body ? coachDeclarations : '') +
+        (finish === driver ? driverFinish : '') +
+        (finish === passengerLight ? fibres : '') +
         `
   varying vLocal: vec3f;
   ${finish === body || finish === glass ? busReflections : ''}
@@ -555,7 +548,11 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
   foliage.twoSidedLighting = false
   const bark = material('City bark', 'if (rangeToEye<3.25)  { discard; }')
   bark.diffuseMap = shared.bark.diffuseMap
-  const bus = material('317 enamel', body, { linear: true, interior: true })
+  const bus = material('317 enamel', body, {
+    linear: true,
+    interior: true,
+    textures: { finishMap: shared.finishMap },
+  })
   bus.gloss = 0.58
   const panes = material('317 saloon windows', glass, { linear: true })
   const windshield = material('317 windscreen', glass, { linear: true })
@@ -564,16 +561,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     m.depthWrite = false
     m.opacity = m === panes ? 0.744 : 0.152
   }
-  const operator = material(
-    'Morning shift',
-    `
- let rim = pow(1.0 - clamp(abs(dot(ray, normal)), 0.0, 1.0), 2.0);
- let fibre = 0.88 + 0.16 * noiseAt(vLocal.xy * 156.0);
- color *= fibre;
- color += vec3f(0.087, 0.057, 0.032) * rim + 0.083 * litArgs_albedo;
-`,
-    { linear: true, interior: true },
-  )
+  const operator = material('Morning shift', driver, { linear: true, interior: true })
   const joint = material('Bellows', `color *= 0.93; color += 0.07 * litArgs_albedo;`, { linear: true })
   const traffic = material(
     'Morning service',
@@ -605,8 +593,9 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
 `,
     { textures: { tarmac: maps.asphalt } },
   )
-  const passengers = material('Passengers', '', { interior: true })
+  const passengers = material('Passengers', passengerLight, { interior: true })
   const solid = material('Street furniture', 'if (vVertexColor.a<0.5)  { color+=litArgs_albedo*6.37; }')
+  const lantern = material('Opaline glass and cast iron', lanternFinish)
   for (const m of materials) m.update()
   const mist = app.graphicsDevice.scope.resolve('luxMist')
   mist.setValue(0)
@@ -667,6 +656,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     traffic,
     asphalt,
     masonry,
+    lantern,
     sidewalk,
     solid,
     gardens,

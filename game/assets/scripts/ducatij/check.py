@@ -5,6 +5,7 @@ import sys
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ducatij.precision import compact
 from occlusion import contact_shading
 
 scene = bpy.context.scene
@@ -25,8 +26,18 @@ def check():
             raise ValueError(f"{tyre} contact gap {gap} m")
     rear = bpy.data.objects["Rear wheel"]
     front = bpy.data.objects["Front wheel"]
-    if bpy.data.objects["Helmet"].parent != bpy.data.objects["Head"]:
-        raise ValueError("Helmet detached")
+    for name, parent in [
+        ("Helmet", "Head"), ("Iridium visor", "Head"), ("Keychain", "Clip-ons"),
+        ("Ducatij", "Vermilion"), ("Afterburners", "Vermilion"),
+        ("Monoshock", "Sprung frame"), ("Shock eye", "Single-sided swingarm"),
+        ("Shock rod", "Monoshock"), ("Shock spring", "Monoshock"),
+    ]:
+        if bpy.data.objects[name].parent != bpy.data.objects[parent]:
+            raise ValueError(f"{name} detached from {parent}")
+    eye = bpy.data.objects["Shock eye"].matrix_world.translation
+    rod = bpy.data.objects["Shock rod"].matrix_world.translation
+    if (eye - rod).length > 0.0001:
+        raise ValueError("The plunger misses the swingarm clevis")
     for frame in range(1, 145):
         scene.frame_set(frame)
         separation = (rear.matrix_world.translation - front.matrix_world.translation).length
@@ -42,7 +53,8 @@ def check():
 
 def export(path):
     meshes = [o for o in vehicle.all_objects if o.type == "MESH"]
-    contact_shading(meshes, lambda o: 0.065 if o.parent.name in ("Rear wheel", "Front wheel") else 0.255)
+    rotating = {"Rear wheel", "Front wheel", "Rear tyre", "Front tyre", "Keychain", "Iridium visor"}
+    contact_shading(meshes, lambda o: 0.065 if o.name in rotating else 0.255)
     for obj in scene.objects:
         obj.select_set(obj.name in vehicle.all_objects)
     status = bpy.ops.export_scene.gltf(
@@ -61,6 +73,7 @@ def export(path):
     )
     if "FINISHED" not in status:
         raise RuntimeError(status)
+    compact(path)
 
 
 check()

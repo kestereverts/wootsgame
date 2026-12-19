@@ -131,6 +131,28 @@ def friction():
     return loop(level(grit) + level(rasp, -22), 0.25)
 
 
+def tread():
+    rng = np.random.default_rng(317)
+    soil = band(rng.normal(size=frames(4)), 48, 340)
+    grit = np.zeros_like(soil)
+    grains = cut("seeds", low=320, high=6400)
+    for _ in range(220):
+        size = frames(rng.uniform(0.008, 0.049))
+        start = rng.integers(len(grains) - size)
+        i = rng.integers(len(grit) - size)
+        grit[i:i + size] += grains[start:start + size] * np.hanning(size)
+    return loop(level(soil, -20) + level(even(grit), -23), 0.35)
+
+
+def threshold():
+    shoe = hit("shoes", 1.072, 1.48, 95, 5500)
+    t = np.arange(frames(0.18)) / RATE
+    plate = sum(np.sin(t * (2 * np.pi * freq)) * np.exp(-t * decay)
+                for freq, decay in [(321, 39), (857, 56), (1562, 67), (3171, 119)])
+    ring = signal.fftconvolve(shoe, plate)[:len(shoe)]
+    return level(shoe) + level(ring, -24)
+
+
 def overrun():
     rng = np.random.default_rng(139)
     t = np.arange(frames(0.255)) / RATE
@@ -216,6 +238,7 @@ farm = bank("field", {
     "wren": hit("meadow", 8.18, 11.84, 1250, 9500, 0.23, 0.21),
     "call": hit("meadow", 13.62, 18.01, 1050, 9300, 0.26, 0.39),
     "spill": hit("seeds", 0.02, 1.9, 200),
+    "tread": tread(),
 })
 bus = bank("city", {
     "drive": stationary("pull", 0.06, [(0,49), (0.6,59), (1.15,69), (1.67,76)], 63),
@@ -234,6 +257,10 @@ bus = bank("city", {
     "shuffle": hit("shoes", 1.81, 2.41, 98, 5500),
     "express": bed("rail", 1.33, 4.5, 0.63, 80, 4600),
     "hello": hit("horn", 0, 0.99, 145),
+    "threshold": threshold(),
+    "voices": bed("queue", 0, 7.6, 1.2, 155, 8400),
+    "wind": bed("wind", 4.5, 10.1, 0.9, 55, 3900),
+    "pavement": hit("tile", 0.005, 0.37, 115, 8200),
 })
 bike = bank("bangkok", {
     "low": bed("low", 0, 4, 0.44, 35, 1700),
@@ -252,6 +279,7 @@ bike = bank("bangkok", {
     "crossing": chime([(0, 1032, 1), (0.018, 713, 0.87)]),
     "metro": bed("train", 0.95, 4.65, 0.69, 53, 1600),
     "thunder": hit("storm", 0.012, 6.34, 32, 800, 0.08, 0.81),
+    "scooter": even(bed("scooter", 0, 4.5, 0.54, 95, 11200)),
 })
 ambience("field", [("meadow", -28, 110, 1500, 0), ("wind", -22, 82, 6100, 2), ("wheat", -19, 265, 9600, 11)])
 ambience("city", [("street", -18, 68, 9600, 0), ("square", -29, 212, 7600, 3), ("pavement", -28, 144, 4600, 7)])

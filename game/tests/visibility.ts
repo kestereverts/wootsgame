@@ -50,9 +50,15 @@ const bangkok = [
 // Line 10, rules 3. These are the same manual chase poses on the route to Gare Centrale.
 const city = [
   ['Ville Haute cap', 4320, 636, 247, 96, 38],
+  ['Ville Haute window reveal', 4410, 169, 356, 8, 24],
+  ['Ville Haute lantern', 4429, 1052, 328, 157, 265],
+  ['Ville Haute window reveal', 4434, 127, 398, 8, 24],
   ['Ville Haute cap', 4440, 656, 281, 85, 31],
   ['Cathedral wall', 8640, 76, 80, 54, 51],
+  ['Pont Adolphe lamp', 10108, 1018, 284, 87, 427],
   ['Avenue timetable', 13680, 866, 288, 16, 24],
+  ['Avenue window reveal', 14145, 229, 414, 8, 24],
+  ['Avenue window reveal', 14169, 175, 388, 8, 24],
   ['Shop front', 16200, 508, 184, 39, 22],
   ['Rear vents', 18720, 572, 595, 102, 43],
   ['Train stripe', 19440, 674, 176, 154, 39],

@@ -75,6 +75,22 @@ test('Aborting a background scene releases its pending compute delay', async () 
   await waiting
 })
 
+test('Joining a background load wakes compute and cancellation restores the original pacing', async () => {
+  const budget = new CompilationBudget()
+  const end = performance.now()
+  budget.completed(end - 400, end, 1, true)
+  const signal = new AbortController().signal
+  const waiting = budget.wait(signal)
+  budget.foreground = true
+  await waiting
+  await budget.wait(signal)
+  expect(budget.ready(end)).toBe(true)
+  budget.completed(end, end + 500, 1, true)
+  budget.foreground = false
+  expect(budget.ready(end + 5999)).toBe(false)
+  expect(budget.ready(end + 6000)).toBe(true)
+})
+
 test('The two jobs have separate bounded delays even on a persistently blocked compiler', () => {
   const budget = new CompilationBudget()
   let now = 0

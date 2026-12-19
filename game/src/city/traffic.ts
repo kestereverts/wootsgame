@@ -1,5 +1,6 @@
+import { avenueParking } from '../simulation/approaches.ts'
 import type { BusView } from '../simulation/bus.ts'
-import { elevation, parked } from '../simulation/streets.ts'
+import { elevation } from '../simulation/streets.ts'
 import { Batch, draw, type Point, shade } from '../world/mesh.ts'
 import { signCase } from '../world/signs.ts'
 import type { Contacts } from './contact.ts'
@@ -336,34 +337,59 @@ function coach(body: number, destination: string) {
 }
 
 export function services(city: District, run: BusView, occlusion: Contacts) {
-  const vehicles = [...run.traffic, parked].map((p, i) => {
-    const bus = i === 8 || i === 0 || i === 5
+  const vehicles = [...run.traffic, run.coach].map((p, i) => {
+    const layover = i === run.traffic.length
+    const bus = layover || i === 0 || i === 5
     const color = colors[i] ?? 0xad4030
     const vehicle = bus
-      ? coach(color, i === 8 ? '15 OLD SAWMILL' : i === 5 ? '11 KIRCHBERG' : '17 GARE')
+      ? coach(color, layover ? '15 OLD SAWMILL' : i === 5 ? '11 KIRCHBERG' : '17 GARE')
       : i === 3
         ? van(color)
         : motorcar(color, i === 4 || i === 7)
     const e = draw(
       city.app,
-      i === 8 ? 'Kirchberg · layover' : bus ? 'Night service' : `Traffic ${i}`,
+      layover ? 'Kirchberg · layover' : bus ? 'Night service' : `Traffic ${i}`,
       vehicle.mesh(city.app),
       city.light.traffic,
       true,
     )
-    return { e, p, bus, heading: i === 8 ? 0 : Math.PI }
+    return { e, p, bus, layover }
   })
+  const cars = new Batch()
+  for (const [i, p] of avenueParking.entries()) {
+    const body = motorcar([0x315860, 0xc3b6a0, 0x984f40, 0x364255][i] ?? 0x315860, i === 1 || i === 3)
+    const y = elevation(p.x, p.z)
+    const grade = (elevation(p.x, p.z + 1.33) - elevation(p.x, p.z - 1.33)) / 2.66
+    for (let j = 1; j < body.p.length; j += 3) body.p[j] = (body.p[j] ?? 0) - grade * (body.p[j + 1] ?? 0)
+    city.place(body, p.x, y, p.z, p.h, false, cars)
+  }
+  const parking = draw(city.app, 'Traffic · Avenue de la Liberté', cars.mesh(city.app), city.light.traffic)
+  const parkedCars = parking.render?.meshInstances[0]
+  let coachPose: BusView['coach'] | undefined
   return () => {
-    for (const { e, p, bus, heading } of vehicles) {
-      const h = p.h + heading
-      const c = Math.cos(h),
-        s = Math.sin(h)
-      const grade = Math.atan((elevation(p.x + s * 2, p.z - c * 2) - elevation(p.x - s * 2, p.z + c * 2)) / 4)
-      e.setPosition(p.x, elevation(p.x, p.z), p.z)
-      e.setEulerAngles((grade * 180) / Math.PI, (-h * 180) / Math.PI, 0)
-      const distance = Math.hypot(run.x - p.x, run.z - p.z)
-      e.enabled = distance < 355
-      if (distance < 80) occlusion.place(p.x, 0.056, p.z, h, bus ? 1.77 : 1.284, bus ? 6.61 : 2.694, -0.913)
+    for (const { e, p: site, bus, layover } of vehicles) {
+      const p = layover ? run.coach : site
+      const h = layover ? p.h : p.h + Math.PI
+      if (!layover || coachPose !== p) {
+        const c = Math.cos(h),
+          s = Math.sin(h)
+        const grade = Math.atan(
+          (elevation(p.x + s * 2, p.z - c * 2) - elevation(p.x - s * 2, p.z + c * 2)) / 4,
+        )
+        e.setPosition(p.x, elevation(p.x, p.z), p.z)
+        e.setEulerAngles((grade * 180) / Math.PI, (-h * 180) / Math.PI, 0)
+        if (layover) coachPose = run.coach
+      }
+      const distance2 = (run.x - p.x) ** 2 + (run.z - p.z) ** 2
+      e.enabled = distance2 < 355 ** 2
+      if (distance2 < 80 ** 2)
+        occlusion.place(p.x, 0.056, p.z, h, bus ? 1.77 : 1.284, bus ? 6.61 : 2.694, -0.913)
     }
+    if (parkedCars) parkedCars.visible = run.revisedStops && (run.x - 535) ** 2 + (run.z + 82) ** 2 < 225 ** 2
+    if (parkedCars?.visible)
+      for (const p of avenueParking) {
+        if ((run.x - p.x) ** 2 + (run.z - p.z) ** 2 < 80 ** 2)
+          occlusion.place(p.x, 0.056, p.z, p.h, 1.284, 2.694, -0.913)
+      }
   }
 }

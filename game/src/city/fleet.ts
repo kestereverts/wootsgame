@@ -1,5 +1,6 @@
 import {
   type AppBase,
+  BoundingBox,
   Color,
   type ContainerResource,
   CULLFACE_NONE,
@@ -9,6 +10,7 @@ import {
   Mesh,
   MeshInstance,
   PIXELFORMAT_SRGBA8,
+  Quat,
   RENDERTARGET_ORIGIN_TOP,
   type RenderComponent,
   RenderTarget,
@@ -22,9 +24,14 @@ import {
 } from 'playcanvas'
 import { angle, halfWidth, rollAngle } from '../simulation/articulation.ts'
 import { type BusView, revs } from '../simulation/bus.ts'
+import { hz } from '../simulation/harvest.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
+import { coachEdges } from '../world/bevel.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { vapour } from '../world/vapour.ts'
+import { coachFinish, handrailTag } from './finishes.ts'
+import { exposeTreads } from './passenger-floor.ts'
+import { straps } from './straps.ts'
 import type { CityLight } from './sun.ts'
 
 const deg = 180 / Math.PI
@@ -34,7 +41,7 @@ function part(root: Entity, name: string) {
   return entity
 }
 
-function mirror(app: AppBase, index: number, rear: number) {
+function mirror(app: AppBase, index: number, rear: number, mount: Entity) {
   const name = ['Kerb left', 'Saloon mirror', 'Kerb right'][index] ?? 'Mirror'
   const texture = new Texture(app.graphicsDevice, {
     name,
@@ -73,7 +80,29 @@ function mirror(app: AppBase, index: number, rear: number) {
     target.destroy()
     texture.destroy()
   })
-  return { camera, material }
+  const aisle = index === 1
+  const centre = aisle
+    ? new Vec3(-0.36, 2.21 - 0.32, -10)
+    : new Vec3(
+        index === 0 ? -1.535 : 1.535,
+        (index === 0 ? 2.08 : 2.19) - 0.32,
+        index === 0 ? -10.456 : -10.672,
+      )
+  mount.addChild(camera)
+  camera.setLocalPosition(centre.sub(mount.getLocalPosition()))
+  camera.enabled = false
+  const bearing = new Quat().setFromEulerAngles(aisle ? -6 : -17, 180 + (index - 1) * 9, 0)
+  const rotation = new Quat()
+  function update(cab: boolean, phase: number, amplitude: number) {
+    const travel = amplitude * (aisle ? 0.00052 : index === 0 ? 0.00125 : 0.00155)
+    const pitch = travel * Math.sin(phase + index * 0.52)
+    const yaw = travel * (0.57 * Math.cos(phase - index * 0.38) + 0.28 * Math.sin(phase * 0.5))
+    mount.setLocalEulerAngles(pitch * deg, yaw * deg, 0)
+    camera.enabled = cab
+    // The reflection turns twice as far as the glass. The mount supplies the first half.
+    if (cab) camera.setLocalRotation(rotation.setFromEulerAngles(pitch * deg, yaw * deg, 0).mul(bearing))
+  }
+  return { mount, material, update }
 }
 
 const finishes: Readonly<Record<string, number>> = {
@@ -116,10 +145,12 @@ class Panels {
     mesh.getNormals(n)
     mesh.getColors(c)
     mesh.getIndices(indices)
+    if (mirrorIndex < 0) coachEdges(mi.node.name, p, n, indices, tag === handrailTag)
     const type = mesh.vertexBuffer.format.elements.find((e) => e.name === SEMANTIC_COLOR)?.dataType
     const scale = type === TYPE_UINT16 ? 65535 : type === TYPE_UINT8 ? 255 : 1
     const base = this.positions.length / 3,
       vec = new Vec3()
+    if (mi.node.name === 'Rear · low floor') exposeTreads(p, n, c, indices)
     for (let i = 0; i < p.length / 3; i++) {
       vec.set(p[i * 3] ?? 0, p[i * 3 + 1] ?? 0, p[i * 3 + 2] ?? 0)
       transform.transformPoint(vec, vec)
@@ -127,8 +158,9 @@ class Panels {
       if (mirrorIndex >= 0) {
         const cabin = mirrorIndex === 1
         const centre = cabin ? -0.36 : mirrorIndex === 0 ? -1.535 : 1.535
-        const dx = vec.x - centre
-        const height = vec.y + 0.32
+        const pivot = this.parent.getLocalPosition()
+        const dx = vec.x + pivot.x - centre
+        const height = vec.y + pivot.y + 0.32
         const u = dx / (cabin ? 0.36 : mirrorIndex === 2 ? 0.2 : 0.22)
         const v = cabin ? (height - 2.21) / 0.114 : (height - (mirrorIndex === 2 ? 2.08 : 1.97)) / 0.625
         this.uv.push(0.5 - u, 0.5 - v)
@@ -138,16 +170,9 @@ class Panels {
       this.normals.push(vec.x, vec.y, vec.z)
       this.colors.push((c[i * 4] ?? 0) / scale, (c[i * 4 + 1] ?? 0) / scale, (c[i * 4 + 2] ?? 0) / scale, tag)
     }
-    for (let i = 0; i < indices.length; i += 3) {
-      const a = indices[i] ?? 0
-      if (mirrorIndex >= 0) {
-        const x = p[a * 3] ?? 0
-        if ((x < -1 ? 0 : x > 1 ? 2 : 1) !== mirrorIndex) continue
-      }
-      this.indices.push(base + a, base + (indices[i + 1] ?? 0), base + (indices[i + 2] ?? 0))
-    }
+    for (const index of indices) this.indices.push(base + index)
   }
-  build(app: AppBase) {
+  build(app: AppBase, parent = this.parent) {
     const mesh = new Mesh(app.graphicsDevice)
     mesh.setPositions(this.positions)
     mesh.setNormals(this.normals)
@@ -161,7 +186,7 @@ class Panels {
       layers: [this.layer],
       castShadows: this.cast,
     })
-    this.parent.addChild(e)
+    parent.addChild(e)
     return e
   }
 }
@@ -174,9 +199,13 @@ async function assemble(
   rear: number,
   next?: () => Promise<void>,
 ) {
-  const mirrors = [mirror(app, 0, rear), mirror(app, 1, rear), mirror(app, 2, rear)]
+  const mirrors = ['Mirror L', 'Mirror aisle', 'Mirror R'].map((name, i) =>
+    mirror(app, i, rear, part(model, name)),
+  )
   const front = part(model, 'Front suspension'),
     back = part(model, 'Rear suspension')
+  const pivots: Entity[] = []
+  const grip = new Panels(part(model, 'Strap 01'), m.bus, LAYERID_WORLD, false)
   const moving =
     /^(Steering wheel|Steer [LR]|Centre [LR]|Drive [LR]|(Kneel|Door) switch|(Front|Rear) door [AB]|(Speed|Rev) needle|Selector [DN])$/
   const groups: Panels[] = []
@@ -199,15 +228,26 @@ async function assemble(
       render.layers = [detail, rear]
       continue
     }
-    const movingPart = moving.test(name)
+    if (name.startsWith('Strap ')) {
+      pivots.push(owner)
+      if (owner === grip.parent)
+        for (const mi of render.meshInstances)
+          grip.add(mi, finishes[mi.material?.name.split(' | ')[1] ?? ''] ?? 0)
+      render.enabled = false
+      continue
+    }
+    const mirrorIndex = mirrors.findIndex((v) => v.mount === owner)
+    const movingPart = mirrorIndex >= 0 || moving.test(name)
     const parent = movingPart ? owner : owner.parent === back ? back : front
     const side = /coachwork|threshold|door [AB]/.test(name)
-    const exterior = side || /end panels|ventilator|Split mirrors/.test(name)
+    const exterior = side || mirrorIndex >= 0 || /end panels|ventilator|Split mirrors/.test(name)
     const saloon = /low floor|rails|Seat|Tip bracket|coachwork|end panels|door [AB]/.test(name)
     for (const mi of render.meshInstances) {
       const material = mi.material?.name.split(' | ')[1]
       if (material === 'Mirror') {
-        for (const [i, view] of mirrors.entries()) pack(front, view.material, detail, false).add(mi, 0, i)
+        const view = mirrors[mirrorIndex]
+        if (!view) throw new Error(`Missing view for ${name}`)
+        pack(parent, view.material, detail, false).add(mi, 0, mirrorIndex)
       } else if (material === 'Clear laminated glass' || material === 'Petrol tint') {
         const pane = name.includes('panorama') ? 0 : name.startsWith('Rear') ? 0.5 : 1
         pack(parent, material === 'Petrol tint' ? m.panes : m.windshield, detail, false).add(mi, pane)
@@ -217,7 +257,7 @@ async function assemble(
             ? 0.319
             : name === 'Kneel switch' && material === 'Prismatic lens'
               ? 0.38
-              : (finishes[material ?? ''] ?? 0)
+              : coachFinish(name, material ?? '', finishes[material ?? ''] ?? 0)
         pack(
           parent,
           m.bus,
@@ -240,21 +280,70 @@ async function assemble(
     const entity = g.build(app)
     if (g.uv.length) panels.push(entity)
   }
-  const mirrorPos = new Vec3(),
-    eye = new Vec3()
-  for (const [i, v] of mirrors.entries()) {
-    if (i === 1) mirrorPos.set(-0.36, 2.21 - 0.32, -10)
-    else mirrorPos.set(i === 0 ? -1.535 : 1.535, (i === 0 ? 2.08 : 2.19) - 0.32, i === 0 ? -10.456 : -10.672)
-    v.camera.setLocalPosition(mirrorPos)
-    front.addChild(v.camera)
-    v.camera.setLocalEulerAngles(i === 1 ? -6 : -17, 180 + (i - 1) * 9, 0)
-    v.camera.enabled = false
-  }
+  const instances = grip.build(app, model).render?.meshInstances[0]
+  if (!instances || pivots.length !== 12) throw new Error('Missing 317 straps')
+  const handles = straps(app, instances, pivots, front, back)
+  const eye = new Vec3()
   const seat = new Vec3(-0.7, 1.92 - 0.32, -9)
-  return (cab: boolean) => {
-    for (const v of mirrors) v.camera.enabled = cab
+  function update(run: BusView, cab: boolean, waiting: number, pitch: number, aft: number) {
+    handles.update(run, pitch, aft)
+    const time = run.ticks ? run.ticks / hz : waiting
+    const phase = time * (710 / 60) * 2 * Math.PI + 0.07 * Math.sin(time * 7.3)
+    const idle = (1 - smooth((revs(run) - 710) / 420)) * (1 - smooth(Math.abs(run.body.speed) / 2.5))
+    for (const v of mirrors) v.update(cab, phase, idle)
     for (const panel of panels) panel.enabled = cab
     return front.getWorldTransform().transformPoint(seat, eye)
+  }
+  return { update, trace: handles.trace }
+}
+
+function counterlean(mesh: Mesh, face: Entity, positions: Float32Array, normals: Float32Array) {
+  const lean = new Quat().setFromEulerAngles(-3, -4, 0.8 * rollAngle * deg)
+  const waist = new Vec3(0, 2.52, -0.41)
+  const neck = face.getLocalPosition().clone()
+  const reach = lean.transformVector(new Vec3().sub2(neck, waist)).add(waist)
+  const point = new Vec3(),
+    delta = new Vec3()
+  const p = new Float32Array(positions.length),
+    n = new Float32Array(normals.length)
+  const dp = new Float32Array(p.length),
+    dn = new Float32Array(n.length)
+  // Fade down the sleeves to keep the hands on the rim, and leave the hips and feet planted.
+  for (let i = 0; i < p.length; i += 3) {
+    point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0)
+    const weight = smooth((point.y - 2.51) / 0.21) * smooth((point.z + 0.95) / 0.39)
+    point.sub(waist)
+    lean.transformVector(point, delta).sub(point).mulScalar(weight)
+    dp[i] = delta.x
+    dp[i + 1] = delta.y
+    dp[i + 2] = delta.z
+    point.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0)
+    lean.transformVector(point, delta).sub(point).mulScalar(weight)
+    dn[i] = delta.x
+    dn[i + 1] = delta.y
+    dn[i + 2] = delta.z
+  }
+  function blend(amount: number) {
+    for (let i = 0; i < p.length; i++) {
+      p[i] = (positions[i] ?? 0) + amount * (dp[i] ?? 0)
+      n[i] = (normals[i] ?? 0) + amount * (dn[i] ?? 0)
+    }
+  }
+  // Every intermediate position lies on the line between the two poses.
+  const bounds = new BoundingBox()
+  blend(1)
+  bounds.compute(p)
+  bounds.add(mesh.aabb)
+  mesh.aabb = bounds
+  let previous = 0
+  return (amount: number) => {
+    if (previous === amount) return
+    previous = amount
+    face.setLocalPosition(point.lerp(neck, reach, amount))
+    blend(amount)
+    mesh.setPositions(p)
+    mesh.setNormals(n)
+    mesh.update(undefined, false)
   }
 }
 
@@ -286,8 +375,11 @@ function driver(app: AppBase, front: Entity, material: StandardMaterial, detail:
     positions[j + 2] = z + 0.041 * arm
   }
   const mesh = new Mesh(app.graphicsDevice)
-  mesh.setPositions(positions)
-  mesh.setNormals(normals)
+  const resting = new Float32Array(positions),
+    directions = new Float32Array(normals)
+  mesh.clear(true, false)
+  mesh.setPositions(resting)
+  mesh.setNormals(directions)
   mesh.setColors(c)
   mesh.setIndices(indices)
   mesh.update()
@@ -307,13 +399,18 @@ function driver(app: AppBase, front: Entity, material: StandardMaterial, detail:
   face.setLocalPosition(0, 3.124, -0.521)
   front.addChild(seated)
   seated.addChild(face)
+  const balance = counterlean(mesh, face, resting, directions)
   return (run: BusView, cab: boolean) => {
     seated.enabled = !cab
+    if (cab) return
+    const brace = smooth(run.kneel)
+    balance(brace)
+    const kerb = brace * (1 - run.door)
     const glance = Math.sin(run.ticks * 0.0091) * 2.1 + Math.sin(run.ticks * 0.011) * 1.47
     face.setLocalEulerAngles(
-      -3 - 5 * run.door,
-      -run.body.steer * 26 - run.door * 33 + glance,
-      -run.body.roll * 25,
+      -3 - 5 * run.door - 7 * kerb,
+      -run.body.steer * 26 - run.door * 33 - 15 * kerb + glance,
+      brace * rollAngle * deg - run.body.roll * 25,
     )
   }
 }
@@ -337,7 +434,7 @@ export async function fleet(
   const folds = joint.render?.meshInstances.map((mi) => mi.morphInstance) ?? []
   if (!folds?.length || folds.some((f) => !f)) throw new Error('Missing 317 joint morphs')
   if (next) await next()
-  const mirrors = await assemble(app, model, m, detail, rear, next)
+  const fittings = await assemble(app, model, m, detail, rear, next)
   const frontSpace = new Mat4(),
     rearSpace = new Mat4()
   for (const material of [m.bus, m.passengers, m.operator]) {
@@ -361,7 +458,7 @@ export async function fleet(
     n = node('Selector N')
   let previousBend = Infinity,
     previousRoll = Infinity
-  function update(run: BusView, cab: boolean, saloon: boolean) {
+  function update(run: BusView, cab: boolean, saloon: boolean, waiting: number) {
     const b = run.body,
       bend = angle(b.h - b.tail)
     const ground = elevation(run.x, run.z)
@@ -423,8 +520,8 @@ export async function fleet(
     n.enabled = !b.speed
     if (d.enabled) d.setLocalPosition(0, -0.32, 0)
     operator(run, cab)
-    const driverEye = mirrors(cab)
+    const driverEye = fittings.update(run, cab, waiting, pitch, aft)
     return saloon ? back.getWorldTransform().transformPoint(gallery, saloonEye) : driverEye
   }
-  return { model, front, back, update }
+  return { model, front, back, update, trace: fittings.trace }
 }

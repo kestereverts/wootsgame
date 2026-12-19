@@ -12,11 +12,18 @@ import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
 import { channels, personalBests, preferences, recordPrefix, savePreferences, time } from './records.ts'
 import { replayControls } from './replay-controls.ts'
-import { firstNightRules, forwardOnlyRules, nightRules, reverseRules } from './simulation/bangkok.ts'
+import {
+  firstNightRules,
+  forwardOnlyRules,
+  nightRules,
+  reverseRules,
+  safeRecoveryRules,
+} from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import {
   burstRules,
   curvedRules,
+  harvestRules,
   hz,
   parkedRules,
   shortBoostRules,
@@ -61,29 +68,37 @@ function game(
   let photoParent: 'pause' | 'playing' | 'results' = 'playing'
   const journey = new Journey()
   const run = journey.field
+  let idleSeconds = 0
   const loader = element('cityLoad')
   const cityStatus = element('cityStatus')
   const cityError = element('cityError')
+  function loadFailure(error: unknown, attached: boolean) {
+    // Partially built scenes already own app-level cameras, layers and listeners.
+    if (attached) failure(text(settings.language).sceneError, error)
+    else console.error(error)
+    return errorDetail(error)
+  }
   let city: Awaited<ReturnType<typeof scene.prepare>> | undefined
-  let preparing = false,
+  let preparing: Promise<void> | undefined
+  let cityBackground = false,
     failed = ''
-  function prepare() {
-    if (city || preparing) return
-    preparing = true
+  function prepare(background = mode === 'speedrun') {
+    if (city || preparing) return preparing
+    cityBackground = background
     failed = ''
-    scene
-      .prepare(journey.bus, mode === 'speedrun')
+    preparing = scene
+      .prepare(journey.bus, background)
       .then((result) => {
         city = result
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        failed = errorDetail(e)
-        console.error(e)
+        failed = loadFailure(e, !!app.root.findByName('Luxembourg City'))
       })
       .finally(() => {
-        preparing = false
+        preparing = undefined
       })
+    return preparing
   }
   let night: Awaited<ReturnType<typeof scene.prepareNight>> | undefined
   let practiceStart: { state: 'cold' | 'drawing' | 'ready' } | undefined
@@ -119,28 +134,34 @@ function game(
             : t.loading
     if (cityStatus.textContent !== status) cityStatus.textContent = status
   }
-  let nightLoading = false,
+  let nightLoading: Promise<void> | undefined
+  let nightFailed = ''
+  function prepareNight(background = mode === 'speedrun') {
+    if (night || nightLoading) return nightLoading
     nightFailed = ''
-  function prepareNight() {
-    if (night || nightLoading) return
-    nightLoading = true
-    nightFailed = ''
-    scene
-      .prepareNight(mode === 'speedrun')
+    nightLoading = scene
+      .prepareNight(background)
       .then((result) => {
         night = result
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        nightFailed = errorDetail(e)
-        console.error(e)
+        nightFailed = loadFailure(e, !!app.root.findByName('Bangkok')?.children.length)
       })
       .finally(() => {
-        nightLoading = false
+        nightLoading = undefined
       })
+    return nightLoading
   }
   const recorder = new Recorder()
-  const { best, keep } = personalBests()
+  const {
+    best,
+    keep,
+    listed,
+    stop: stopChecking,
+  } = personalBests(signal, () => {
+    if (screen === 'records') refreshRecords()
+  })
   let earlier: EarlierRuns | undefined
   let screen: Screen = 'home'
   let parent: 'home' | 'pause' | 'playing' = 'home'
@@ -204,10 +225,24 @@ function game(
     ui.update(run, mode, !!playback, busState(), input.device(), bikeState())
   }
   const online = community(settings, signal, show, (run) => start(run.mode, run))
+  type Preparation = {
+    view: 'field' | 'city' | 'bangkok' | null
+    camera: 'cab' | 'chase'
+    loadingSound: boolean
+  }
+  let preparation: Preparation | undefined
+  let preparedQuality: typeof settings.quality | undefined
+  let soundReady = false
   function show(next: Screen) {
     online.cancel()
+    if (preparation && next !== 'preparation') {
+      preparation = undefined
+      scene.foreground(false)
+    }
     if (playback && screen === 'playing') transport.cancelDrag()
+    if (screen === 'records') stopChecking()
     screen = next
+    if (next === 'records') refreshRecords()
     mouse.release()
     input.clear()
     accumulator = 0
@@ -215,8 +250,105 @@ function game(
     loadScreen()
     if (next === 'playing') hud()
   }
+  function checkPreparation(request: Preparation) {
+    if (preparation !== request || signal.aborted || preparedQuality !== settings.quality) return
+    if (!settings.sound || soundReady) start('speedrun')
+    else ui.preparing('bangkok', request.loadingSound ? 'sound' : 'soundFailed')
+  }
+  function prepareSound(request: Preparation) {
+    if (settings.sound && !soundReady && !request.loadingSound) {
+      request.loadingSound = true
+      void Promise.all([sound.prepare('field'), sound.prepare('city'), sound.prepare('bangkok')]).then(
+        (loaded) => {
+          if (preparation !== request || signal.aborted) return
+          request.loadingSound = false
+          soundReady = loaded.every(Boolean)
+          checkPreparation(request)
+        },
+      )
+    }
+    checkPreparation(request)
+  }
+  async function prepareSpeedrun() {
+    const request: Preparation = { view: 'field', camera: 'chase', loadingSound: false }
+    preparation = request
+    practiceStart = undefined
+    playback = null
+    journey.reset('speedrun', speedrunSeed)
+    scene.clearTracks()
+    ui.update(run, 'speedrun', false, null, input.device(), null)
+    ui.preparing('field', 'loading')
+    show('preparation')
+    prepareSound(request)
+    if (preparedQuality === settings.quality) return
+    scene.foreground(true)
+    const active = () => preparation === request && !signal.aborted
+    async function draw(view: NonNullable<Preparation['view']>, camera: Preparation['camera']) {
+      if (!active()) return false
+      request.view = view
+      request.camera = camera
+      app.renderNextFrame = true
+      await new Promise<void>((resolve) => app.once('frameend', () => resolve()))
+      return active() && (await graphicsDevice.submittedFrameReady()) && active()
+    }
+    scene.primeField()
+    if (!(await draw('field', 'cab'))) return
+    ui.preparing('field', 'drawing')
+    if (!(await draw('field', 'chase'))) return
+
+    ui.preparing('city', 'loading')
+    // A background city pass borrows the field sun. Foreground passes need an empty world layer.
+    request.view = cityBackground && (preparing || city) ? 'field' : null
+    await prepare(false)
+    if (!active()) return
+    if (!city) {
+      scene.foreground(false)
+      request.view = 'field'
+      ui.preparing('city', 'error', failed)
+      return
+    }
+    await city.prepared
+    if (!active()) return
+    request.view = null
+    activate(null)
+    await scene.warmCity(city)
+    if (!active()) return
+    ui.preparing('city', 'drawing')
+    if (!(await draw('city', 'cab')) || !(await draw('city', 'chase'))) return
+
+    ui.preparing('bangkok', 'loading')
+    request.view = null
+    activate(null)
+    await prepareNight(false)
+    if (!active()) return
+    if (!night) {
+      scene.foreground(false)
+      request.view = 'field'
+      ui.preparing('bangkok', 'error', nightFailed)
+      return
+    }
+    await night.prepared
+    if (!active()) return
+    await scene.warmNight(night)
+    if (!active()) return
+    ui.preparing('bangkok', 'drawing')
+    if (!(await draw('bangkok', 'cab')) || !(await draw('bangkok', 'chase'))) return
+    if (!(await draw('field', 'chase'))) return
+    scene.foreground(false)
+    preparedQuality = settings.quality
+    checkPreparation(request)
+  }
   function start(next: Mode, replay: Replay | null = null) {
+    if (
+      next === 'speedrun' &&
+      !replay &&
+      (preparedQuality !== settings.quality || (settings.sound && !soundReady))
+    ) {
+      void prepareSpeedrun()
+      return
+    }
     mode = next
+    idleSeconds = 0
     lastCommand = 0
     sound.start()
     camera = shownCamera = 'chase'
@@ -228,7 +360,7 @@ function game(
     recorder.reset()
     scene.clearTracks()
     journey.reset(next, replay?.seed ?? speedrunSeed, replay?.rules)
-    if (next === 'bus' || (next === 'speedrun' && replay?.rules !== 1)) prepare()
+    if (next === 'bus' || (next === 'speedrun' && replay && replay.rules !== 1)) prepare()
     if (next === 'bangkok') prepareNight()
     practiceStart =
       (next === 'practice' && screen === 'practice') ||
@@ -296,6 +428,7 @@ function game(
     else if (setting === 'sound') {
       settings.sound = !settings.sound
       if (settings.sound) sound.unlock(scene.camera)
+      if (preparation) prepareSound(preparation)
     } else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
       settings[setting] = !settings[setting]
     else if (setting === 'quality') {
@@ -333,34 +466,37 @@ function game(
     if (replay) start(mode, replay)
   }
   function refreshRecords() {
+    const speedrun = listed('speedrun'),
+      field = listed('practice'),
+      bus = listed('bus'),
+      legacy = listed('speedrun', 1),
+      bike = listed('bangkok')
     earlier = new Map([
-      ['watchPractice12', best('practice', shortBoostRules)],
-      ['watchSpeedrun12', best('speedrun', shortBoostRules)],
-      ['watchPractice11', best('practice', burstRules)],
-      ['watchSpeedrun11', best('speedrun', burstRules)],
-      ['watchPractice10', best('practice', parkedRules)],
-      ['watchSpeedrun10', best('speedrun', parkedRules)],
-      ['watchPractice9', best('practice', curvedRules)],
-      ['watchSpeedrun9', best('speedrun', curvedRules)],
-      ['watchPractice8', best('practice', taperedRules)],
-      ['watchSpeedrun8', best('speedrun', taperedRules)],
-      ['watchPractice1', best('practice', 1)],
-      ['watchSpeedrun7', best('speedrun', nightRules)],
-      ['watchSpeedrun6', best('speedrun', reverseRules)],
-      ['watchBangkok6', best('bangkok', reverseRules)],
-      ['watchSpeedrun5', best('speedrun', forwardOnlyRules)],
-      ['watchBangkok5', best('bangkok', forwardOnlyRules)],
-      ['watchSpeedrun4', best('speedrun', firstNightRules)],
-      ['watchBangkok4', best('bangkok', firstNightRules)],
-      ['watchSpeedrun3', best('speedrun', routeRules)],
-      ['watchSpeedrun2', best('speedrun', originalRouteRules)],
-      ['watchBus2', best('bus', originalRouteRules)],
+      ['watchSpeedrun13', listed('speedrun', harvestRules)],
+      ['watchPractice12', listed('practice', shortBoostRules)],
+      ['watchSpeedrun12', listed('speedrun', shortBoostRules)],
+      ['watchPractice11', listed('practice', burstRules)],
+      ['watchSpeedrun11', listed('speedrun', burstRules)],
+      ['watchPractice10', listed('practice', parkedRules)],
+      ['watchSpeedrun10', listed('speedrun', parkedRules)],
+      ['watchPractice9', listed('practice', curvedRules)],
+      ['watchSpeedrun9', listed('speedrun', curvedRules)],
+      ['watchPractice8', listed('practice', taperedRules)],
+      ['watchSpeedrun8', listed('speedrun', taperedRules)],
+      ['watchPractice1', listed('practice', 1)],
+      ['watchSpeedrun7', listed('speedrun', safeRecoveryRules)],
+      ['watchBangkok7', listed('bangkok', safeRecoveryRules)],
+      ['watchSpeedrun6', listed('speedrun', reverseRules)],
+      ['watchBangkok6', listed('bangkok', reverseRules)],
+      ['watchSpeedrun5', listed('speedrun', forwardOnlyRules)],
+      ['watchBangkok5', listed('bangkok', forwardOnlyRules)],
+      ['watchSpeedrun4', listed('speedrun', firstNightRules)],
+      ['watchBangkok4', listed('bangkok', firstNightRules)],
+      ['watchSpeedrun3', listed('speedrun', routeRules)],
+      ['watchBus3', listed('bus', routeRules)],
+      ['watchSpeedrun2', listed('speedrun', originalRouteRules)],
+      ['watchBus2', listed('bus', originalRouteRules)],
     ])
-    const speedrun = best('speedrun'),
-      field = best('practice'),
-      bus = best('bus'),
-      legacy = best('speedrun', 1),
-      bike = best('bangkok')
     ui.records(speedrun, field, bus, legacy, earlier, bike)
     online.saved('watchSpeedrun', speedrun)
     online.saved('watchPractice', field)
@@ -375,10 +511,17 @@ function game(
     if (previous) return start(previous.mode, previous)
     switch (name) {
       case 'cancelLoad':
+      case 'cancelPrepare':
       case 'home':
         parent = 'home'
         playback = null
         show('home')
+        break
+      case 'retryPrepare':
+        void prepareSpeedrun()
+        break
+      case 'startMuted':
+        if (preparation && settings.sound) toggle('sound')
         break
       case 'practice':
         show('practice')
@@ -406,7 +549,6 @@ function game(
         if (last && !playback) online.publish(last, 'results')
         break
       case 'records':
-        refreshRecords()
         show('records')
         break
       case 'controls':
@@ -549,6 +691,8 @@ function game(
   )
   const lost = app.graphicsDevice.on('devicelost', () => {
     app.off('frameend', validate)
+    preparedQuality = undefined
+    if (preparation) show('home')
     blur()
     element('main').hidden = true
     element('loadingText').textContent = text(settings.language).restoring
@@ -573,6 +717,20 @@ function game(
     { signal },
   )
   let warming = true
+  function activate(view: Preparation['view']) {
+    scene.farm.enabled = view === 'field'
+    if (city) city.root.enabled = view === 'city'
+    if (night) night.root.enabled = view === 'bangkok'
+    scene.setLighting(
+      view === 'bangkok' && night
+        ? 'night'
+        : view === 'city' && city
+          ? 'city'
+          : view === null
+            ? null
+            : 'field',
+    )
+  }
   function update(dt: number) {
     if (warming) {
       scene.update(run, 'cab', 0)
@@ -581,6 +739,15 @@ function game(
     if (document.hidden || !document.hasFocus()) {
       if (screen === 'playing') blur()
     } else if (loading.hidden) input.poll()
+    if (preparation) {
+      const { view, camera } = preparation
+      activate(view)
+      if (view === 'field') scene.update(run, camera, 0)
+      else if (view === 'city') city?.update(journey.bus, camera, settings.quality, 0, 'live')
+      else if (view === 'bangkok') night?.update(journey.ride, camera, settings.quality, 0, 'live')
+      sound.update(run, settings, 'menu', null, 'chase', null, 0)
+      return
+    }
     if (screen === 'playing') {
       if (practiceStart?.state === 'ready') {
         practiceStart = undefined
@@ -588,6 +755,7 @@ function game(
       }
       const target = playback ? transport.target : null
       if (target !== null && playback) {
+        sound.seek()
         if (target < journey.ticks) {
           const replay = playback.replay
           journey.reset(mode, replay.seed, replay.rules)
@@ -615,10 +783,12 @@ function game(
         }
         const tick = journey.ticks
         const leg = journey.leg
-        const data = playback ? playback.input(tick) : input.sample(leg)
+        const data = playback
+          ? playback.input(tick)
+          : input.sample(leg, leg === 'bangkok' && journey.ride.version === nightRules)
         journey.step(data)
         lastCommand = data
-        if (settings.sound && mode === 'speedrun') {
+        if (settings.sound && !soundReady && mode === 'speedrun') {
           if (leg === 'field' && run.ticks === 12 * hz && playback?.replay.rules !== 1) sound.prepare('city')
           if (
             leg === 'city' &&
@@ -628,6 +798,7 @@ function game(
             sound.prepare('bangkok')
         }
         if (leg === 'field') scene.trace(run)
+        if (leg === 'city') city?.trace(journey.bus)
         if (leg === 'bangkok') night?.trace(journey.ride)
         if (
           leg === 'city' &&
@@ -652,7 +823,6 @@ function game(
       if (playback) {
         if (target !== null && journey.ticks === target) {
           transport.complete()
-          sound.start()
         }
         transport.update(journey.ticks)
       }
@@ -669,13 +839,11 @@ function game(
     const transfer = run.phase === 'unloading' || run.phase === 'finished'
     if (run.phase === 'unloading' && mouse.active()) mouse.release()
     const paused = !menu && (screen !== 'playing' || (!!playback && transport.stopped))
+    if (!journey.ticks && !playback && !menu && !paused && !preparingLevel()) idleSeconds += dt
     const drivingBus = !menu && journey.inCity
     const riding = !menu && journey.leg === 'bangkok'
     loadScreen()
-    scene.farm.enabled = !drivingBus && !riding
-    if (city) city.root.enabled = drivingBus
-    if (night) night.root.enabled = riding
-    scene.setLighting(riding && night ? 'night' : drivingBus && city ? 'city' : 'field')
+    activate(riding ? 'bangkok' : drivingBus ? 'city' : 'field')
     const picture = screen === 'photo' ? photo.view : null
     if (screen === 'playing' || picture)
       ui.cameraControls(input.device(), mouse.active(), !!orbit, journey.ticks < 900)
@@ -715,6 +883,7 @@ function game(
         picture?.yaw,
         picture?.tilt,
         picture?.zoom,
+        idleSeconds,
       )
     } else
       scene.update(
@@ -728,6 +897,7 @@ function game(
               : camera,
         paused ? 0 : dt,
         viewAngle(),
+        idleSeconds,
       )
     if (!picture && listening !== 'kerb') shownCamera = listening
     sound.update(

@@ -6,6 +6,7 @@ import {
   ShaderMaterial,
 } from 'playcanvas'
 import { lines } from '../shaders/filtering.ts'
+import { brushed, fibres, occlusion, specularFilter } from '../shaders/surfaces.ts'
 import { projection } from '../world/projection.ts'
 import { specular } from './brdf.ts'
 import { bending, flexBit } from './crossing.ts'
@@ -61,8 +62,23 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   return output;
 }`
 
+const brushedLamp =
+  brushed +
+  `
+fn brushedLamp(p: vec3f, n: vec3f, v: vec3f, grain: vec3f, rough: f32, strength: f32, f0: vec3f) -> vec3f {
+  let light = toLamp(p);
+  let r = max(1.0, length(light));
+  let l = light / r;
+  let shine = brushedSpecular(n, v, l, grain, rough, strength, 0.48 / r);
+  let vh = sqrt(saturate(0.5 + 0.5 * dot(v, l)));
+  return lampRadiance(p, light, r) * shine * fresnel(f0, vh);
+}
+`
+
 const fragment =
   lines +
+  specularFilter +
+  brushedLamp +
   common +
   gutters +
   specular +
@@ -164,6 +180,8 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let texDy = dpdy(tex);
   let panelDx = dpdx(p2);
   let panelDy = dpdy(p2);
+  let variance = normalVariance(n);
+  let fine = smoothstep(0.003, 0.039, max(length(dpdx(fromEye)), length(dpdy(fromEye))));
   let glow = neon(p);
   let vn = clamp(-dot(n, ray), 0.0, 1.0);
   let rim = oneMinus5(vn);
@@ -186,7 +204,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let plant = pigment*mix(vec3f(0.78,0.84,0.78),vec3f(1.13,0.97,0.77),variation);
     color = foliageLight(p,normalize(n+vec3f(twist,oil*0.19,0)),ray,plant*variation,key+skylight+lamp,0.59+0.54*smoothstep(0.21,1.67,length(uv)));
   } else if (kind == ${finish.wire}) {
-    color += (glow * 0.034 + overhead(p) * 0.032) * (0.52+0.48*abs(n.y)) + min(vec3f(0.18),lampGlint(p,n,-ray,vec3f(0.028),0.39));
+    color += (glow * 0.034 + overhead(p) * 0.032) * (0.52+0.48*abs(n.y)) + min(vec3f(0.18),lampGlint(p,n,-ray,vec3f(0.028),filteredRoughness(0.39, variance + 0.014 * fine)));
   } else if (concrete) {
     let nearDetail = 1.0 - smoothstep(24.0, 84.0, dist);
     let formUV = tex / 2.0;
@@ -253,18 +271,34 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     let smudge = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.27, 0.53), panelDx * vec2f(0.27, 0.53), panelDy * vec2f(0.27, 0.53)).r;
     let water = textureSampleGrad(formwork, formworkSampler, p2 * vec2f(0.774, 0.093), panelDx * vec2f(0.774, 0.093), panelDy * vec2f(0.774, 0.093)).g;
     var polish = 0.68 + 0.48 * smudge + 0.48 * water;
-    let panels = 1.0 - 0.33 * edgeStain(p2.x, 1.46, 0.004, 0.014);
+    let panels = 1.0 - 0.33 * lineCoverage(p2.x / 1.46, 0.008 / 1.46, (abs(panelDx.x) + abs(panelDy.x)) / 1.46);
     let sweep = vec3f(0.176, 0.143, 0.122) * smoothstep(0.76, 2.04, p.y);
-    let glowOnSteel = key * 0.56 + sky(reflected) * 0.59;
-    let lamps = lampGlint(p, n, -ray, 0.053 + 0.136 * pigment, 0.287);
+    let scale = vec2f(0.14, 8.0);
+    let brush = textureSampleGrad(formwork, formworkSampler, p2 * scale, panelDx * scale, panelDy * scale).r - 0.36;
+    let satin = smoothstep(0.07, 0.27, min(pigment.r, min(pigment.g, pigment.b))) * (1.0 - fine);
+    let texels = vec2f(textureDimensions(formwork, 0)) * scale;
+    let lost = slopeVariance(panelDx * texels, panelDy * texels, 0.00010 * satin * satin);
+    let rough = filteredRoughness(0.287 + brush * 0.14, variance + 0.006 * fine + lost);
+    let ns = normalize(n + vec3f(0.0, brush * 0.16 * satin, 0.0));
+    let reflection = brushedReflection(ns, -ray, vec3f(1,0,0), satin * 0.62, rough);
+    let glowOnSteel = key * 0.56 + sky(reflection) * 0.59;
+    let f0 = 0.053 + 0.136 * pigment;
+    let street = brushedLamp(p, ns, -ray, vec3f(1,0,0), rough, satin, f0);
+    var lamps = street;
+    if (lamp.b > 0.0 && satin > 0.0) {
+      let bike = normalize(vec3f(uniform.ridePose.x, 0.88, uniform.ridePose.y) - p);
+      lamps += f0 * lamp * satin * brushedSpecular(ns, -ray, bike, vec3f(1,0,0), rough, satin, 0.103);
+    }
     color = pigment * (skylight + key + lamp + sweep) * polish * panels;
-    color += glowOnSteel * (0.13 + 0.47 * rim) + lamps;
+    color += glowOnSteel * (0.13 + 0.47 * rim) + lamps + (glow + key) * satin * (0.056 + 0.24 * brush);
     color *= 0.25 + 0.75 * smoothstep(0.18, 0.98, p.y);
   } else if (kind ==${finish.metal}) {
     let age = textureSampleGrad(formwork, formworkSampler, tex * vec2f(0.41, 0.168), texDx * vec2f(0.41, 0.168), texDy * vec2f(0.41, 0.168)).r;
     var variation = textureSampleGrad(spalls, spallsSampler, tex * 0.91, texDx * 0.91, texDy * 0.91).rgb;
     let grime = 1.0 - smoothstep(0.2, 0.41, age);
-    let rough = 0.256 + grime * 0.23;
+    let texels = vec2f(textureDimensions(spalls, 0)) * 0.91;
+    let lost = slopeVariance(texDx * texels, texDy * texels, 0.00056);
+    let rough = filteredRoughness(0.256 + grime * 0.23, variance + 0.009 * fine + lost);
     let ns = facadeNormal(n, (variation.rg - 0.6) * 0.11);
     let radiance = sky(reflect(ray, ns)) + 0.28 * key + glow * 0.038;
     let glint = lampGlint(p, ns, -ray, mix(0.32 * pigment, vec3f(0.26), 0.31), rough);
@@ -389,7 +423,11 @@ export function cityPaint(lights: Lights, garden = false, signs = lights.maps.si
   return mat
 }
 
-export const paintResponse =
+export const vehicleResponse =
+  specularFilter +
+  occlusion +
+  fibres +
+  brushedLamp +
   specular +
   vehicleLights +
   parallax +
@@ -397,6 +435,11 @@ export const paintResponse =
 var coachMap: texture_2d<f32>;
 var coachMapSampler: sampler;
 uniform coachSide: vec2f;
+fn lampSheen(p: vec3f, n: vec3f, eye: vec3f, rough: f32) -> vec3f {
+  let light = toLamp(p);
+  let r = max(1.0, length(light));
+  return lampRadiance(p, light, r) * fibreSheen(n, eye, light / r, rough);
+}
 fn coachReflection(p: vec3f, r: vec3f, rough: f32, railVis: f32) -> vec4f {
   let side = uniform.coachSide.x;
   if (side*r.z >= -0.035 || rough > 0.44) { return vec4f(0); }
@@ -415,8 +458,10 @@ fn coachReflection(p: vec3f, r: vec3f, rough: f32, railVis: f32) -> vec4f {
   if (exposed < 0.0) { exposed = irradiance(p, 1.0).a; }
   return sample * weight * crossingVisibility(p,hit.x) * exposed;
 }
-fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32) -> vec3f {
-  let reflected = reflect(ray, n);
+fn vehicleLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32, grain: vec3f) -> vec3f {
+  let satin = dot(grain, grain) > 0.001;
+  var reflected = reflect(ray, n);
+  if (satin) { reflected = brushedReflection(n, -ray, grain, 0.58, rough); }
   let vn = max(0.0, dot(-ray, n));
   let f0 = mix(vec3f(0.041), base, metal);
   let shelter = viaductCover(-p.z);
@@ -436,7 +481,12 @@ fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32
   let facingStreet = (environment * (1.34 + 0.42 * pilot) + signs * 1.7) * (1.0 - 0.92 * train.w);
   var gloss = energy * (facingStreet + panels * (4.7 - 3.2 * train.w) + train.rgb * 2.5);
   let metalFill = mix(vec3f(0.073, 0.092, 0.13), vec3f(0.18, 0.205, 0.251), 0.5 + 0.5 * n.y) * metal;
-  let key = lampGlint(p, n, -ray, f0, rough) + passing.glitter * (1.0 - rough);
+  var key = passing.glitter * (1.0 - rough);
+  if (satin) {
+    key += brushedLamp(p, n, -ray, grain, rough, 0.87, f0);
+  } else {
+    key += lampGlint(p, n, -ray, f0, rough);
+  }
   let hemi = 0.58 + 0.42 * n.y;
   let ambient = vec3f(0.118, 0.193, 0.31) * (0.56 + 0.44 * hemi);
   let shop = surroundings(p, n, 0.65);
@@ -445,7 +495,7 @@ fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32
   light += 0.17 * pilot * mix(vec3f(0.34, 0.51, 0.73), vec3f(0.81, 0.8, 0.94), hemi);
   let diffuse = base * ((1.0 - metal * 0.8) * light * (1.0 - energy) + metalFill);
   var bounce = mix(0.26, 1.0, smoothstep(0.0, 0.48, p.y));
-  let shaded = diffuse * (0.24 + 0.76 * visible) + (gloss + key + headlamp) * visible;
+  let shaded = diffuse * (0.24 + 0.76 * visible) + gloss * specularVisibility(vn, visible, rough) + (key + headlamp) * visible;
   return shaded * bounce;
 }
 
@@ -470,5 +520,26 @@ fn surfaceBasis(n: vec3f, pos: vec3f, uv: vec2f) -> mat2x3f {
   let v = s * a.y + t * b.y;
   let scale = inverseSqrt(max(1.e-16, max(dot(u, u), dot(v, v))));
   return mat2x3f(u, v) * (uniform.tbnBasis * scale);
+}
+`
+
+// Keep the bike's existing material entry point and joint-local finish inputs.
+export const paintResponse =
+  vehicleResponse +
+  `
+fn bodyLight(p: vec3f, n: vec3f, ray: vec3f, base: vec3f, rough: f32, metal: f32, pilot: f32, visible: f32) -> vec3f {
+  let span = min(length(dpdx(fromEye)), length(dpdy(fromEye)));
+  let width = filteredRoughness(rough, normalVariance(n) + metal * 0.007 * smoothstep(0.0015, 0.012, span));
+  let kind = i32(finishCode + 0.5);
+  let axis = surfaceBasis(n, fromEye, vec2f(local.z + 0.42 * local.y, local.y - 0.42 * local.z))[0];
+  let exhaust = kind == 8 && local.x > 0.11 && local.z > -0.32;
+  var light = vehicleLight(p, n, ray, base, width, metal, pilot, visible, select(vec3f(0), axis, exhaust));
+  if (kind == 4) {
+    let sheen = lampSheen(p, n, -ray, 0.57);
+    let edge = oneMinus5(dot(n, -ray));
+    let cloth = (0.055 + sqrt(max(base, vec3f(0.0)))) * visible;
+    light += cloth * (sheen * 0.74 + (glowAt(p) + vec3f(0.19, 0.25, 0.36)) * (0.47 * edge));
+  }
+  return light;
 }
 `

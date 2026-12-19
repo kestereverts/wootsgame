@@ -1,6 +1,7 @@
+import { type CheckedRecord, decodeRecord } from './check-record.ts'
 import { hz } from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
-import { currentRules, type Mode, type Replay, readReplay, storedMode } from './simulation/replay.ts'
+import { currentRules, type Mode, type Replay, storedMode } from './simulation/replay.ts'
 import type { Quality } from './world/light.ts'
 
 export type Language = 'en' | 'lb'
@@ -73,21 +74,71 @@ export function savePreferences(settings: Settings) {
   return save(prefix, JSON.stringify(settings))
 }
 
-function storedReplay(data: string, mode: Mode, seed: string, version: number) {
-  try {
-    const replay = readReplay(JSON.parse(data))
-    if (replay.rules === version && replay.mode === mode && replay.seed === seed) return replay
-  } catch {
-    return null
-  }
-  return null
+function matching(key: string, replay: Replay | null) {
+  return replay && key === recordKey(replay.mode, replay.seed, replay.rules) ? replay : null
 }
 
-export function personalBests() {
+export function personalBests(signal: AbortSignal, refresh: () => void) {
   const cache = new Map<string, { data: string; replay: Replay | null }>()
   const unsaved = new Map<string, Replay>()
+  const pending = new Map<string, string>()
+  let worker: Worker | undefined
+  let unavailable = false
+  let frame = 0
 
-  function best(mode: Mode, version = currentRules(mode), seed = speedrunSeed) {
+  function stop() {
+    cancelAnimationFrame(frame)
+    frame = 0
+    worker?.terminate()
+    worker = undefined
+    pending.clear()
+  }
+  signal.addEventListener('abort', stop, { once: true })
+
+  function checked({ key, data, replay }: CheckedRecord) {
+    if (pending.get(key) !== data) return
+    pending.delete(key)
+    cache.set(key, { data, replay: matching(key, replay) })
+    if (!pending.size) stop()
+    refresh()
+  }
+
+  // If a host blocks workers, yield between records rather than simulating the entire archive at once.
+  function fallback() {
+    unavailable = true
+    worker?.terminate()
+    worker = undefined
+    if (frame || !pending.size) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const first = pending.entries().next()
+      if (first.done) return
+      const [key, data] = first.value
+      checked({ key, data, replay: decodeRecord(data) })
+      if (pending.size) fallback()
+    })
+  }
+
+  function check(key: string, data: string) {
+    if (pending.get(key) === data) return
+    pending.set(key, data)
+    if (unavailable) return fallback()
+    if (!worker) {
+      try {
+        worker = new Worker(new URL('./record-worker.ts', import.meta.url), { type: 'module' })
+      } catch {
+        return fallback()
+      }
+      worker.onerror = (error) => {
+        error.preventDefault()
+        fallback()
+      }
+      worker.onmessage = ({ data }: MessageEvent<CheckedRecord>) => checked(data)
+    }
+    worker.postMessage({ key, data })
+  }
+
+  function lookup(mode: Mode, version: number, seed: string, background: boolean) {
     const key = recordKey(mode, seed, version)
     let entry = cache.get(key)
     const data = read(key, entry?.data)
@@ -95,12 +146,26 @@ export function personalBests() {
       cache.delete(key)
       entry = undefined
     } else if (data !== entry?.data) {
-      entry = { data, replay: storedReplay(data, mode, seed, version) }
+      if (background) {
+        check(key, data)
+        return undefined
+      }
+      entry = { data, replay: matching(key, decodeRecord(data)) }
       cache.set(key, entry)
     }
+    pending.delete(key)
+    if (!pending.size && (worker || frame)) stop()
     const local = unsaved.get(key)
     if (local && (!entry?.replay || local.ticks < entry.replay.ticks)) return local
     return entry?.replay ?? null
+  }
+
+  function best(mode: Mode, version = currentRules(mode), seed = speedrunSeed) {
+    return lookup(mode, version, seed, false) ?? null
+  }
+
+  function listed(mode: Mode, version = currentRules(mode)) {
+    return lookup(mode, version, speedrunSeed, true)
   }
 
   function keep(replay: Replay) {
@@ -114,7 +179,7 @@ export function personalBests() {
     unsaved.delete(key)
     return true
   }
-  return { best, keep }
+  return { best, listed, keep, stop }
 }
 
 export function time(ticks: number) {

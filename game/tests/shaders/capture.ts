@@ -10,7 +10,7 @@ import type { Entity } from 'playcanvas'
 import type { Page } from 'playwright-core'
 import { recordKey } from '../../src/records.ts'
 import { hz } from '../../src/simulation/harvest.ts'
-import { fullSpeedrun, night } from '../bangkok-route.ts'
+import { currentNight, currentSpeedrun } from '../bangkok-route.ts'
 import { inspect } from '../preview.ts'
 import {
   type Corpus,
@@ -65,10 +65,10 @@ function buildIdentity() {
   }
 }
 
-const trace = fullSpeedrun()
+const trace = currentSpeedrun()
 const fieldTicks = trace.fieldTicks ?? 0
 if (!fieldTicks) throw new Error('Missing field split')
-const busEnd = trace.ticks - night.ticks
+const busEnd = trace.ticks - currentNight.ticks
 
 /** Evidence that each job, camera and photo view actually rendered. */
 interface Visit {
@@ -205,6 +205,7 @@ async function drive(page: Page, session: string, preset: string) {
       await frames(36)
       if (session === 'speedrun') {
         click('#home [data-do=records]')
+        await until('saved speedrun', () => !!document.querySelector('[data-do=watchSpeedrun]:not([hidden])'))
         click('[data-do=watchSpeedrun]')
         app.timeScale = 1
         capture.phase = `${preset}/${session}/field`

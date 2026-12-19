@@ -81,7 +81,7 @@ function mirror(app: AppBase, camera: Entity, layer: number, rearLayer: number, 
     glass.destroy()
     material.destroy()
   })
-  return (run: View, on: boolean, aspect: number) => {
+  function update(run: View, on: boolean, aspect: number) {
     rear.enabled = panel.enabled = rim.enabled = on
     if (!on) return
     const s = Math.sin(run.heading),
@@ -99,6 +99,8 @@ function mirror(app: AppBase, camera: Entity, layer: number, rearLayer: number, 
     rim.setLocalPosition(x * 1.009, 0.347, -1.009)
     rim.setLocalScale(w + 0.021, w * 0.625 + 0.021, 0.012)
   }
+  if (!rear.camera) throw new Error('Missing rear camera')
+  return { view: rear.camera, update }
 }
 
 export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: number) {
@@ -107,11 +109,11 @@ export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: 
   const left = mirror(app, camera, layer, rearLayer, -1),
     right = mirror(app, camera, layer, rearLayer, 1)
   const device = app.graphicsDevice
-  return (run: View, mode: Shot, time: number, look: number, eye: Vec3) => {
+  const shot = (run: View, mode: Shot, time: number, look: number, eye: Vec3) => {
     const aspect = device.width / device.height
     const cab = mode === 'cab'
-    left(run, cab, aspect)
-    right(run, cab, aspect)
+    left.update(run, cab, aspect)
+    right.update(run, cab, aspect)
     const heading = run.heading + look
     const sin = Math.sin(heading),
       cos = Math.cos(heading)
@@ -149,4 +151,5 @@ export function cameras(app: AppBase, camera: Entity, layer: number, rearLayer: 
       component.fov = high ? 53 : 52
     }
   }
+  return { shot, player: component, mirrors: [left.view, right.view] }
 }

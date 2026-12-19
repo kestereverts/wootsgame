@@ -25,7 +25,7 @@ The speedrun opens on the Gutland field. Practice starts the same job with its o
 
 Give the combine rear-wheel steering, automatic forward and reverse, a header the player can lower and raise, a working reel and an unloading pipe. Reward clean passes and finishing near the truck. Start with one tank large enough for the field. The initial coverage threshold, machine speeds and field dimensions are tuning decisions. A rules change that affects comparisons needs a new version. See [the game guide](../game/README.md) for the playable rules.
 
-Use rules 13 for harvest practice and connected runs. Both long fences follow the planted edges, with extra grass for turning at the ends. Start with all the wheat standing. The grassy margin never counts towards the 95% target. Keep the tapered field with its cleared headlands for rules 8 replays.
+Use rules 13 for harvest practice and the field leg of speedrun rules 16. Speedrun rules 16 combine that harvest with Line 10 rules 15 and Bangkok rules 14. The practice versions 14 and 15 are never speedrun versions. Both long fences follow the planted edges, with extra grass for turning at the ends. Start with all the wheat standing. The grassy margin never counts towards the 95% target. Keep the tapered field with its cleared headlands for rules 8 replays.
 
 The governor smooths fresh crop intake over distance. Taller, denser wheat and a wider cut slow the machine. Keep the truck lane level while the crop and wheel contacts follow the rolling ground.
 
@@ -45,11 +45,13 @@ Play [the Saturday service](LEVEL-3.md) in the speedrun or in **Practice**. Use 
 
 Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and record the split on the last alighting step at Gare Centrale. This remains the finish in bus practice and speedruns using rules 2 and 3. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
 
+[Rules 15](../game/README.md#line-10) start 34 m from the bakery and add four distinct approaches with matching kerbs and obstacles. Keep rules 2 and 3 geometry for older recordings.
+
 Rules 3 use the amber bay for alignment. Allow one door to serve a wide arrival and reward a close, straight approach with two streams. A service request at walking pace can finish braking. Check placement again at rest and kneel automatically when the floor is too high. Keep manual kneeling and the high-platform lockout. Preserve rules 2 stop checks for previously recorded inputs.
 
 ## Main game Bangkok
 
-[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 7 for individual rides and the motorcycle leg of rules 8 through 13 speedruns. Keep the original recovery positions for rules 6 and earlier. Preserve the forward-only handling for rules 5. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
+[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use [rules 14](../game/DUCATIJ.md) for new rides and the final leg of speedrun rules 16. Retain rules 7 for the motorcycle leg of rules 8 through 13 speedruns. Keep the original recovery positions for rules 6 and earlier. Preserve the forward-only handling for rules 5. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
 
 From rules 5 onward the [bike](../game/src/simulation/motorcycle.ts) integrates the two contact patches in two half steps per 120 Hz tick. The rider controls lean and balances the bars. Tyre force, slip and yaw determine the path. On release the rider aims down the avenue from the current position. Never pick a destination lane. Read the same [drainage field](../game/src/simulation/water.ts) for adhesion and the visible water film. Spray, short-lived tracks and reflections are visual effects and cannot change a replay.
 
@@ -97,7 +99,7 @@ The [manual workflow](../.github/workflows/verify.yml) runs CPU checks, the prod
 
 Target **60 fps at 1080p** on desktop and a playable first scene within **three seconds at 20 Mbit/s**. The [performance guide](PERFORMANCE.md) owns the budgets, measurement method and lower-end targets.
 
-Use the time spent in one job to prepare the next. The player can see the truck from the field before the city needs to be ready. Check the cost of having both environments in memory at the handover.
+One **Start speedrun** action prepares the field, Line 10 and Bangkok before live play. Enter the field automatically at zero. Keep the clock and held input out of preparation. Reuse prepared jobs on retry and refresh their pipelines when the graphics preset changes. Practice still loads individual jobs. Saved speedruns may prepare later jobs in the background. Check the cost of keeping all three environments resident.
 
 Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The field benchmark exercises the cutter, crop mask, two mirrors and transfer shot. The city adds three live cab mirrors, reflections on the articulated body, street traffic, boarding and separate camera tours.
 

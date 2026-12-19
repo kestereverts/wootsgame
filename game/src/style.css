@@ -777,7 +777,7 @@
       font-size: 14px;
     }
   }
-  @media (max-width: 590px) {
+  @media (max-width: 590px) and (orientation: portrait) {
     #home {
       background: linear-gradient(#121a1e6e, transparent 45%, #15190dcc 89%);
       align-items: end;
@@ -801,6 +801,8 @@
       padding: 9px 15px;
       min-height: 42px;
     }
+  }
+  @media (max-width: 590px) {
     .clock {
       left: auto;
       right: var(--pad);
@@ -1541,6 +1543,8 @@
   }
   .night #rpm {
     background: linear-gradient(90deg, var(--wheat) 43%, #ff58a6 92%);
+    /* Scaling the gradient inside the rounded clip stalled the first Windows GPU raster. */
+    will-change: transform;
   }
   .night.replaying #tip {
     top: calc(var(--pad) + 87px);
@@ -1790,6 +1794,172 @@
   .title-menu h1 {
     font-size: 38px;
     margin-bottom: 12px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #home .how {
+    inset: calc(var(--pad) + 42px) var(--pad) auto auto;
+  }
+}
+
+@layer preparation {
+  #overlay:has(#preparation:not([hidden])) {
+    background: linear-gradient(140deg, #20332b, #0d191c 63%, #101928);
+    backdrop-filter: none;
+  }
+  #preparation {
+    width: min(1050px, 90vw);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(16px, 3.2vh, 32px) 20px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  #prepareTitle {
+    font-size: clamp(34px, 6vmin, 68px);
+    margin: 0;
+  }
+  #preparation .return {
+    grid-area: 1 / 2;
+    justify-self: end;
+    margin: 0;
+    gap: 8px;
+  }
+  .itinerary {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    border-radius: clamp(16px, 2vw, 24px);
+    overflow: hidden;
+  }
+  .itinerary li {
+    display: flex;
+    align-items: end;
+    padding: clamp(14px, 2vw, 28px);
+    gap: 10px;
+    min-height: clamp(150px, min(34vw, 44vh), 410px);
+    background:
+      linear-gradient(transparent 46%, var(--shade) 97%),
+      var(--scene) center / cover var(--shade);
+    font-size: clamp(18px, 2.05vw, 28px);
+  }
+  .itinerary strong {
+    font:
+      bold 1em / 1.15 Georgia,
+      "Palatino Linotype",
+      serif;
+    letter-spacing: -0.035em;
+    text-shadow: 0 1px 5px #0008;
+  }
+  .itinerary svg {
+    color: var(--accent);
+    width: 1.16em;
+    height: 1.16em;
+  }
+  .itinerary svg:last-child {
+    display: none;
+    margin-left: auto;
+    border-radius: 50%;
+    background-color: var(--accent);
+    color: var(--ink);
+    padding: 0.16em;
+    stroke-width: 3;
+  }
+  .itinerary .done svg:last-child {
+    display: block;
+  }
+  .itinerary .waiting {
+    opacity: 0.6;
+  }
+  #prepareProgress {
+    height: 6px;
+    background: #ffffff1a;
+  }
+  #prepareProgress::-moz-progress-bar {
+    background: var(--wheat);
+  }
+  .prepare-message {
+    grid-column: 1;
+    min-width: 0;
+  }
+  #preparation[data-state="loading"] .prepare-message {
+    grid-column: 1 / -1;
+  }
+  #prepareStatus {
+    font-size: clamp(18px, 1.7vw, 23px);
+    letter-spacing: -0.025em;
+  }
+  #prepareHint {
+    margin: 4px 0 0;
+    font-size: clamp(15px, 1.16vw, 18px);
+  }
+  .prepare-actions {
+    display: grid;
+    gap: 6px;
+  }
+  #preparation[data-state="loading"] .prepare-actions {
+    display: none;
+  }
+  .prepare-actions button {
+    justify-content: center;
+    padding: 0.85em 1.3em;
+    margin: 0;
+    font-size: clamp(17px, 1.4vw, 21px);
+  }
+  @media (max-width: 720px) and (orientation: portrait) {
+    #preparation {
+      gap: 16px 8px;
+    }
+    #prepareTitle {
+      font-size: clamp(26px, 7vw, 42px);
+    }
+    #preparation .return {
+      font-size: 14px;
+      padding-inline: 8px;
+    }
+    .itinerary {
+      grid-template-columns: 1fr;
+    }
+    .itinerary li {
+      min-height: clamp(84px, 16vh, 175px);
+      align-items: center;
+      background:
+        linear-gradient(90deg, var(--shade) 28%, transparent 85%),
+        var(--scene) right 54% / 72% auto no-repeat var(--shade);
+    }
+    .prepare-message,
+    .prepare-actions {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    #preparation {
+      gap: 10px;
+    }
+    #prepareTitle {
+      font-size: 28px;
+    }
+    .itinerary li {
+      padding: 10px;
+      gap: 5px;
+      min-height: 38vh;
+      font-size: clamp(14px, 2.5vw, 18px);
+    }
+    #prepareStatus {
+      font-size: 16px;
+    }
+    #prepareHint {
+      font-size: 14px;
+    }
+    .prepare-actions button {
+      padding: 8px 12px;
+    }
   }
 }
 

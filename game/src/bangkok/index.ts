@@ -20,6 +20,7 @@ import { roofs } from './canopies.ts'
 import { cockpit } from './cockpit.ts'
 import { kernels } from './compute.ts'
 import { director, ducatij, replayAngle } from './ducatij.ts'
+import { nightEffects } from './effects.ts'
 import { interchanges, viaducts } from './expressway.ts'
 import { Streetscape } from './geometry.ts'
 import { lightsInRain } from './lamps.ts'
@@ -58,6 +59,7 @@ export async function buildBangkok(
   frame: CameraFrame | null,
 ) {
   const controller = new AbortController()
+  const foreground = !preheat || preheat.foreground
   const cancel = () => controller.abort()
   app.on('destroy', cancel)
   const next = () => sceneStep(app, controller.signal, preheat)
@@ -110,6 +112,8 @@ export async function buildBangkok(
         controller.signal,
       ),
     ])
+    const kit = streetKit(parts)
+    const head = readHead(heads)
     await load(app, [vehicle, ...fleet, signals], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
@@ -149,27 +153,20 @@ export async function buildBangkok(
     const water = await rain(light, root, detail, camera, kernel)
     await next()
     const air = scattering(root, light.beam.node)
-    const halos = lightsInRain(light, root, detail, camera, rider.rear, rider.front)
+    const halos = lightsInRain(light, root, detail, camera, rider)
     const view = director(light, camera)
-    const lens = visor(app, frame)
+    const lens = visor(app, frame, rider.visorOffset)
     const road = carriageway(light, root, camera, detail, water.wiped, water.waves, reflected.id)
     const city = new Streetscape(app, root, cityPaint(light), detail, reflected.id)
     backdrop(light, root)
     await next()
-    const kit = streetKit(parts)
     streets(city, light.beam.layer, cityPaint(light, true), kit)
     await next()
     wires(city, kit)
     await next()
     const vehicles = await traffic(light, root, rear, fleet, camera, detail, reflected.id, next)
     await next()
-    const trains = railCrossings(
-      city,
-      light,
-      readHead(heads),
-      signals,
-      cityPaint(light, false, texture(paint)),
-    )
+    const trains = railCrossings(city, light, head, signals, cityPaint(light, false, texture(paint)))
     const metro = skytrains(city)
     await viaducts(city, next)
     await next()
@@ -188,8 +185,23 @@ export async function buildBangkok(
     const instruments = cockpit(light, city, rider.body, detail, rear)
     street.collect()
     light.beam.fit(root, rider.body)
-    const prepared = warm(app, root, !!frame && quality !== 'low', { ...light.beam, detail, rear }, preheat)
-    if (!preheat) {
+    function prepare(q: Quality, budget?: CompilationBudget) {
+      light.setLow(q === 'low')
+      return warm(
+        app,
+        root,
+        !!frame && q !== 'low',
+        { ...light.beam, detail, rear, effects: () => nightEffects(app, q) },
+        budget,
+      )
+    }
+    let warmed: Quality | undefined = quality
+    const lost = app.graphicsDevice.on('devicelost', () => {
+      warmed = undefined
+    })
+    app.on('destroy', () => lost.off())
+    let prepared = prepare(quality, preheat)
+    if (foreground) {
       await prepared
       controller.signal.throwIfAborted()
     }
@@ -215,7 +227,7 @@ export async function buildBangkok(
       const low = q === 'low'
       light.update(run, time, low)
       lens(run, helmet, time)
-      const eye = rider.update(run, helmet)
+      const eye = rider.update(run, helmet, time)
       light.beam.update()
       instruments(run, helmet)
       view(run, eye, mode, look, direction, pan, tilt, zoom)
@@ -235,6 +247,16 @@ export async function buildBangkok(
     }
     return {
       root,
+      get prepared() {
+        return prepared
+      },
+      async warm(q: Quality, budget?: CompilationBudget) {
+        if (warmed !== q || !(await prepared)) {
+          warmed = q
+          prepared = prepared.then(() => prepare(q, budget))
+        }
+        return prepared
+      },
       update,
       trace: water.trace,
       atlas,

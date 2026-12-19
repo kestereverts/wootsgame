@@ -4,6 +4,7 @@ import { shelter } from '../simulation/water.ts'
 
 const wgsl = `
 uniform visorWater: vec4f;
+uniform visorOffset: vec2f;
 fn beadSeed(cell: vec2f) -> vec3f {
   var p = fract(cell.xyx * vec3f(0.11369, 0.13787, 0.12813));
   p += dot(p, p.yzx + 19.19);
@@ -35,7 +36,7 @@ fn applyVisor(inputColor: vec4f, uv: vec2f) -> vec4f {
   if (uniform.visorWater.w < 0.001) { return scene; }
   let aspect = uniform.sceneTextureSize.x / uniform.sceneTextureSize.y;
   // Gravity acts in up-positive lens space, while WebGPU UVs start at the top.
-  let p = vec2f((uv.x - 0.5) * aspect, 0.5 - uv.y);
+  let p = vec2f((uv.x - 0.5) * aspect, 0.5 - uv.y) - uniform.visorOffset;
   let periphery = smoothstep(0.138, 0.52, length(p * vec2f(0.781, 1.23)));
   if (periphery < 0.01) { return scene; }
   let speed = uniform.visorWater.y;
@@ -58,13 +59,19 @@ fn applyVisor(inputColor: vec4f, uv: vec2f) -> vec4f {
   return scene;
 }`
 
-export function visor(app: AppBase, frame: CameraFrame | null) {
+export function addVisor(frame: CameraFrame) {
+  const mask = new CameraFrameEffect(frame.device, 'visor', { slot: COMPOSESLOT_SCENE, wgsl })
+  mask.enabled = false
+  frame.addEffect(mask)
+  return mask
+}
+
+export function visor(app: AppBase, frame: CameraFrame | null, offset: Float32Array) {
   const water = new Float32Array(4)
   if (frame) {
-    const mask = new CameraFrameEffect(app.graphicsDevice, 'visor', { slot: COMPOSESLOT_SCENE, wgsl })
-    mask.enabled = false
+    const mask = addVisor(frame)
     mask.setUniform('visorWater', water)
-    frame.addEffect(mask)
+    mask.setUniform('visorOffset', offset)
     app.on('destroy', () => mask.destroy())
   }
   return (run: RideView, inside: boolean, seconds: number) => {

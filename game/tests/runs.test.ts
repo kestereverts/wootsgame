@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runService } from '../server/api.ts'
 import { harvestRules } from '../src/simulation/harvest.ts'
+import { currentSpeedrun, fullSpeedrun } from './bangkok-route.ts'
 import { fieldRun } from './route.ts'
 
 async function open(path: string) {
@@ -30,6 +31,43 @@ async function open(path: string) {
     },
   }
 }
+
+test('Connected runs verify all three jobs and keep earlier public times and unlisted links playable', async () => {
+  const api = await open(':memory:')
+  try {
+    const current = currentSpeedrun()
+    const archived = fullSpeedrun()
+    for (const replay of [archived, current]) {
+      const saved = await api.post({ replay: { ...replay, mode: 'campaign' } })
+      expect(saved.status).toBe(201)
+      const link: unknown = await saved.json()
+      if (!link || typeof link !== 'object' || !('id' in link) || typeof link.id !== 'string')
+        throw new Error('Missing unlisted replay link')
+      expect(await (await api.get(`replays/${link.id}`)).json()).toEqual(replay)
+      expect((await api.post({ name: 'Woot', replay })).status).toBe(201)
+    }
+    for (const change of [
+      { rules: 14 },
+      { rules: 15 },
+      { fieldTicks: 1 },
+      { stops: archived.stops },
+      { districts: archived.districts },
+      { passes: 0 },
+    ]) {
+      const response = await api.post({ name: 'Invalid', replay: { ...current, ...change } })
+      expect(response.status).toBe(422)
+    }
+    const ranking: unknown = await (await api.get('leaderboard/speedrun')).json()
+    expect(ranking).toMatchObject([
+      { name: 'Woot', rules: 16, ticks: current.ticks, playable: true },
+      { name: 'Woot', rules: 13, ticks: archived.ticks, playable: true },
+    ])
+    for (const mode of ['practice', 'bus', 'bangkok'])
+      expect(await (await api.get(`leaderboard/${mode}`)).json()).toEqual([])
+  } finally {
+    await api.close()
+  }
+}, 30000)
 
 test('Shared links survive restart. Public times rank separately and reject altered or duplicate runs.', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'woot-runs-'))

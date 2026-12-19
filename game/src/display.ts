@@ -12,9 +12,10 @@ import type { Mode, Replay } from './simulation/replay.ts'
 import { stopNames } from './simulation/streets.ts'
 import { type Text, text } from './text.ts'
 
-export type EarlierRuns = ReadonlyMap<string, Replay | null>
+export type EarlierRuns = ReadonlyMap<string, Replay | null | undefined>
 export type Screen =
   | 'home'
+  | 'preparation'
   | 'practice'
   | 'pause'
   | 'playing'
@@ -65,8 +66,13 @@ export function display(settings: Settings) {
     playing = element('playing'),
     overlay = element('overlay')
   const map = element('field'),
-    progress = element('fill')
-  if (!(map instanceof HTMLCanvasElement) || !(progress instanceof HTMLProgressElement))
+    progress = element('fill'),
+    preparation = element('prepareProgress')
+  if (
+    !(map instanceof HTMLCanvasElement) ||
+    !(progress instanceof HTMLProgressElement) ||
+    !(preparation instanceof HTMLProgressElement)
+  )
     throw new Error('Missing instruments')
   const route = element('navigation')
   if (!(route instanceof HTMLCanvasElement)) throw new Error('Missing line map')
@@ -86,6 +92,7 @@ export function display(settings: Settings) {
     pipeName = element('pipeName'),
     secondary = element('secondary')
   const fill = progress
+  const meter = preparation
   const drawMap = fieldMap(map)
   const front = element('frontDoor'),
     back = element('rearDoor')
@@ -208,35 +215,75 @@ export function display(settings: Settings) {
     overlay.classList.toggle('arrival', next === 'results' && playing.matches('.city,.night'))
     overlay.hidden = next === 'playing' || next === 'home' || next === 'photo'
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== next
-    const fromPractice = panel.id === 'practice'
+    const from = panel.id
+    if (from === 'preparation' && next === 'playing') meter.value = meter.max
     panel = element(next)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (fromPractice && next === 'home') button('practice').focus({ preventScroll: true })
+    if (next === 'home' && (from === 'practice' || from === 'preparation'))
+      button(from === 'practice' ? 'practice' : 'speedrun').focus({ preventScroll: true })
     else if (next !== 'playing' && next !== 'home')
       panel.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true })
   }
-  function records(
-    speedrun: Replay | null,
-    practice: Replay | null,
-    bus: Replay | null,
-    legacy: Replay | null,
-    earlier: EarlierRuns,
-    bangkok: Replay | null,
+  function preparing(
+    job: 'field' | 'city' | 'bangkok',
+    step: 'loading' | 'drawing' | 'sound' | 'soundFailed' | 'error',
+    error = '',
   ) {
+    const sheet = element('preparation')
+    const failed = step === 'error' || step === 'soundFailed'
+    const current = job === 'field' ? 0 : job === 'city' ? 1 : 2
+    const done = step === 'sound' || step === 'soundFailed' ? 3 : current
+    sheet.dataset.state = failed ? 'error' : 'loading'
+    meter.value = 2 * done + Number(step === 'drawing')
+    for (const [i, stop] of sheet.querySelectorAll('li').entries()) {
+      stop.classList.toggle('done', i < done)
+      stop.classList.toggle('waiting', i > done)
+      if (i === done) stop.setAttribute('aria-current', 'step')
+      else stop.removeAttribute('aria-current')
+    }
+    const name = job === 'field' ? t.harvest : job === 'city' ? t.bus : t.bangkok
+    const loading = job === 'field' ? t.loading : job === 'city' ? t.cityLoading : t.nightLoading
+    const status = {
+      loading,
+      drawing: `${name} · ${t.firstFrame}`,
+      error: t.prepareFailed,
+      sound: t.soundLoading,
+      soundFailed: t.soundFailed,
+    }
+    write(element('prepareStatus'), status[step])
+    write(element('prepareHint'), step === 'error' ? name : t.clockHint)
+    write(element('prepareError'), error)
+    const retry = button('retryPrepare')
+    button('startMuted').hidden = step !== 'soundFailed'
+    retry.hidden = !failed
+    if (panel === sheet && failed) retry.focus({ preventScroll: true })
+  }
+  function records(
+    speedrun: Replay | null | undefined,
+    practice: Replay | null | undefined,
+    bus: Replay | null | undefined,
+    legacy: Replay | null | undefined,
+    earlier: EarlierRuns,
+    bangkok: Replay | null | undefined,
+  ) {
+    const busy = [speedrun, practice, bus, legacy, bangkok, ...earlier.values()].includes(undefined)
+    element('records').setAttribute('aria-busy', String(busy))
+    const stamp = (run: Replay | null | undefined) =>
+      run === undefined ? '…' : run ? time(run.ticks) : t.noRuns
     for (const [action, replay] of earlier) {
       const watch = button(action)
       watch.hidden = !replay
       if (replay) write(watch, `${t.watch} · ${t[replay.mode]} v${replay.rules} · ${time(replay.ticks)}`)
     }
-    write(element('bangkokBest'), bangkok ? time(bangkok.ticks) : t.noRuns)
+    write(element('bangkokBest'), stamp(bangkok))
     button('watchBangkok').hidden = !bangkok
     element('legacyRow').hidden = !legacy
     button('watchLegacy').hidden = !legacy
     if (legacy) write(element('legacyBest'), time(legacy.ticks))
-    write(element('busBest'), bus ? time(bus.ticks) : t.noRuns)
+    write(element('busBest'), stamp(bus))
     button('watchBus').hidden = !bus
-    write(element('speedrunBest'), speedrun ? time(speedrun.ticks) : t.noRuns)
-    write(element('practiceBest'), practice ? time(practice.ticks) : t.noRuns)
+    write(element('speedrunBest'), stamp(speedrun))
+    write(element('practiceBest'), stamp(practice))
     button('watchSpeedrun').hidden = !speedrun
     button('watchPractice').hidden = !practice
   }
@@ -440,5 +487,5 @@ export function display(settings: Settings) {
     drawMap(run)
   }
   localize()
-  return { show, select, selectRoute, confirm, localize, cameraControls, records, results, update }
+  return { show, select, selectRoute, confirm, localize, cameraControls, preparing, records, results, update }
 }

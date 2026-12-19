@@ -5,37 +5,37 @@ import { runningHeight, wetFriction } from './water.ts'
 export const axleSpan = 1.45
 export const frontRadius = 0.302,
   rearRadius = 0.318
-const g = 9.81,
+export const g = 9.81,
   mass = 272,
   weight = mass * g
-const staticArm = 0.727,
+export const staticArm = 0.727,
   staticHeight = 0.656,
   staticLoad = (weight * staticArm) / axleSpan
-const yawInertia = 86,
+export const yawInertia = 86,
   rollInertia = 43,
   pitchInertia = 244
-const tick = 1 / hz,
+export const tick = 1 / hz,
   dt = tick * 0.5
-const frontMass = 0.528 / (frontRadius * frontRadius),
+export const frontMass = 0.528 / (frontRadius * frontRadius),
   rearMass = 1.07 / (rearRadius * rearRadius)
 const ratios = [15.14, 11.86, 9.96, 8.52, 7.53, 6.97]
 const rpmPerMps = 30 / (Math.PI * rearRadius)
 const frontStiffness = 15.8,
   rearStiffness = 17.4
 
-function clamp(n: number, limit: number) {
+export function clamp(n: number, limit: number) {
   return Math.max(-limit, Math.min(n, limit))
 }
-function unit(n: number) {
+export function unit(n: number) {
   return Math.max(0, Math.min(1, n))
 }
-function damp(rate: number, error: number, omega: number, damping: number) {
+export function damp(rate: number, error: number, omega: number, damping: number) {
   return rate + dt * (omega * omega * error - 2 * omega * damping * rate)
 }
-function remaining(limit: number, used: number) {
+export function remaining(limit: number, used: number) {
   return Math.sqrt(Math.max(0, limit * limit - used * used))
 }
-function cornering(elastic: number, limit: number) {
+export function cornering(elastic: number, limit: number) {
   if (limit < 1) return 0
   const t = elastic / limit
   const q = t * t
@@ -44,13 +44,20 @@ function cornering(elastic: number, limit: number) {
 
 // Solve the small-slip spring and rotational inertia together. An explicit
 // spring overshoots near walking pace, where the slip denominator is small.
-function contactForce(tread: number, drive: number, inertia: number, v: number, load: number, limit: number) {
+export function contactForce(
+  tread: number,
+  drive: number,
+  inertia: number,
+  v: number,
+  load: number,
+  limit: number,
+) {
   const stiffness = (16 * load) / Math.max(1.7, v)
   const slip = tread - v + (dt * drive) / inertia
   return clamp((stiffness * slip) / (1 + dt * stiffness * (1 / inertia + 1 / mass)), limit)
 }
 
-export class Motorcycle {
+export abstract class Chassis {
   speed = 0
   heading = 0
   lean = 0
@@ -80,14 +87,18 @@ export class Motorcycle {
   frontDrive = 0
   rearDrive = 0
   weightShift = 0
-  private forkRate = 0
-  private shockRate = 0
-  private gas = 0
-  private pressure = 0
-  private effort = 0
-  private steeringRate = 0
-  private drive = 0
-  private distance = 0
+  protected forkRate = 0
+  protected shockRate = 0
+  protected gas = 0
+  protected pressure = 0
+  protected effort = 0
+  protected steeringRate = 0
+  protected drive = 0
+  protected distance = 0
+
+  get frontCompression() {
+    return this.fork
+  }
 
   reset() {
     this.upright(0)
@@ -137,7 +148,7 @@ export class Motorcycle {
     return this.speed * Math.cos(this.heading) - this.rearLateral * Math.sin(this.heading)
   }
 
-  private gearbox() {
+  protected gearbox() {
     let ratio = ratios[this.gear - 1] ?? 1
     const coupling = (this.speed * 0.73 + this.rearSpeed * 0.27) * rpmPerMps
     if (this.shift) this.shift--
@@ -197,6 +208,11 @@ export class Motorcycle {
     )
   }
 
+  abstract step(data: number, muRear: number, muFront?: number, roadRear?: number, roadFront?: number): void
+}
+
+// Keep the rules 5–7 tyre and rider equations for recorded rides and speedruns through rules 13.
+export class Motorcycle extends Chassis {
   step(data: number, muRear: number, muFront = muRear, roadRear = 0, roadFront = 0) {
     if (this.distance === 0 && this.frontSpeed === 0 && this.rearSpeed === 0 && this.speed > 0)
       this.frontSpeed = this.rearSpeed = this.speed

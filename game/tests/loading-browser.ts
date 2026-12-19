@@ -96,3 +96,81 @@ for (const delayed of ['bus', 'bangkok'] as const) {
     true,
   )
 }
+
+// A cancelled practice load may still own the assets when the player starts harvesting.
+await inspect(
+  async (page) => {
+    const texture = '**/textures/limestone-normal.webp'
+    const gate = Promise.withResolvers<void>()
+    await page.route(texture, async (route) => {
+      await gate.promise
+      await route.continue()
+    })
+    const pending = page.waitForRequest(texture)
+    await page.locator('#home [data-do=practice]').click()
+    await page.locator('[data-do=bus]').click()
+    await pending
+    await page.locator('[data-do=cancelLoad]').click()
+    await page.locator('#home [data-do=practice]').click()
+    await page.locator('[data-do=harvest]').click()
+    await sceneReady(page, 'Gutland')
+    await page.keyboard.down('w')
+    await page.waitForFunction(
+      () =>
+        window.landscape.root.findByName('Gutland')?.enabled &&
+        document.getElementById('clock')?.textContent !== '00:00.000',
+    )
+    const capture = await page.evaluateHandle(() => {
+      const device = window.landscape.graphicsDevice
+      const gpu = GPUDevice.prototype
+      const create = gpu.createRenderPipelineAsync
+      const sync = gpu.createRenderPipeline
+      let requests = 0,
+        pending = 0,
+        blocking = 0,
+        lastFrame = -1,
+        sameFrame = 0,
+        peak = 0
+      function warming() {
+        const target = device.renderTarget
+        return (target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up'
+      }
+      gpu.createRenderPipeline = function (descriptor) {
+        if (warming()) blocking++
+        return sync.call(this, descriptor)
+      }
+      gpu.createRenderPipelineAsync = async function (descriptor) {
+        if (!warming()) return create.call(this, descriptor)
+        if (lastFrame === window.landscape.frame) sameFrame++
+        lastFrame = window.landscape.frame
+        requests++
+        pending++
+        peak = Math.max(peak, pending)
+        try {
+          return await create.call(this, descriptor)
+        } finally {
+          pending--
+        }
+      }
+      return () => {
+        if (!requests || pending) return false
+        for (const texture of device.textures) if (texture.name === 'Pipeline warm-up') return false
+        gpu.createRenderPipelineAsync = create
+        gpu.createRenderPipeline = sync
+        return { requests, peak, blocking, sameFrame }
+      }
+    })
+    gate.resolve()
+    const ready = await page.waitForFunction((read) => read(), capture, { timeout: browserTimeout(30000) })
+    const result = await ready.jsonValue()
+    await ready.dispose()
+    await capture.dispose()
+    assert.ok(result && result.requests > 0)
+    assert.equal(result.peak, 1)
+    assert.equal(result.blocking, 0)
+    assert.equal(result.sameFrame, 0)
+    assert.ok(await page.locator('#cityLoad').isHidden())
+    console.log('Line 10 preparation after cancelling Line 10 and starting harvest practice', result)
+  },
+  (page) => page.setViewportSize({ width: 480, height: 270 }),
+)
