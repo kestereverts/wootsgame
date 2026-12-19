@@ -84,41 +84,58 @@ export function personalBests(signal: AbortSignal, refresh: () => void) {
   const pending = new Map<string, string>()
   let worker: Worker | undefined
   let unavailable = false
+  let frame = 0
 
   function stop() {
+    cancelAnimationFrame(frame)
+    frame = 0
     worker?.terminate()
     worker = undefined
     pending.clear()
   }
   signal.addEventListener('abort', stop, { once: true })
 
+  function checked({ key, data, replay }: CheckedRecord) {
+    if (pending.get(key) !== data) return
+    pending.delete(key)
+    cache.set(key, { data, replay: matching(key, replay) })
+    if (!pending.size) stop()
+    refresh()
+  }
+
+  // If a host blocks workers, yield between records rather than simulating the entire archive at once.
+  function fallback() {
+    unavailable = true
+    worker?.terminate()
+    worker = undefined
+    if (frame || !pending.size) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const first = pending.entries().next()
+      if (first.done) return
+      const [key, data] = first.value
+      checked({ key, data, replay: decodeRecord(data) })
+      if (pending.size) fallback()
+    })
+  }
+
   function check(key: string, data: string) {
+    if (pending.get(key) === data) return
+    pending.set(key, data)
+    if (unavailable) return fallback()
     if (!worker) {
       try {
         worker = new Worker(new URL('./record-worker.ts', import.meta.url), { type: 'module' })
       } catch {
-        unavailable = true
-        return false
+        return fallback()
       }
       worker.onerror = (error) => {
         error.preventDefault()
-        unavailable = true
-        stop()
-        refresh()
+        fallback()
       }
-      worker.onmessage = ({ data: result }: MessageEvent<CheckedRecord>) => {
-        if (pending.get(result.key) !== result.data) return
-        pending.delete(result.key)
-        cache.set(result.key, { data: result.data, replay: matching(result.key, result.replay) })
-        if (!pending.size) stop()
-        refresh()
-      }
+      worker.onmessage = ({ data }: MessageEvent<CheckedRecord>) => checked(data)
     }
-    if (pending.get(key) !== data) {
-      pending.set(key, data)
-      worker.postMessage({ key, data })
-    }
-    return true
+    worker.postMessage({ key, data })
   }
 
   function lookup(mode: Mode, version: number, seed: string, background: boolean) {
@@ -129,12 +146,15 @@ export function personalBests(signal: AbortSignal, refresh: () => void) {
       cache.delete(key)
       entry = undefined
     } else if (data !== entry?.data) {
-      if (background && !unavailable && check(key, data)) return undefined
+      if (background) {
+        check(key, data)
+        return undefined
+      }
       entry = { data, replay: matching(key, decodeRecord(data)) }
       cache.set(key, entry)
     }
     pending.delete(key)
-    if (worker && !pending.size) stop()
+    if (!pending.size && (worker || frame)) stop()
     const local = unsaved.get(key)
     if (local && (!entry?.replay || local.ticks < entry.replay.ticks)) return local
     return entry?.replay ?? null
@@ -159,7 +179,7 @@ export function personalBests(signal: AbortSignal, refresh: () => void) {
     unsaved.delete(key)
     return true
   }
-  return { best, listed, keep }
+  return { best, listed, keep, stop }
 }
 
 export function time(ticks: number) {

@@ -148,7 +148,12 @@ function game(
       })
   }
   const recorder = new Recorder()
-  const { best, keep, listed } = personalBests(signal, () => {
+  const {
+    best,
+    keep,
+    listed,
+    stop: stopChecking,
+  } = personalBests(signal, () => {
     if (screen === 'records') refreshRecords()
   })
   let earlier: EarlierRuns | undefined
@@ -217,6 +222,7 @@ function game(
   function show(next: Screen) {
     online.cancel()
     if (playback && screen === 'playing') transport.cancelDrag()
+    if (screen === 'records') stopChecking()
     screen = next
     if (next === 'records') refreshRecords()
     mouse.release()

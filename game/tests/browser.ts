@@ -432,6 +432,7 @@ await inspect(async (page) => {
     window.landscape.timeScale = 0
   })
   await click('records')
+  await page.locator('#records[aria-busy=false]').waitFor()
   await capture('records')
   assert.equal(await page.locator('#practiceBest').textContent(), time(run.ticks))
   await click('watchPractice')
@@ -599,6 +600,9 @@ await inspect(
         },
         { key, value },
       )
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'Worker', { value: undefined, configurable: true })
+    })
     await click('records')
     assert.equal(await page.locator('#practiceBest').textContent(), 'No time yet')
     await publish(recordKey('speedrun', run.seed, 1), JSON.stringify({ ...legacy, mode: 'campaign' }))
