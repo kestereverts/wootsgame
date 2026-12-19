@@ -48,13 +48,13 @@ export async function landscape(app: AppBase) {
   verge(app, light, detail.id)
   const tracks = wheelMarks(app, light)
   const grass = meadow(app, light.meadow, light.sprigs, detail.id)
-  const wheat = crops(app, light, detail.id, rear.id)
+  const views = cameras(app, camera, detail.id, rear.id)
+  const wheat = await crops(app, light, detail.id, rear.id, views, profiles.high.detail)
   const atlases: Record<Lighting, SceneAtlas[]> = { field: wheat.atlases, city: [], night: [] }
   for (const atlas of atlases.field) atlas.show()
   const particles = chaff(app, detail.id, clouds, light.sunVector)
   const machinery = vehicles(app, combine, truck, detail.id)
   light.finish()
-  const shot = cameras(app, camera, detail.id, rear.id)
   if (!camera.camera || !light.sun.light) throw new Error('Missing harvest lighting')
   const { setExposure: film, frame, pace, probe } = exposure(app, camera.camera)
   app.setCanvasFillMode(FILLMODE_FILL_WINDOW)
@@ -96,12 +96,12 @@ export async function landscape(app: AppBase) {
     tracks.upload()
     elapsed += dt
     const eye = machinery(run, mode === 'cab', dt)
-    shot(run, mode, elapsed, look, eye)
+    views.shot(run, mode, elapsed, look, eye)
     const weatherTime = inMenu ? elapsed : run.ticks / hz
     particles.update(run, weatherTime, inMenu)
     const p = camera.getPosition()
     grass(p.x, p.z, profiles[q].grass)
-    wheat.update(p.x, p.z, profiles[q].detail)
+    wheat.update(profiles[q].detail)
     light.update(run, elapsed, q, weatherTime)
   }
   let citySun: Entity | undefined

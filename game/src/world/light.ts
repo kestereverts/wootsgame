@@ -20,7 +20,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import { painted } from '../shaders/numerics.ts'
-import { columns, cropEdge, headland, length, rows, width } from '../simulation/field.ts'
+import { columns, cropEdge, density, headland, length, rows, width } from '../simulation/field.ts'
 import { headerTime, taperedRules, type View } from '../simulation/harvest.ts'
 import type { Maps } from './assets.ts'
 import { air, ambient, declarations } from './daylight.ts'
@@ -194,8 +194,16 @@ fn getAlbedo() {
     let strawScale = vec2f(0.34, 0.257);
     let straw = textureSampleGrad(thatch, thatchSampler, p * strawScale, dx * strawScale, dy * strawScale).rgb;
     let chaff = smoothstep(0.73, 0.88, straw.r * 0.83 + patches2 * 0.23) * 0.38;
-    let stubble = mix(harvested(p), 1.0, smoothstep(-0.26, -0.07, edge + uniform.headland));
-    let cut = mix(dirt * 0.66, dirt + vec3f(0.29, 0.146, 0.039) * chaff, stubble);
+    let mask = harvested(p);
+    let stubble = mix(mask, 1.0, smoothstep(-0.26, -0.07, edge + uniform.headland));
+    var cut = mix(dirt * 0.66, dirt + vec3f(0.29, 0.146, 0.039) * chaff, stubble);
+    if (mask == 1.0 && edge < 0.0) {
+      let pitch = ${density}.0;
+      let band = lineCoverage(p.x * pitch - 0.5, 0.29, (abs(dx.x) + abs(dy.x)) * pitch);
+      let distant = smoothstep(8.0, 20.0, distance(uniform.view_position, vPositionW));
+      let scatter = 0.13 + 0.46 * straw.r + 0.24 * patches2;
+      cut += vec3f(0.41, 0.218, 0.056) * scatter * (0.17 + distant * (0.16 + 0.49 * band));
+    }
     let strip = max(sides.x, sides.y);
     let wheelLine = 1.0 - smoothstep(0.16, 0.38, abs(abs(strip - 5.0) - 1.5 + 0.14 * (patches - 0.5)));
     let looseStraw = vec3f(0.43, 0.233, 0.075) * (0.14 + 0.4 * chaff + 0.08 * patches2);
@@ -309,7 +317,6 @@ ${skyFunctions}
   const time = app.graphicsDevice.scope.resolve('dawnTime')
   const cloudClock = app.graphicsDevice.scope.resolve('cloudClock')
   const dusty: StandardMaterial[] = []
-  const detail = app.graphicsDevice.scope.resolve('stalkReach')
   function surface(name: string) {
     const material = new StandardMaterial()
     material.name = name
@@ -322,7 +329,6 @@ ${skyFunctions}
     solid = surface('Wood'),
     stone = surface('Stone'),
     foliage = surface('Foliage'),
-    reflection = surface('Reflected crop'),
     grain = surface('Wheat'),
     cards = surface('Sheaves'),
     verge = surface('Wildflowers'),
@@ -352,18 +358,6 @@ ${skyFunctions}
   bark.bumpiness = 0.68
   bark.gloss = 0.14
   ground.setParameter('cropMap', simMap)
-  reflection.setParameter('cropMap', simMap)
-  reflection.cull = CULLFACE_NONE
-  reflection.getShaderChunks(SHADERLANGUAGE_WGSL).set(
-    'diffusePS',
-    cropMap +
-      painted +
-      `
-    fn getAlbedo() {
-      if (harvested(vPositionW.xz) > 0.5) { discard; }
-      dAlbedo = painted3(vVertexColor.rgb) * (0.73 + 0.54 * noiseAt(vPositionW.xz * 4.2));
-    }`,
-  )
   for (const mat of [grain, cards, verge]) {
     mat.cull = CULLFACE_NONE
     mat.twoSidedLighting = false
@@ -376,14 +370,15 @@ ${skyFunctions}
       )
       continue
     }
-    displaceWorldPosition(mat, cerealDeclarations(cropMap), cerealVertex(mat === grain))
+    displaceWorldPosition(mat, cerealDeclarations(mat === grain), cerealVertex(mat === grain))
     chunks.set('litUserMainEndVS', 'output.vStem=stem;')
     chunks.set('diffusePS', grainSurface)
     chunks.set(
       'opacityPS',
       `
       fn getOpacity() {
-        dAlpha = textureSample(ears, earsSampler, vStem.xy).a;
+        grainTexel = textureSample(ears, earsSampler, vStem.xy);
+        dAlpha = grainTexel.a;
       }
 `,
     )
@@ -444,6 +439,7 @@ ${skyFunctions}
             'litUserDeclarationPS',
             `${declarations}
 varying vStem: vec4f;
+var<private> grainTexel: vec4f;
 var ears: texture_2d<f32>;
 var earsSampler: sampler;`,
           )
@@ -572,7 +568,6 @@ ${response}
     pose[1] = run.z
     pose[2] = Math.cos(run.heading)
     pose[3] = Math.sin(run.heading)
-    detail.setValue(profiles[q].detail)
     time.setValue(elapsed)
     cloudClock.setValue(weatherTime)
     for (const mat of dusty) mat.setParameter('harvestDust', Math.sqrt(run.cutCells / run.area))
@@ -590,7 +585,7 @@ ${response}
     sunVector,
     turf: maps.grass,
     ground,
-    reflection,
+    cropMap: simMap,
     meadow,
     sprigs,
     bales,
