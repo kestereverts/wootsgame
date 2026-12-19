@@ -107,8 +107,7 @@ export async function landscape(app: AppBase) {
   let citySun: Entity | undefined
   const harvestSun = light.sun.light
   const harvestShadows = harvestSun.castShadows
-  const budget: CompilationBudget & { foreground?: boolean } = new CompilationBudget()
-  const canPromote = budget.foreground !== undefined
+  const budget = new CompilationBudget()
   async function prepare(service: BusView, preheat: boolean) {
     const construction = preheat || budget.foreground ? budget : undefined
     const { buildCity } = await import('../city/index.ts')
@@ -132,12 +131,9 @@ export async function landscape(app: AppBase) {
   avenue.enabled = false
   app.root.addChild(avenue)
   async function prepareNight(preheat: boolean) {
-    const schedule = preheat || (canPromote && budget.foreground) ? budget : undefined
+    const schedule = preheat || budget.foreground ? budget : undefined
     const { buildBangkok } = await import('../bangkok/index.ts')
-    const night: Awaited<ReturnType<typeof buildBangkok>> & {
-      readonly prepared?: Promise<void>
-      warm?(quality: Quality, budget?: CompilationBudget): Promise<void>
-    } = await buildBangkok(app, camera, avenue, detail.id, rear.id, schedule, q, frame)
+    const night = await buildBangkok(app, camera, avenue, detail.id, rear.id, schedule, q, frame)
     atlases.night.push(night.atlas)
     return night
   }
@@ -176,11 +172,10 @@ export async function landscape(app: AppBase) {
       return city.warm(!!frame && q !== 'low')
     },
     warmNight(night: Awaited<ReturnType<typeof prepareNight>>) {
-      return night.warm?.(q, budget)
+      return night.warm(q, budget)
     },
     foreground(active: boolean) {
       budget.foreground = active
-      if (!canPromote) budget.replayWaiting = active
     },
     replayWaiting(waiting: boolean) {
       budget.replayWaiting = waiting
