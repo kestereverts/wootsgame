@@ -68,8 +68,9 @@ test('Opening the bakery doors leaves the waiting line balanced through the firs
   const shadows = { place() {}, submit() {} }
   let maxYield = 0,
     maxRecline = -Infinity,
+    maxIdleLean = -Infinity,
     maxJump = 0,
-    softest = 1
+    minKneeDot = 1
   for (let tick = 1; tick <= 468; tick++) {
     bus.step(player.input(bus.ticks))
     if (tick !== 145 && (tick < 136 || tick % 4 !== 0)) continue
@@ -86,9 +87,12 @@ test('Opening the bakery doors leaves the waiting line balanced through the firs
       body.update(bus, rider, frame, seat, shadows)
       maxYield = Math.max(maxYield, body.path.yielding)
       maxRecline = Math.max(maxRecline, -body.coat.back.y)
+      if (!body.left.walking && !body.right.walking && !body.sit)
+        maxIdleLean = Math.max(maxIdleLean, body.coat.back.y)
       if (tick === 144) {
         previous.copy(body.head.origin)
-        for (const leg of [body.left, body.right]) softest = Math.min(softest, leg.thigh.up.dot(leg.calf.up))
+        for (const leg of [body.left, body.right])
+          minKneeDot = Math.min(minKneeDot, leg.thigh.up.dot(leg.calf.up))
       }
       if (tick === 145) maxJump = Math.max(maxJump, previous.distance(body.head.origin))
     }
@@ -97,8 +101,9 @@ test('Opening the bakery doors leaves the waiting line balanced through the firs
   expect(bus.passengers.aboard).toBe(6)
   expect(maxYield).toBe(0)
   expect(maxRecline).toBeLessThan(0.02)
+  expect(maxIdleLean).toBeLessThan(Math.sin(0.06))
   expect(maxJump).toBeLessThan(0.004)
-  expect(softest).toBeGreaterThan(Math.cos(0.35))
+  expect(minKneeDot).toBeGreaterThan(Math.cos(0.35))
 })
 
 test('Both queues and the one-door terminus plan one threshold crossing per ticket', () => {
