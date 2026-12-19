@@ -73,7 +73,9 @@ await inspect(
     const stored = () => page.evaluate((k) => localStorage.getItem(k), key)
     const frame = () =>
       page.evaluate(() => new Promise<void>((resolve) => window.landscape.once('frameend', () => resolve())))
-    const drive = (ticks: number) => page.evaluate((t) => window.landscape.fire('update', t), ticks / hz)
+    // Round up across floating point boundaries such as (16134 / 120) * 120 = 16133.999999999998.
+    const drive = (ticks: number) =>
+      page.evaluate((t) => window.landscape.fire('update', t), (ticks + 1e-6) / hz)
     const wait = () => sceneReady(page)
     async function capture(name: string) {
       await frame()
