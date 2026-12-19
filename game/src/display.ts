@@ -66,8 +66,13 @@ export function display(settings: Settings) {
     playing = element('playing'),
     overlay = element('overlay')
   const map = element('field'),
-    progress = element('fill')
-  if (!(map instanceof HTMLCanvasElement) || !(progress instanceof HTMLProgressElement))
+    progress = element('fill'),
+    preparation = element('prepareProgress')
+  if (
+    !(map instanceof HTMLCanvasElement) ||
+    !(progress instanceof HTMLProgressElement) ||
+    !(preparation instanceof HTMLProgressElement)
+  )
     throw new Error('Missing instruments')
   const route = element('navigation')
   if (!(route instanceof HTMLCanvasElement)) throw new Error('Missing line map')
@@ -87,6 +92,7 @@ export function display(settings: Settings) {
     pipeName = element('pipeName'),
     secondary = element('secondary')
   const fill = progress
+  const meter = preparation
   const drawMap = fieldMap(map)
   const front = element('frontDoor'),
     back = element('rearDoor')
@@ -210,6 +216,7 @@ export function display(settings: Settings) {
     overlay.hidden = next === 'playing' || next === 'home' || next === 'photo'
     for (const sheet of document.querySelectorAll<HTMLElement>('.sheet')) sheet.hidden = sheet.id !== next
     const from = panel.id
+    if (from === 'preparation' && next === 'playing') meter.value = meter.max
     panel = element(next)
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (next === 'home' && (from === 'practice' || from === 'preparation'))
@@ -223,13 +230,11 @@ export function display(settings: Settings) {
     error = '',
   ) {
     const sheet = element('preparation')
-    const progress = element('prepareProgress')
-    if (!(progress instanceof HTMLProgressElement)) throw new Error('Missing preparation progress')
     const failed = step === 'error' || step === 'soundFailed'
     const current = job === 'field' ? 0 : job === 'city' ? 1 : 2
     const done = step === 'sound' || step === 'soundFailed' ? 3 : current
     sheet.dataset.state = failed ? 'error' : 'loading'
-    progress.value = 2 * done + Number(step === 'drawing')
+    meter.value = 2 * done + Number(step === 'drawing')
     for (const [i, stop] of sheet.querySelectorAll('li').entries()) {
       stop.classList.toggle('done', i < done)
       stop.classList.toggle('waiting', i > done)

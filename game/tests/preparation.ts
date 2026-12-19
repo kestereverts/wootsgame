@@ -22,10 +22,14 @@ export async function checkPreparation(page: Page) {
   const click = (name: string) => page.locator(`[data-do="${name}"]:visible`).click()
   const clock = page.locator('#clock')
   const playing = page.locator('#playing')
+  const progress = () =>
+    page.locator('#prepareProgress').evaluate((p) => (p instanceof HTMLProgressElement ? p.position : -1))
   const loading = page.waitForRequest(texture)
   await click('speedrun')
   await loading
   assert.ok(await playing.isHidden())
+  const partial = await progress()
+  assert.ok(partial > 0 && partial < 1)
   await page.keyboard.press('Escape')
   assert.ok(await page.locator('#home [data-do=speedrun]:focus').isVisible())
   await page.keyboard.press('Enter')
@@ -44,7 +48,7 @@ export async function checkPreparation(page: Page) {
         (name) => app.root.findByName(name)?.enabled,
       )
       await complete.call(this)
-      views.add(active.join(','))
+      if (active.length) views.add(active.join(','))
     }
     return () => {
       GPUQueue.prototype.onSubmittedWorkDone = complete
@@ -59,10 +63,13 @@ export async function checkPreparation(page: Page) {
   )
   assert.ok(await playing.isHidden())
   assert.equal(await clock.textContent(), '00:00.000')
+  const waiting = await progress()
+  assert.ok(waiting > partial && waiting < 1)
   assert.deepEqual(await capture.evaluate((read) => read()), ['Luxembourg City', 'Bangkok', 'Gutland'])
   await capture.dispose()
   sound.resolve()
   await playing.waitFor()
+  assert.equal(await progress(), 1)
   assert.ok(await page.locator('#preparation').isHidden())
   assert.ok(await page.locator('#cityLoad').isHidden())
   assert.ok(
@@ -85,6 +92,28 @@ export async function checkPreparation(page: Page) {
   await click('home')
   await click('speedrun')
   assert.ok(await playing.isVisible())
+  assert.equal(await clock.textContent(), '00:00.000')
+  await page.keyboard.press('Escape')
+  await click('settings')
+  await click('quality')
+  await click('quality')
+  await page.keyboard.press('Escape')
+  const primed = await page.evaluateHandle(() => {
+    const app = window.landscape
+    let seen = false
+    const frames = app.on('frameend', () => {
+      if (app.root.findByName('NITROS exhaust')?.enabled && app.root.findByName('Pouring grain')?.enabled)
+        seen = true
+    })
+    return () => {
+      frames.off()
+      return seen
+    }
+  })
+  await click('restart')
+  await playing.waitFor({ timeout: browserTimeout(30000) })
+  assert.equal(await primed.evaluate((read) => read()), true)
+  await primed.dispose()
   assert.equal(await clock.textContent(), '00:00.000')
   assert.equal(loads, 1)
   assert.equal(banks, 1)

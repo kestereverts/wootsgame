@@ -72,6 +72,12 @@ function game(
   const loader = element('cityLoad')
   const cityStatus = element('cityStatus')
   const cityError = element('cityError')
+  function loadFailure(error: unknown, attached: boolean) {
+    // Partially built scenes already own app-level cameras, layers and listeners.
+    if (attached) failure(text(settings.language).sceneError, error)
+    else console.error(error)
+    return errorDetail(error)
+  }
   let city: Awaited<ReturnType<typeof scene.prepare>> | undefined
   let preparing: Promise<void> | undefined
   let cityBackground = false,
@@ -87,8 +93,7 @@ function game(
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        failed = errorDetail(e)
-        console.error(e)
+        failed = loadFailure(e, !!app.root.findByName('Luxembourg City'))
       })
       .finally(() => {
         preparing = undefined
@@ -141,8 +146,7 @@ function game(
       })
       .catch((e: unknown) => {
         if (signal.aborted) return
-        nightFailed = errorDetail(e)
-        console.error(e)
+        nightFailed = loadFailure(e, !!app.root.findByName('Bangkok')?.children.length)
       })
       .finally(() => {
         nightLoading = undefined
@@ -287,6 +291,7 @@ function game(
       await new Promise<void>((resolve) => app.once('frameend', () => resolve()))
       return active() && (await graphicsDevice.submittedFrameReady()) && active()
     }
+    scene.primeField()
     if (!(await draw('field', 'cab'))) return
     ui.preparing('field', 'drawing')
     if (!(await draw('field', 'chase'))) return
@@ -304,11 +309,16 @@ function game(
     }
     await city.prepared
     if (!active()) return
+    request.view = null
+    activate(null)
+    await scene.warmCity(city)
+    if (!active()) return
     ui.preparing('city', 'drawing')
     if (!(await draw('city', 'cab')) || !(await draw('city', 'chase'))) return
 
     ui.preparing('bangkok', 'loading')
     request.view = null
+    activate(null)
     await prepareNight(false)
     if (!active()) return
     if (!night) {
@@ -317,7 +327,9 @@ function game(
       ui.preparing('bangkok', 'error', nightFailed)
       return
     }
-    if ('prepared' in night) await night.prepared
+    await night.prepared
+    if (!active()) return
+    await scene.warmNight(night)
     if (!active()) return
     ui.preparing('bangkok', 'drawing')
     if (!(await draw('bangkok', 'cab')) || !(await draw('bangkok', 'chase'))) return

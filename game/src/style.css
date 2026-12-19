@@ -1873,7 +1873,7 @@
     display: block;
   }
   .itinerary .waiting {
-    opacity: 0.48;
+    opacity: 0.6;
   }
   #prepareProgress {
     height: 6px;
