@@ -3,6 +3,7 @@ import {
   fabricWGSL,
   layersWGSL,
   oilWGSL,
+  slopeVarianceWGSL,
   specularFilterWGSL,
   surfaceOcclusionWGSL,
 } from './surfaces.generated.ts'
@@ -20,6 +21,7 @@ export const specularFilter = `
 #ifndef WOOT_SPECULAR_FILTER
 #define WOOT_SPECULAR_FILTER
 ${filterHighlights ? specularFilterWGSL : noFilter}
+${slopeVarianceWGSL}
 fn filteredGlint(cosine: f32, power: f32, variance: f32) -> f32 {
   let ratio = 1.0 / (1.0 + 4.0 * power * min(variance, 0.032));
   return ratio * pow(saturate(cosine), power * ratio);

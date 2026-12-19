@@ -152,8 +152,8 @@ ${
     let lug = smoothstep(0.64, 0.97, radius / max(0.6, uniform.wheelRadius));
     if (uniform.wheelRadius > 0.0) {
       let t = radius / uniform.wheelRadius;
-      archOpen = 1.0 - 0.77 * smoothstep(1.26, 1.97, vPositionW.y / uniform.wheelRadius)
-                         * (1.0 - 0.52 * abs(dVertexNormalW.x));
+      archOpen = 1.0 - 0.77 * smoothstep(0.26, 0.97, vAxle.y / uniform.wheelRadius)
+                         * (1.0 - 0.52 * saturate(abs(vAxle.x)));
       let valley = 1.0 - smoothstep(0.89, 0.97, t);
       let dirtLine = 0.13 + 0.32 * dust + 0.13 * valley + 0.091 * uniform.harvestDust;
       mud = dark * lug * layerFill(dirtLine, pits, 0.12);
@@ -352,22 +352,35 @@ export function finishes(app: AppBase, sky: Texture, crop: Texture, horizon: Tex
                 : null
     if (finish === null) return ''
     const chunks = material.getShaderChunks(SHADERLANGUAGE_WGSL)
-    chunks.set('litUserDeclarationVS', 'varying vWorkshop: vec3f;')
-    chunks.set('litUserMainEndVS', 'output.vWorkshop=vertex_position.xyz;')
+    const wheels = material.name === 'Rubber and steel'
+    const axle = wheels ? 'varying vAxle: vec2f;\n' : ''
+    chunks.set('litUserDeclarationVS', `varying vWorkshop: vec3f;\n${axle}`)
+    chunks.set(
+      'litUserMainEndVS',
+      `
+      output.vWorkshop = vertex_position.xyz;
+      ${
+        wheels
+          ? `
+        #ifdef NORMALS
+          output.vAxle = vec2f(vertex_normal.x, (dModelMatrix * vec4f(vertex_position.xyz, 0.0)).y);
+        #endif
+      `
+          : ''
+      }
+    `,
+    )
     const reflective = finish !== fabric && finish !== cereal
     const lighting = reflective ? brushed + occlusion : finish === fabric ? driverFinish : ''
-    chunks.set('litUserDeclarationPS', declarations + workshop + lighting)
+    chunks.set('litUserDeclarationPS', declarations + workshop + axle + lighting)
     chunks.set('ambientPS', vehicleAmbient)
 
-    if (material.name === 'Rubber and steel') {
+    if (wheels) {
       material.setParameter('wheelRadius', 0)
       material.setParameter('mouldMap', letters)
     }
     material.setParameter('horizonMap', horizon)
-    chunks.set(
-      'normalMapPS',
-      patina(material.name === 'Rubber and steel', finish === glass, finish === fabric || finish === cereal),
-    )
+    chunks.set('normalMapPS', patina(wheels, finish === glass, finish === fabric || finish === cereal))
     chunks.set('glossPS', 'fn getGlossiness() {dGlossiness=surfaceGloss;}')
     chunks.set('metalnessPS', 'fn getMetalness() {dMetalness=steel;}')
     material.setParameter('cropMap', crop)

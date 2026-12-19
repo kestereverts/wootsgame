@@ -36,6 +36,7 @@ import {
   microShadow,
   normalVariance,
   oilFilm,
+  slopeVariance,
   specularVisibility,
   thinScatter,
 } from './surfaces.ts'
@@ -49,6 +50,7 @@ const outputs = [
     file: '../src/shaders/surfaces.generated.ts',
     exports: {
       specularFilterWGSL: { normalVariance, filteredRoughness },
+      slopeVarianceWGSL: { slopeVariance },
       surfaceOcclusionWGSL: { specularVisibility, microShadow },
       layersWGSL: { layerFill },
       brushedWGSL: { brushedSpecular },

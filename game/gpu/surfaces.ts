@@ -29,9 +29,23 @@ export const specularVisibility = tgpu.fn(
   d.f32,
 )((noV, openness, roughness) => {
   'use gpu'
+  if (openness >= 1) {
+    return d.f32(1)
+  }
   const ao = std.saturate(openness)
   const exponent = std.exp2(-16 * roughness - 1)
   return std.saturate(std.pow(std.saturate(noV) + ao, exponent) - 1 + ao)
+})
+
+// Fraction of slope power lost to minification along the major footprint
+// axis. The gradients already include the material's repeat and texel scale.
+export const slopeVariance = tgpu.fn(
+  [d.vec2f, d.vec2f, d.f32],
+  d.f32,
+)((dx, dy, power) => {
+  'use gpu'
+  const span2 = std.max(std.dot(dx, dx), std.dot(dy, dy))
+  return power * (1 - 1 / (1 + span2))
 })
 
 export const microShadow = tgpu.fn(

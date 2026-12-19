@@ -33,7 +33,7 @@ const standard = new Float32Array(4)
 const vehicleCode: Record<BodyStyle, number> = { scooter: 1, taxi: 2, compact: 3, pickup: 4, van: 5 }
 const details = `
 uniform spindles: vec4f;
-varying local: vec3f;
+varying local: vec4f;
 varying label: vec2f;
 varying brake: f32;
 varying identity: f32;
@@ -87,7 +87,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   if (group > 2.5 && courier < 0.5) { p = vec3f(0.0, 0.61, 0.3); }
   output.fromEye = (vec3f(site.x, 0.0, site.z) - uniform.view_position) + basis * p;
   output.normal = basis * n;
-  output.local = aPosition;
+  output.local = vec4f(aPosition, aNormal.x);
   var panel = select(aColor.rgb * aColor.rgb, aColor.rgb, heavy);
   var color = tint.rgb * tint.rgb;
   if (k == 1.0 || k == 6.0) {
@@ -130,7 +130,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   if (dot(n, ray) > 0.0) { n = -n; }
   var k = i32(paint.w + 0.5);
   var light: vec3f;
-  let q = vec2f(dot(local, vec3f(0.93, 0.0, 0.641)), local.y + 0.359 * local.z);
+  let q = vec2f(dot(local.xyz, vec3f(0.93, 0.0, 0.641)), local.y + 0.359 * local.z);
   let nearEye = 1.0 - smoothstep(4.0, 16.0, d);
   let grain = textureSampleBias(trimSlope, trimSlopeSampler, q * 1.7, -0.31).rg * 2.0 - 1.0;
   let soil = textureSampleBias(spraySoil, spraySoilSampler, q * 0.91, -0.28).rgb;
@@ -178,7 +178,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
       let axle = min(abs(local.z - uniform.spindles.y), abs(local.z - uniform.spindles.z));
       let radial = length(vec2f(axle, local.y - radius)) / radius;
       let arch = 1.0 - smoothstep(1.02, 1.34, radial);
-      openness -= arch * smoothstep(1.10, 2.0, world.y / radius) * (0.86 - 0.35 * abs(n.x));
+      openness -= arch * smoothstep(1.10, 2.0, world.y / radius) * (0.86 - 0.35 * saturate(abs(local.w)));
     }
 #ifdef LOW_LIGHTING
     let reflection = surroundings(world, reflect(ray, n), rough);
@@ -190,8 +190,8 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
     light = vehicleLight(world, n, ray, surface, rough, metal, 0.0, openness, vec3f(0));
 #endif
     if (k == 12) {
-      let cloth = fibreSheen(n, -ray, normalize(toLamp(world)), 0.78);
-      light += sqrt(surface) * (overhead(world) * cloth + 0.064 * oneMinus5(dot(n, -ray)));
+      let cloth = lampSheen(world, n, -ray, 0.78);
+      light += sqrt(surface) * (0.52 * cloth + 0.064 * oneMinus5(dot(n, -ray)));
     }
     if (k == 9 || k == 10) { light += surface * (0.084 + headlight(world) * 0.537); }
     if (k == 13 || k == 19) { light += surface * 0.263; }
