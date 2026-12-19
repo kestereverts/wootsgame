@@ -27,7 +27,7 @@ import {
   TONEMAP_NONE,
   WebgpuGraphicsDevice,
 } from 'playcanvas'
-import { CompilationBudget } from '../world/compilation.ts'
+import { CompilationBudget, compilationQueue } from '../world/compilation.ts'
 
 // PlayCanvas creates a WebGPU pipeline on the first draw. Compiling a shader
 // alone misses the vertex layout, depth, sample count and blend state.
@@ -36,7 +36,7 @@ export function warm(
   root: Entity,
   hdr: boolean,
   secondary: { detail: number; rear: number } & (
-    | { pass: number; layer: number; effects: Iterable<RenderPassShaderQuad> }
+    | { pass: number; layer: number; effects: () => Iterable<RenderPassShaderQuad> }
     | { sun: Light; reflected: Layer }
   ),
   budget?: CompilationBudget,
@@ -44,6 +44,7 @@ export function warm(
   if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice))
     throw new Error('WebGPU required for pipeline warm-up')
   const device = app.graphicsDevice
+  const queue = compilationQueue(device)
   const world = app.scene.layers.getLayerById(LAYERID_WORLD)
   if (!world) return Promise.resolve()
   const unlit = new Layer()
@@ -73,7 +74,7 @@ export function warm(
     const start = performance.now()
     const frame = app.frame
     try {
-      return await gpu.createRenderPipelineAsync(descriptor)
+      return await queue.track(gpu.createRenderPipelineAsync(descriptor))
     } catch (error) {
       if (!device.isContextLost()) console.warn('Pipeline warm-up failed', error)
       return null
@@ -141,10 +142,14 @@ export function warm(
         seen.add(key)
         items.push(item)
       },
+      rewind() {
+        cursor = 0
+      },
       draw() {
         // The first mesh selects the shared vertex layout. Match the live driver
         // body before its head, and the distant traffic batch before close cars.
-        const item = night ? items.pop() : items[cursor++]
+        const item = items[night ? items.length - 1 - cursor : cursor]
+        cursor++
         if (!item) return false
         const part = item.mesh?.primitive[item.renderStyle]
         if (!part) return true
@@ -229,7 +234,7 @@ export function warm(
       yield
     }
     if (!hdr) return
-    for (const pass of secondary.effects) {
+    for (const pass of secondary.effects()) {
       const target = pass.renderTarget
       if (!target?.colorBuffer) continue
       target.colorBuffer.name = 'Pipeline warm-up'
@@ -240,9 +245,16 @@ export function warm(
     }
   }
   return new Promise<void>((resolve) => {
-    const steps = prepare()
+    let steps = prepare()
     let done = false
+    const restored = device.on('devicerestored', () => {
+      steps.return()
+      for (const stage of stages) stage?.rewind()
+      steps = prepare()
+      done = false
+    })
     function stop() {
+      restored.off()
       app.off('frameupdate', request)
       app.off('postrender', advance)
       app.off('destroy', stop)
@@ -267,7 +279,7 @@ export function warm(
         const previous = device.renderTarget
         pipelines.precompile = compile
         try {
-          for (let i = 0; i < batch && pending < batch && !done; i++) done = !!steps.next().done
+          for (let i = 0; i < batch && queue.pending < batch && !done; i++) done = !!steps.next().done
         } finally {
           delete pipelines.precompile
           device.setRenderTarget(previous)

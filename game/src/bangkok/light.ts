@@ -210,7 +210,7 @@ export async function lights(
   app.on('destroy', () => {
     for (const mat of materials) mat.destroy()
   })
-  function update(run: RideView, time: number, simple: boolean) {
+  function setLow(simple: boolean) {
     if (low !== simple) {
       low = simple
       for (const mat of materials) {
@@ -218,6 +218,9 @@ export async function lights(
         mat.update()
       }
     }
+  }
+  function update(run: RideView, time: number, simple: boolean) {
+    setLow(simple)
     field.update(run)
     roof.fill(10000)
     for (const line of elevated) {
@@ -235,7 +238,7 @@ export async function lights(
     weather[2] = Number(run.bike.braking)
     weather[3] = run.ticks
   }
-  return { bind, update, app, maps, street, beam, shops: field.shops, track: field.track }
+  return { bind, update, setLow, app, maps, street, beam, shops: field.shops, track: field.track }
 }
 export type Lights = Awaited<ReturnType<typeof lights>>
 
