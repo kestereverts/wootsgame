@@ -1543,6 +1543,8 @@
   }
   .night #rpm {
     background: linear-gradient(90deg, var(--wheat) 43%, #ff58a6 92%);
+    /* Scaling the gradient inside the rounded clip stalled the first Windows GPU raster. */
+    will-change: transform;
   }
   .night.replaying #tip {
     top: calc(var(--pad) + 87px);
