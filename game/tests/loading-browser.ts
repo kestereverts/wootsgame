@@ -111,7 +111,9 @@ await inspect(
     await page.locator('[data-do=bus]').click()
     await pending
     await page.locator('[data-do=cancelLoad]').click()
-    await page.locator('#home [data-do=speedrun]').click()
+    await page.locator('#home [data-do=practice]').click()
+    await page.locator('[data-do=harvest]').click()
+    await sceneReady(page, 'Gutland')
     await page.keyboard.down('w')
     await page.waitForFunction(
       () =>
@@ -168,7 +170,7 @@ await inspect(
     assert.equal(result.blocking, 0)
     assert.equal(result.sameFrame, 0)
     assert.ok(await page.locator('#cityLoad').isHidden())
-    console.log('Line 10 preparation after cancelling practice and starting a speedrun', result)
+    console.log('Line 10 preparation after cancelling Line 10 and starting harvest practice', result)
   },
   (page) => page.setViewportSize({ width: 480, height: 270 }),
 )

@@ -19,6 +19,19 @@ await inspect(
     const finishMemory = await trackMemory(page)
     await page.locator('#home [data-do=records]').click()
     await page.locator('[data-do=watchSpeedrun]').waitFor()
+    const construction = await page.evaluateHandle(() => {
+      const app = window.landscape
+      let bus = 0,
+        roads = 0
+      const frames = app.on('frameend', () => {
+        const city = app.root.findByName('Luxembourg City')
+        if (!city?.findByName('Fleet 317')) return
+        if (!city.findByName('Driver · 317')) bus++
+        else if (!city.findByName('Carriageway')) roads++
+        else frames.off()
+      })
+      return () => ({ bus, roads })
+    })
     const stats = await page.evaluate(
       async ({ at, hz, busEnd, full, quality }) => {
         const app = window.landscape
@@ -205,6 +218,9 @@ await inspect(
       { at, hz, busEnd: trace.ticks - currentNight.ticks, full, quality },
     )
     console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
+    const slices = await construction.evaluate((read) => read())
+    await construction.dispose()
+    assert.ok(slices.bus > 1 && slices.roads > 1, 'Bus and road construction must each span multiple frames')
     assert.ok(stats.generation.background > 0)
     assert.ok(stats.nightBuild.background + stats.cab.background + stats.transfer.background > 0)
     assert.equal(stats.warmup.blocking, 0)

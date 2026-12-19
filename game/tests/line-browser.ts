@@ -15,7 +15,7 @@ import { currentNight, currentSpeedrun, fullSpeedrun } from './bangkok-route.ts'
 import { bakeryDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import { keyboard } from './keyboard.ts'
-import { inspect, retryMemory } from './preview.ts'
+import { inspect, retryMemory, speedrunReady } from './preview.ts'
 import { fieldRun } from './route.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
@@ -94,28 +94,8 @@ await inspect(
       )
     await capture('home')
     assert.deepEqual(await lightingRequests(), [])
-    const construction = await page.evaluateHandle(() => {
-      const app = window.landscape
-      let bus = 0,
-        roads = 0
-      const frames = app.on('frameend', () => {
-        const city = app.root.findByName('Luxembourg City')
-        if (!city?.findByName('Fleet 317')) return
-        if (!city.findByName('Driver · 317')) bus++
-        else if (!city.findByName('Carriageway')) roads++
-        else frames.off()
-      })
-      return () => ({ bus, roads })
-    })
     await click('speedrun')
-    await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
-    const slices = await construction.evaluate((read) => read())
-    await construction.dispose()
-    assert.ok(slices.bus > 1 && slices.roads > 1, 'Bus and road construction must each span multiple frames')
-    assert.equal(
-      await page.evaluate(() => window.landscape.root.findByName('Luxembourg City')?.enabled),
-      false,
-    )
+    await speedrunReady(page)
     await drive(field)
     await waitForCity()
     assert.equal(await text('clock'), time(field.ticks))

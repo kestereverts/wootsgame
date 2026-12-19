@@ -119,6 +119,26 @@ export function reportAdapter(adapter: AdapterInfo): AdapterEvidence {
   return evidence
 }
 
+export async function speedrunReady(page: Page) {
+  await page
+    .locator('#playing:not([hidden]), #preparation[data-state=error]:not([hidden])')
+    .waitFor({ timeout: 120000 })
+  if (await page.locator('#preparation').isVisible())
+    throw new Error((await page.locator('#prepareError').textContent()) || 'Preparation failed')
+  assert.ok(await page.locator('#cityLoad').isHidden())
+  assert.equal(await page.locator('#clock').textContent(), '00:00.000')
+  const ready = await page.evaluate(() => {
+    const { root, graphicsDevice } = window.landscape
+    return {
+      field: root.findByName('Gutland')?.enabled,
+      city: root.findByName('Luxembourg City')?.enabled,
+      night: root.findByName('Bangkok')?.enabled,
+      warming: Array.from(graphicsDevice.textures).some((t) => t.name === 'Pipeline warm-up'),
+    }
+  })
+  assert.deepEqual(ready, { field: true, city: false, night: false, warming: false })
+}
+
 export async function sceneReady(page: Page, name = 'Bangkok') {
   await page.waitForFunction(
     (root) => window.landscape.root.findByName(root)?.enabled && document.getElementById('cityLoad')?.hidden,

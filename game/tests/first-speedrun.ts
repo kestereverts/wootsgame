@@ -1,34 +1,45 @@
 import assert from 'node:assert/strict'
-import { recordKey } from '../src/records.ts'
+import { recordKey, time } from '../src/records.ts'
 import { Brake, Header, Horn, Pipe, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { readReplay } from '../src/simulation/replay.ts'
 import { currentSpeedrun } from './bangkok-route.ts'
 import { checkStalls } from './pace.ts'
-import { inspect, trackMemory } from './preview.ts'
+import { inspect, speedrunReady, trackMemory } from './preview.ts'
 
 const trace = currentSpeedrun()
 const field = trace.fieldTicks
 const bus = trace.stops?.at(-1)
 if (!field || !bus) throw new Error('Missing speedrun splits')
 const bike = field + bus
-const full = process.env.FULL === '1'
+const opening = process.argv.includes('--opening')
+const full = opening || process.env.FULL === '1'
 
 await inspect(async (page) => {
   const peak = await trackMemory(page)
+  const begin = performance.now()
+  await page.locator('#home [data-do=speedrun]').click()
+  await speedrunReady(page)
+  console.log('Preparation time (ms)', Math.round(performance.now() - begin))
   const monitor = await page.evaluateHandle(
     ({ commands, ticks, field, bike, hz, flags, full }) => {
       const app = window.landscape
       const update = app.update.bind(app)
       const held = new Set<string>()
       const loader = document.getElementById('cityLoad')
-      const start = document.querySelector<HTMLButtonElement>('#home [data-do=speedrun]')
-      if (!start || !loader) throw new Error('Missing speedrun UI')
+      if (!loader) throw new Error('Missing speedrun UI')
+      const gpu = GPUDevice.prototype
+      const compile = gpu.createRenderPipelineAsync
+      let warmups = 0
+      gpu.createRenderPipelineAsync = function (descriptor) {
+        const target = app.graphicsDevice.renderTarget
+        if ((target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up') warmups++
+        return compile.call(this, descriptor)
+      }
       const samples: Record<string, number[]> = {}
       const hitches: number[] = []
       const times: number[] = []
-      let started = false,
-        tick = 0,
+      let tick = 0,
         index = 0,
         remainder = 0,
         waits = 0,
@@ -58,17 +69,10 @@ await inspect(async (page) => {
             key(code, false)
         }
       }
-      start.addEventListener(
-        'click',
-        () => {
-          started = true
-        },
-        { once: true },
-      )
       // Split only at input and vehicle boundaries. The production input adapter
       // still has to generate every recorded command from the live key events.
       app.update = (dt) => {
-        if (!started || tick >= ticks) return update(dt)
+        if (tick >= ticks) return update(dt)
         const cut = tick < field ? field : tick < bike ? bike : ticks
         const elapsed = (tick - (tick < field ? 0 : tick < bike ? field : bike)) / hz
         const opening = tick < bike ? 22 : 50
@@ -114,7 +118,15 @@ await inspect(async (page) => {
           }
         }
       }
-      return () => ({ samples, hitches, times, waits, tick })
+      return () => ({
+        samples,
+        hitches,
+        times,
+        waits,
+        tick,
+        warmups,
+        clock: document.getElementById('clock')?.textContent,
+      })
     },
     {
       commands: trace.commands,
@@ -126,9 +138,14 @@ await inspect(async (page) => {
       flags: { Brake, Header, Pipe, Recover, Horn },
     },
   )
-  await page.locator('#home [data-do=speedrun]').click()
-  await page.locator('#results').waitFor({ timeout: (full ? trace.ticks / hz + 90 : 300) * 1000 })
-  const { samples, hitches, times, waits, tick } = await monitor.evaluate((read) => read())
+  if (opening)
+    await page.waitForFunction(
+      ({ read, end }) => read().tick >= end,
+      { read: monitor, end: 38 * hz },
+      { timeout: 90000 },
+    )
+  else await page.locator('#results').waitFor({ timeout: (full ? trace.ticks / hz + 90 : 300) * 1000 })
+  const { samples, hitches, times, waits, tick, warmups, clock } = await monitor.evaluate((read) => read())
   await monitor.dispose()
   for (const [name, values] of Object.entries(samples)) {
     values.sort((a, b) => a - b)
@@ -138,11 +155,18 @@ await inspect(async (page) => {
       [0.5, 0.95, 0.99, 1].map((q) => values[Math.ceil(values.length * q) - 1]?.toFixed(2)),
     )
   }
-  console.log({ full, tick, waits, hitches, peak: await peak() })
+  console.log({ opening, full, tick, waits, warmups, hitches, peak: await peak() })
+  assert.equal(warmups, 0, 'Background render pipeline preparation after the start')
+  assert.equal(waits, 0)
+  checkStalls(times)
+  if (opening) {
+    assert.ok(tick >= 38 * hz)
+    assert.equal(clock, time(tick), 'The game clock must advance with live input')
+    assert.ok((samples.field?.length ?? 0) > 0)
+    return
+  }
   const saved = await page.evaluate((key) => localStorage.getItem(key), recordKey('speedrun', trace.seed))
   assert.ok(saved)
   assert.deepEqual(readReplay(JSON.parse(saved)), trace)
-  assert.equal(waits, 0)
   assert.equal(Object.keys(samples).length, 5)
-  checkStalls(times)
 })

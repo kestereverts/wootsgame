@@ -103,7 +103,7 @@ The Luxembourg run ends when the last passenger steps off at the station.
 
 ## Timing the speedrun
 
-The clock starts on your first driving or harvesting input. It continues through the cut from the field to the bakery. The game prepares Luxembourg while you harvest and Bangkok while you drive the bus.
+**Start speedrun** prepares all three jobs and takes you straight to the field. The clock starts on your first driving or harvesting input and keeps running through both vehicle changes. Retries reuse the prepared scenes.
 
 | Split | Recorded when |
 | --- | --- |

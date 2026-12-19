@@ -4,7 +4,7 @@ The goal is to open a link, start harvesting within three seconds and finish the
 
 These are working targets for the game. The [manual CI workflow](../.github/workflows/verify.yml) checks the main game and both prototypes. The default positive WebGPU test uses software rendering. Use a [hardware runner](DECISIONS.md#rendering-and-loading) for the full main game playthrough. Run benchmarks separately on comparable hardware.
 
-The main game loads the field first, then Luxembourg and Bangkok on demand. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. The main game reports MP3 and FLAC files in `audio/` separately and excludes them from its download caps. The JavaScript mixer counts towards the script limit. The main game checks the remaining files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 85,000 and 5,000,000 bytes. The renderer allowance includes the shared material and camera work for the revised Ducatij. The browser test checks that the six vehicle exports, crossing model, street kit and fourteen Bangkok maps all stay out of the field download. The checker still prints the total across all levels including audio. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
+The main game loads the field for the menu. **Start speedrun** prepares all three jobs, while practice loads the chosen job. Each prototype has its own build. The [build check](../tests/budget.ts) sums all files in each project's output, using the smaller of raw and gzip bytes per file. The main game reports MP3 and FLAC files in `audio/` separately and excludes them from its download caps. The JavaScript mixer counts towards the script limit. The main game checks the remaining files through Line 10 against 5,000,000 bytes with 750,000 bytes for scripts. Only the dynamically imported Bangkok renderer and its named art exports get separate build allowances of 85,000 and 5,000,000 bytes. The renderer allowance includes the shared material and camera work for the revised Ducatij. The browser test checks that the six vehicle exports, crossing model, street kit and fourteen Bangkok maps all stay out of the field download. The checker still prints the total across all levels including audio. Each prototype keeps the 750,000 byte script cap and the 5,000,000 byte cap on its entire output. Measure actual transfers and cold startup separately.
 
 ## What the player should experience
 
@@ -62,7 +62,7 @@ The short handover test measures at least 480 frames of each background load. If
 
 The [pace check](../game/tests/benchmark.ts) requires hardware, normal speed and profiling off. Run on a quiet machine. Keep faster replays for resource checks. The [handover check](../game/tests/handover.ts) covers background compilation and overlap. Its optional pace check looks for clustered stalls in the measured sections. Also drive a cold **Start speedrun** with sound and shader disk cache disabled, using the [first-run procedure](#speedrun-background-loading).
 
-Run `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` to check a fresh Chrome profile with the shader disk cache disabled. The test selects **Start speedrun**, sends keyboard transitions with sound on and checks the resulting stored run against the reference commands and finish. It runs the first 22 seconds of the field and bus, the first 50 seconds of the bike and the end of each leg at normal speed. It accelerates the remaining stretches tenfold and excludes them from the interval report. Set `FULL=1` to drive the entire run at normal speed.
+Run `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` to check a fresh Chrome profile with the shader disk cache disabled. The test selects **Start speedrun**, measures preparation, checks that the field opens at zero and sends keyboard transitions with sound on. Use `--opening` for a 38-second check of the first drive. The route test compares the stored run against the reference commands and finish. It runs the first 22 seconds of the field and bus, the first 50 seconds of the bike and the end of each leg at normal speed. It accelerates the remaining stretches tenfold and excludes them from the interval report. Set `FULL=1` to drive the entire run at normal speed.
 
 ### Low rendering and pacing
 
@@ -125,7 +125,7 @@ The final compressed build estimate was 4,700,972 bytes before Bangkok, includin
 
 Use decimal kB and MB for downloads and binary MiB for memory. Gutland's full tour fails above 200 median draws, 300 peak draws, 1.5 million peak submitted triangles, 256 MiB of tracked textures or 512 MiB of tracked resources. Its frame-time warning flags p95 above 16.7 ms or any interval above 50 ms for review on matching hardware. The memory allowances are provisional.
 
-At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Prepare Bangkok during the first bus stop. Check memory while both sides of each handover are resident.
+At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Measure the preparation delay separately from the time to reach the menu. Use `bun run startup --practice` to measure a field-only start. Check memory while both sides of each handover are resident.
 
 The main game keeps the original canvases for the wheat and the two cities’ signs. Only the active scene needs its full-size GPU copies and daylight shadow map. The [handover check](../game/tests/handover.ts) tracks peak texture and total GPU memory on every rendered frame through both switches. The [practice check](../game/tests/loading-browser.ts) delays one texture, switches jobs in both orders at a 2560 × 1440 viewport and checks that revisiting each scene restores its artwork and mipmaps within budget.
 
@@ -386,9 +386,13 @@ At that revision the [practice check](../game/tests/practice-browser.ts) separat
 
 ## Speedrun background loading
 
-### Keeping the start immediate on slow compilers
+### Live preparation and replay loading
 
-Start driving immediately. Prepare Line 10 during the harvest and Bangkok from four seconds into the bus job. Practice keeps its existing loading screen.
+The single **Start speedrun** action loads the three jobs, warms their graphics pipelines and prepares enabled audio before admitting input. This trades a longer first start for steadier driving. On Windows Firefox, the original speedrun at `08550df` had ten frames over 50 ms during the opening 38 seconds on RTX 5080 High. Delaying the first hidden pipeline request by 15 seconds moved the first three major stalls by the same amount. The same practice drive had none. Asynchronous API calls can still delay frame presentation while the browser compiles shaders.
+
+For saved speedruns, prepare Line 10 during the harvest and Bangkok from four seconds into the bus job. Practice keeps its own loading screen. The [handover test](../game/tests/handover.ts) covers this background path.
+
+### Earlier scheduling measurements
 
 On Windows Firefox 162 with Intel UHD 770, a cold Low speedrun averaged 57.6 fps overall but missed the stall budget. In the first 14 seconds of field time, 118 background render pipeline requests coincided with 44 frames over 50 ms. Holding the first compilation back in a diagnostic run left one. The bus opening had another 35 while Bangkok loaded. Mozilla tracks a [related report on asynchronous pipeline creation](https://bugzilla.mozilla.org/show_bug.cgi?id=2071605). Check actual intervals even when every request uses the asynchronous API.
 

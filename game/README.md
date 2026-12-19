@@ -12,7 +12,9 @@ For local frame pacing checks, run `bun run dev --mode play` and open [localhost
 
 ## Rules
 
-Choose **Start speedrun** for all three legs or **Practice** then **Wheat harvest** for the field alone. The clock starts on your first driving or harvesting input. Lower the header, harvest at least 95% of the wheat and unload into the red trailer. Stop beside the parked truck at the gate with the pipe over the trailer. A fast run should take about three minutes. The time target is for tuning and never ends a run.
+Choose **Start speedrun** to load all three jobs. Follow the progress on the preparation screen or return to the menu to cancel. Once the jobs are ready, you enter the field automatically. The clock starts on your first driving or harvesting input. Retries reuse the prepared scenes.
+
+Choose **Practice** then **Wheat harvest** for the field alone. Lower the header, harvest at least 95% of the wheat and unload into the red trailer. Stop beside the parked truck at the gate with the pipe over the trailer. A fast run should take about three minutes. The time target is for tuning and never ends a run.
 
 In the field the chase camera is the default. Switch to the cab to see the cutting edge and mirrors, or look down from the high camera to plan the next pass. Collisions cost momentum and recovery keeps the timer running. Pausing freezes the run.
 
@@ -157,11 +159,11 @@ In the development build, use `?indirect=0` for uniform sky and ground fill, `?s
 
 The [monsoon](src/bangkok/rain.ts) uses the player camera’s motion to stretch the rain across the exposure. Streetlights and vehicle lights pick out warm and cool highlights. A near layer times the splash of each drop to a ring on the road. Compare the opening, the first gate at 0:34–0:38 and the bridge at 2:44 using **Practice → Bangkok → Watch**.
 
-[Bangkok](src/bangkok/index.ts) loads during the bus leg or on demand in practice. The [Ducatij](assets/scripts/ducatij/), [traffic fleet](assets/scripts/bangkok/), [railway hardware](assets/README.md#bangkok-crossing-hardware), [street kit](assets/README.md#bangkok-street-kit) and fourteen surface and city maps load separately from the opening field. The [material scans](assets/textures/README.md) include aggregate, fractures, concrete and leather. Street cameras supply local reflections, and the headlamp casts shadows from its position on the sprung frame. On High, the HDR camera integrates scattering through the air and darkens contact edges. In helmet view the rear camera feeds the two stem mirrors and a lens effect refracts the street through droplets.
+[Bangkok](src/bangkok/index.ts) loads before a live speedrun, during the bus leg of a saved speedrun or on demand in practice. The [Ducatij](assets/scripts/ducatij/), [traffic fleet](assets/scripts/bangkok/), [railway hardware](assets/README.md#bangkok-crossing-hardware), [street kit](assets/README.md#bangkok-street-kit) and fourteen surface and city maps load separately from the opening field. The [material scans](assets/textures/README.md) include aggregate, fractures, concrete and leather. Street cameras supply local reflections, and the headlamp casts shadows from its position on the sprung frame. On High, the HDR camera integrates scattering through the air and darkens contact edges. In helmet view the rear camera feeds the two stem mirrors and a lens effect refracts the street through droplets.
 
 The [tyre history](src/bangkok/wake.ts) records wheel motion and contact wetness on each simulation tick. The renderer uses these samples for splash, airborne droplets, mist and patches of displaced water. See the [level guide](../docs/LEVEL-4.md) for modelling choices, sources and limitations.
 
-Bangkok prepares its camera pipelines before the practice clock starts. During a speedrun this happens one request at a time in the bus job. On High and Medium, [adaptive resolution](src/world/resolution.ts) can step the scene down to 90%, then 80% of each canvas dimension if frames keep arriving late. The cockpit, traffic lights, rain and water effects stay enabled. The HUD keeps its original resolution and photo mode restores the full scene. Use `?adaptive=0` on the dev server to compare a fixed resolution.
+Bangkok prepares its camera pipelines before the practice clock starts. The speedrun preparation screen also warms the reflection mipmaps and night camera effects before the first timed input. On High and Medium, [adaptive resolution](src/world/resolution.ts) can step the scene down to 90%, then 80% of each canvas dimension if frames keep arriving late. The cockpit, traffic lights, rain and water effects stay enabled. The HUD keeps its original resolution and photo mode restores the full scene. Use `?adaptive=0` on the dev server to compare a fixed resolution.
 
 Choose **Low** for integrated graphics. It uses a [fixed pixel budget](../docs/PERFORMANCE.md#low-on-integrated-graphics) and a single sample per pixel. In Bangkok the traffic still follows the same timetable. Cars use the street light volume, headlamp and storefront reflections for their paint, with smaller meshes beyond seven metres. Rain, spray, brake lamps and wet roads remain visible. Expect sharper stair steps on cables and railings than on Medium or High.
 
@@ -184,7 +186,7 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `WEBGPU_CORE=1 WEBGPU_HARDWARE=1 bun run test:browser` | Require a hardware adapter and request no optional WebGPU features or extra limits |
 | `WEBGPU_CORE=1 WEBGPU_SOFTWARE=1 bun run test:webgpu` | Isolated Chrome SwiftShader checks at 480 × 270 against the local production build for CI machines without GPUs |
 | `bun run test:browser` | Production Chrome run, five keyboard passes, replays, cross-tab records, controls, settings, hub contact, body angles, wind, tyre marks, graphics presets, retries, [overlapping practice loads](tests/loading-browser.ts) and teardown |
-| `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input |
+| `bun run startup` | Fresh Chrome profile with cache disabled, 20 Mbit/s, 20 ms latency and a throttle input after automatic preparation. Append `--practice` for the field alone |
 | `bun run benchmark high` | Real-time replay across cameras at 1920 × 1080 counting triangles on WebGPU render pass encoders, including instances and mip generation |
 | `bun run benchmark high bus` | Full-speed Line 10 with camera changes. Append `--legacy` for rules 3. Append `cab` for all three mirrors, or set `LONG=1` for the boulevard |
 | `bun run headroom high` | Measure [rendering headroom](../docs/PERFORMANCE.md#bangkok-rendering-headroom) at nine fixed Bangkok views. Use `medium` or `low` for older hardware. |
@@ -193,7 +195,7 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run handover low` | Check single-sample background pipeline preparation and both switches on Low. Add `--check-pace` with `WEBGPU_HARDWARE=1` to flag clustered stalls. |
 | `bun run benchmark high bangkok` | Full-speed 1080p night ride with camera changes. Append `--legacy` for rules 7. Append `cab` for the helmet view and live mirrors. |
 | `CAPTURES=/tmp/bangkok bun tests/night-look.ts` | Fixed frames from the production ride. Set `HUD=1` for instruments or select shots with `SHOTS=0:0,10:1,18:3,36:0,124.4:0,167:2`. |
-| `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` | Drive the current route from Start speedrun with keyboard events and sound. Check both transfers and compare the saved commands and results. Add `FULL=1` for real time throughout. |
+| `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` | Measure preparation, then drive the current route with keyboard events and sound. Use `--opening` for just the first 38 seconds. Check both transfers and compare the saved commands and results. Add `FULL=1` for real time throughout. |
 | `bun run handover` | Check both vehicle changes, memory and loader visibility. Verify hidden scenes prepare render and compute pipelines asynchronously with one request in flight. |
 | `bun tests/practice-browser.ts` | Open Bangkok through Practice with sound and immediate throttle. Check pipeline scheduling, the first camera switch, resolution under load and full-size photo mode. |
 | `bun tests/lighting-browser.ts` | Read GPU lighting and tyre wave data, switch off one carriage window at tick 4,320, move an occluder into the light path, check shade and sheltered rain under a shop awning and verify the restored frame |

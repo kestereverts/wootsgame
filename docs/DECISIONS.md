@@ -99,7 +99,7 @@ The [manual workflow](../.github/workflows/verify.yml) runs CPU checks, the prod
 
 Target **60 fps at 1080p** on desktop and a playable first scene within **three seconds at 20 Mbit/s**. The [performance guide](PERFORMANCE.md) owns the budgets, measurement method and lower-end targets.
 
-Use the time spent in one job to prepare the next. The player can see the truck from the field before the city needs to be ready. Check the cost of having both environments in memory at the handover.
+One **Start speedrun** action prepares the field, Line 10 and Bangkok before live play. Enter the field automatically at zero. Keep the clock and held input out of preparation. Reuse prepared jobs on retry and refresh their pipelines when the graphics preset changes. Practice still loads individual jobs. Saved speedruns may prepare later jobs in the background. Check the cost of keeping all three environments resident.
 
 Gutland demonstrates seeded placement, instancing, distance-based crop detail and a ceiling on internal resolution. Preserve the seed and camera path when comparing changes. The field benchmark exercises the cutter, crop mask, two mirrors and transfer shot. The city adds three live cab mirrors, reflections on the articulated body, street traffic, boarding and separate camera tours.
 
