@@ -1,5 +1,6 @@
 import {
   type AppBase,
+  BoundingBox,
   Color,
   type ContainerResource,
   CULLFACE_NONE,
@@ -291,44 +292,53 @@ async function assemble(
   return { update, trace: handles.trace }
 }
 
-function counterlean(mesh: Mesh, face: Entity, positions: number[], normals: number[]) {
+function counterlean(mesh: Mesh, face: Entity, positions: Float32Array, normals: Float32Array) {
   const lean = new Quat().setFromEulerAngles(-3, -4, 0.8 * rollAngle * deg)
   const waist = new Vec3(0, 2.52, -0.41)
   const neck = face.getLocalPosition().clone()
   const reach = lean.transformVector(new Vec3().sub2(neck, waist)).add(waist)
   const point = new Vec3(),
     delta = new Vec3()
-  const p = new Float32Array(positions),
-    n = new Float32Array(normals)
+  const p = new Float32Array(positions.length),
+    n = new Float32Array(normals.length)
   const dp = new Float32Array(p.length),
     dn = new Float32Array(n.length)
   // Fade down the sleeves to keep the hands on the rim, and leave the hips and feet planted.
   for (let i = 0; i < p.length; i += 3) {
-    point.set(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0)
+    point.set(positions[i] ?? 0, positions[i + 1] ?? 0, positions[i + 2] ?? 0)
     const weight = smooth((point.y - 2.51) / 0.21) * smooth((point.z + 0.95) / 0.39)
     point.sub(waist)
     lean.transformVector(point, delta).sub(point).mulScalar(weight)
     dp[i] = delta.x
     dp[i + 1] = delta.y
     dp[i + 2] = delta.z
-    point.set(n[i] ?? 0, n[i + 1] ?? 0, n[i + 2] ?? 0)
+    point.set(normals[i] ?? 0, normals[i + 1] ?? 0, normals[i + 2] ?? 0)
     lean.transformVector(point, delta).sub(point).mulScalar(weight)
     dn[i] = delta.x
     dn[i + 1] = delta.y
     dn[i + 2] = delta.z
   }
+  function blend(amount: number) {
+    for (let i = 0; i < p.length; i++) {
+      p[i] = (positions[i] ?? 0) + amount * (dp[i] ?? 0)
+      n[i] = (normals[i] ?? 0) + amount * (dn[i] ?? 0)
+    }
+  }
+  // Every intermediate position lies on the line between the two poses.
+  const bounds = new BoundingBox()
+  blend(1)
+  bounds.compute(p)
+  bounds.add(mesh.aabb)
+  mesh.aabb = bounds
   let previous = 0
   return (amount: number) => {
     if (previous === amount) return
     previous = amount
     face.setLocalPosition(point.lerp(neck, reach, amount))
-    for (let i = 0; i < p.length; i++) {
-      p[i] = (positions[i] ?? 0) + amount * (dp[i] ?? 0)
-      n[i] = (normals[i] ?? 0) + amount * (dn[i] ?? 0)
-    }
+    blend(amount)
     mesh.setPositions(p)
     mesh.setNormals(n)
-    mesh.update()
+    mesh.update(undefined, false)
   }
 }
 
@@ -360,9 +370,11 @@ function driver(app: AppBase, front: Entity, material: StandardMaterial, detail:
     positions[j + 2] = z + 0.041 * arm
   }
   const mesh = new Mesh(app.graphicsDevice)
+  const resting = new Float32Array(positions),
+    directions = new Float32Array(normals)
   mesh.clear(true, false)
-  mesh.setPositions(positions)
-  mesh.setNormals(normals)
+  mesh.setPositions(resting)
+  mesh.setNormals(directions)
   mesh.setColors(c)
   mesh.setIndices(indices)
   mesh.update()
@@ -382,7 +394,7 @@ function driver(app: AppBase, front: Entity, material: StandardMaterial, detail:
   face.setLocalPosition(0, 3.124, -0.521)
   front.addChild(seated)
   seated.addChild(face)
-  const balance = counterlean(mesh, face, positions, normals)
+  const balance = counterlean(mesh, face, resting, directions)
   return (run: BusView, cab: boolean) => {
     seated.enabled = !cab
     if (cab) return
