@@ -6,6 +6,7 @@ import { Ducatij } from '../src/simulation/ducatij.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { speedrunSeed } from '../src/simulation/random.ts'
 import { currentRules, Journey, Recorder, supportsReplay } from '../src/simulation/replay.ts'
+import circle from './fixtures/bangkok-circle-v14.json'
 import weave from './fixtures/bangkok-return-v14.json'
 
 test('Only Bangkok practice records rules 14. Old rides and connected runs select their original rules', () => {
@@ -88,29 +89,91 @@ test('A small steering correction under power countersteers and settles on the n
     expect(bike.gear).toBe(4)
     let x = 0,
       peak = 0,
+      returnDistance = 0,
+      oppositeBank = 0,
       release = 0,
       last = 0
     for (let t = 0; t < 3 * hz; t++) {
       bike.step(command(1, t < ticks ? turn : 0), 0.9)
       if (!t) expect(turn * bike.steer).toBeLessThan(0)
-      x += bike.across / hz
+      x += (Math.sign(turn) * bike.across) / hz
       if (t + 1 === ticks) release = x
-      peak = Math.max(peak, Math.abs(x))
+      peak = Math.max(peak, x)
+      if (t >= ticks) {
+        oppositeBank = Math.max(oppositeBank, -Math.sign(turn) * bike.lean)
+        returnDistance = Math.max(returnDistance, peak - x)
+      }
       if (Math.abs(bike.across) > 0.05 || Math.abs(bike.lean) > 0.02) last = t + 1
     }
-    expect(peak - Math.abs(x)).toBeLessThan(0.01)
-    expect(peak - Math.abs(release)).toBeLessThan(0.55)
+    expect(returnDistance).toBeLessThan(0.01)
+    expect(oppositeBank).toBeLessThan(0.02)
+    expect(peak - release).toBeLessThan(0.55)
     expect(last - ticks).toBeLessThan(1.35 * hz)
     return x
   }
   const tap = nudge(12, 1)
   expect(tap).toBeGreaterThan(0.06)
   expect(tap).toBeLessThan(0.25)
-  expect(nudge(12, -1)).toBeCloseTo(-tap, 8)
+  expect(nudge(12, -1)).toBeCloseTo(tap, 8)
   const longer = nudge(30, 1)
+  expect(nudge(30, -1)).toBeCloseTo(longer, 8)
   expect(longer).toBeGreaterThan(tap)
   expect(longer).toBeLessThan(0.85)
   expect(nudge(30, 0.3)).toBeLessThan(longer)
+})
+
+test('A requested reversal can bank the other way immediately after a tap', () => {
+  for (const turn of [-1, 1]) {
+    const bike = new Ducatij()
+    for (let t = 0; t < 6 * hz && bike.speed < 32; t++) bike.step(command(1, 0), 0.9)
+    for (let t = 0; t < 30; t++) bike.step(command(1, turn), 0.9)
+    expect(turn * bike.lean).toBeGreaterThan(0.25)
+    for (let t = 0; t < 42; t++) bike.step(command(1, -turn), 0.9)
+    expect(turn * bike.lean).toBeLessThan(-0.2)
+    for (let t = 0; t < 36; t++) bike.step(command(1, -turn), 0.9)
+    expect(turn * bike.across).toBeLessThan(-0.4)
+  }
+})
+
+test('A full-lock circle closes under forward power in Nana with traffic and the original road boundaries', () => {
+  const ride = new NightRide()
+  const b = ride.bike
+  const origin = ride.x
+  let start = 0,
+    heading = 0,
+    farthest = 0,
+    travelled = 0,
+    index = 0,
+    input = 0
+  for (let t = 0; t < circle.ticks; t++) {
+    if (t === circle.commands[index]) {
+      input = circle.commands[index + 1] ?? 0
+      index += 2
+    }
+    if (t === 210) {
+      expect(b.speed).toBe(0)
+      start = ride.s
+      heading = b.heading
+    }
+    const x = ride.x,
+      s = ride.s,
+      yaw = b.heading
+    ride.step(input)
+    if (t < 210) continue
+    const step = Math.hypot(ride.x - x, ride.s - s)
+    if (b.speed < 0 || step > 0.035 || Math.abs(b.heading - yaw) > 0.02)
+      throw new Error(`Discontinuous turn at tick ${t}`)
+    travelled += step
+    farthest = Math.max(farthest, origin - ride.x)
+  }
+  expect(ride.strikes + ride.recoveries).toBe(0)
+  expect(heading - b.heading).toBeGreaterThanOrEqual(2 * Math.PI)
+  expect(heading - b.heading).toBeLessThan(2 * Math.PI + 0.02)
+  expect(farthest).toBeCloseTo(4, 1)
+  expect(travelled).toBeGreaterThan(12)
+  expect(Math.hypot(ride.x - origin, ride.s - start)).toBeLessThan(0.4)
+  expect(b.speed).toBe(0)
+  expect(Math.abs(b.lean)).toBeLessThan(0.01)
 })
 
 test('Braking loads and compresses the fork. Reduced adhesion increases stopping distance and denies lift', () => {

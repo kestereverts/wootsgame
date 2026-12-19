@@ -242,7 +242,7 @@ await inspect(
     await keyboard(page, weave, true)
     const returned = await pose()
     assert.equal(await text('clock'), time(weave.ticks))
-    assert.ok(returned.x < -1.65 && Math.abs(returned.s - 525.712) < 0.015)
+    assert.ok(returned.x < -1.65 && Math.abs(returned.s - 528.346) < 0.015)
     await press('Escape')
     await click('restart')
     const straight = command(1, 0)
@@ -250,7 +250,7 @@ await inspect(
       page,
       {
         ticks: 1180,
-        commands: [0, straight, 520, command(1, 1), 722, straight],
+        commands: [0, straight, 520, command(1, 1), 720, straight],
       },
       true,
     )

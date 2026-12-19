@@ -25,6 +25,9 @@ import {
 } from './motorcycle.ts'
 
 const forkSlope = 0.414
+const uprightRate = 8.5
+const fullLock = Math.PI / 5
+const slowLateral = 0.45 * g
 const frontStiffness = 11.6,
   rearStiffness = 12.4
 
@@ -43,15 +46,34 @@ function elasticForce(request: number, capacity: number) {
 export class Ducatij extends Chassis {
   private frontSlip = 0
   private rearSlip = 0
+  private bearing = 0
+  private manoeuvring = false
 
   override upright(speed: number) {
     super.upright(speed)
     this.frontSlip = this.rearSlip = 0
+    this.bearing = 0
+    this.manoeuvring = false
+  }
+
+  halt() {
+    const heading = this.heading
+    this.upright(0)
+    this.bearing = this.heading = heading
   }
 
   override scrape(normal: number) {
+    if (Math.cos(this.heading) < 0.8) {
+      this.halt()
+      return
+    }
+    const winding = Math.round(this.heading / (2 * Math.PI)) * 2 * Math.PI
+    this.heading -= winding
     super.scrape(normal)
+    this.heading += winding
+    this.bearing = winding
     this.frontSlip = this.rearSlip = 0
+    this.manoeuvring = false
   }
 
   override walkBack(data: number) {
@@ -59,7 +81,11 @@ export class Ducatij extends Chassis {
       rear = this.rear,
       forkRate = this.forkRate,
       shockRate = this.shockRate
+    const bearing = this.bearing
+    this.heading -= bearing
     super.walkBack(data)
+    this.heading += bearing
+    this.bearing = bearing
     this.fork = fork
     this.rear = rear
     this.forkRate = forkRate
@@ -76,15 +102,24 @@ export class Ducatij extends Chassis {
     this.braking = brake > 0
     this.gas += clamp((brake ? 0 : Math.max(0, drive)) - this.gas, tick * (brake ? 30 : 8))
     this.pressure += clamp(brake - this.pressure, tick * (brake > this.pressure ? 5.4 : 12))
-    const lift = !!(data & Header) && drive > 0.42 && !brake
+    const lift = !!(data & Header) && drive > 0.42 && !brake && !this.manoeuvring
     this.weightShift += clamp(Number(lift) - this.weightShift, tick * (lift ? 3.9 : 4.7))
     this.tuck += (unit(this.speed / 38) * (1 - this.weightShift) - this.tuck) * tick * 3.1
     const turn = steering(data)
     if (turn * this.effort <= 0) this.effort = 0
     this.effort = clamp(turn, Math.abs(this.effort) + 1.55 * tick)
     const intent = (0.09 * turn + 0.91 * this.effort) * (0.57 + 0.43 * Math.abs(turn))
+    const neutral = 1 - smooth(Math.abs(turn) / 0.12)
+    // Holding the bars well over at walking speed is a continuous turn. Keep the
+    // exit bearing while the bars unwind, including turns through a full revolution.
+    if (!lift && !this.pitch && this.speed < 3.6 && Math.abs(this.effort) > 0.7) this.manoeuvring = true
+    if (
+      this.manoeuvring &&
+      (this.speed > 6 || (!turn && Math.abs(this.steer) < 0.005 && Math.abs(this.yawRate) < 0.025))
+    )
+      this.manoeuvring = false
     this.gearbox()
-    for (let i = 0; i < 2; i++) this.advance(intent, lift, muRear, muFront, roadRear, roadFront)
+    for (let i = 0; i < 2; i++) this.advance(intent, neutral, lift, muRear, muFront, roadRear, roadFront)
     this.distance += this.speed * tick
   }
 
@@ -100,7 +135,15 @@ export class Ducatij extends Chassis {
     this.rear = Math.max(-0.033, Math.min(0.052, this.rear + this.shockRate * dt))
   }
 
-  private advance(input: number, lift: boolean, muR: number, muF: number, roadR: number, roadF: number) {
+  private advance(
+    input: number,
+    neutral: number,
+    lift: boolean,
+    muR: number,
+    muF: number,
+    roadR: number,
+    roadF: number,
+  ) {
     const u = this.speed
     const rearArm = staticArm - 0.18 * this.weightShift,
       frontArm = axleSpan - rearArm
@@ -113,29 +156,39 @@ export class Ducatij extends Chassis {
       normalR = weight - normalF
     const availableF = muF * normalF,
       availableR = muR * normalR
-    const riding = smooth((u - 3) / 5)
-    const lateralSpeed = u * Math.sin(this.heading) + this.sideSpeed * Math.cos(this.heading)
+    const riding = this.manoeuvring ? 0 : smooth((u - 3) / 5)
+    const heading = this.heading - this.bearing
+    const lateralSpeed = u * Math.sin(heading) + this.sideSpeed * Math.cos(heading)
     const course = (0.48 * input) / Math.sqrt(1 + ((0.48 * u) / 4.35) ** 2)
     const across = u * course
     const mu = Math.min(muR, muF)
     const bankLimit = Math.min(0.82, 0.9 * mu) * (1 - 0.46 * this.pressure)
-    // Ask for a course across the road. Anticipate the velocity still to come from the bank
-    // and roll rate, especially when the rider releases or reverses the bars.
+    // On release the rider stands the bike up and steers out the remaining drift.
+    // Sending zero through the turn controller instead commands a second, opposite bank.
     const tangent = Math.tan(this.lean)
     const predicted = lateralSpeed + g * (0.19 * tangent + 0.013 * this.rollRate)
+    const release = neutral * smooth((u - 4.5) / 6.5)
     const bank = clamp((4.8 * (across - predicted)) / g, bankLimit)
     const target = Math.atan(bank) * riding
     const contact = smooth(normalF / (0.28 * staticLoad))
     const wantedRate = clamp(8.7 * (target * contact - this.lean), 2.45)
-    const rollAccel = clamp(32 * (wantedRate - this.rollRate), 27)
+    const balanceRoll = -uprightRate * (uprightRate * this.lean + 2 * this.rollRate)
+    const rollAccel = clamp((1 - release) * 32 * (wantedRate - this.rollRate) + release * balanceRoll, 27)
+    const drift = lateralSpeed - across
+    const settle = (3.15 * drift) / (1 + 0.105 * drift * drift)
+    const lateralDemand = g * tangent - release * settle
     let direct = 0,
       slowTurn = 0
     if (riding < 1) {
-      const error = Math.asin(course) - this.heading - 0.18 * this.yawRate
-      direct = clamp((1.6 * error) / Math.max(1, u / 4), 0.456)
+      const error = Math.asin(course) - heading - 0.18 * this.yawRate
+      direct = this.manoeuvring ? fullLock * input : clamp((1.6 * error) / Math.max(1, u / 4), 0.456)
       slowTurn = Math.abs((u * u * Math.tan(direct)) / (axleSpan * g))
     }
-    const anticipated = Math.max(Math.abs(Math.tan(this.lean + this.rollRate * 0.05)), 0.72 * Math.abs(bank))
+    const anticipated = Math.max(
+      Math.abs(Math.tan(this.lean + this.rollRate * 0.05)),
+      0.72 * (1 - release) * Math.abs(bank),
+      (release * Math.abs(lateralDemand)) / g,
+    )
     const reserve = Math.min(0.93 * mu, anticipated * riding + slowTurn * (1 - riding))
     const frontShare = rearArm / axleSpan
     const spareF = remaining(availableF, Math.min(availableF, weight * frontShare * reserve))
@@ -151,14 +204,21 @@ export class Ducatij extends Chassis {
     const stopLimit = (weight * (axleSpan * (1 - minRear) - arm)) / high
     const brake = Math.min(0.95 * weight * this.pressure, Math.max(0, stopLimit))
     const frontBrake = Math.min(0.96 * spareF, brake * Math.min(1, normalF / weight + 0.065))
-    const rearRequest = this.drive * (1 - this.pressure) - (brake - frontBrake)
+    let power = this.drive
+    if (this.manoeuvring && direct && power > 0) {
+      // Feed the clutch in against the lateral acceleration available at this lock.
+      const pace = Math.sqrt((Math.min(slowLateral, mu * g * 0.7) * axleSpan) / Math.abs(Math.tan(direct)))
+      power = Math.min(power, Math.max(0, mass * (pace - u) * 4 + 43))
+    }
+    const rearRequest = power * (1 - this.pressure) - (brake - frontBrake)
     const frontTorque = -Math.min(frontBrake, (this.frontSpeed * frontMass) / dt)
     const rearTorque = Math.max(
       (-this.rearSpeed * rearMass) / dt,
       -0.95 * spareR,
       Math.min(driveLimit, 0.99 * spareR, rearRequest),
     )
-    const fxF = contactForce(this.frontSpeed, frontTorque, frontMass, u, normalF, availableF)
+    const frontVelocity = this.manoeuvring ? u / Math.cos(this.steer) : u
+    const fxF = contactForce(this.frontSpeed, frontTorque, frontMass, frontVelocity, normalF, availableF)
     const fxR = contactForce(this.rearSpeed, rearTorque, rearMass, u, normalR, availableR)
     this.frontDrive = fxF
     this.rearDrive = fxR
@@ -189,13 +249,13 @@ export class Ducatij extends Chassis {
     // the demand reduces to g tan(lean), shared by the two contact patches.
     const counter = (rollInertia * rollAccel) / (mass * height)
     const limit = Math.min(cornerF / frontShare, cornerR / (1 - frontShare)) / mass
-    const side = clamp(g * tangent - 0.38 * riding * counter, limit)
+    const side = clamp(lateralDemand - 0.38 * riding * counter, limit)
     const yawMoment = yawInertia * 19 * (side * inverseSpeed - this.yawRate)
     const force = mass * frontShare * side + yawMoment / frontArm - fxF * Math.sin(this.steer)
     const bar = slipF + (elasticForce(force, cornerF) / Math.max(1, normalF) - camber) / frontStiffness
     const steer = (direct + (bar - direct) * riding) * contact
     this.steeringRate = damp(this.steeringRate, steer - this.steer, 91, 0.9)
-    this.steer = clamp(this.steer + dt * clamp(this.steeringRate, 2.7), 0.48)
+    this.steer = clamp(this.steer + dt * clamp(this.steeringRate, 2.7), fullLock)
 
     // Relax sideslip over distance travelled. The geometric camber thrust is immediate.
     const lengthF = frontStiffness * normalF * (8.633e-6 + u * (3.725e-8 + 8.389e-10 * u))
@@ -203,16 +263,23 @@ export class Ducatij extends Chassis {
     const roll = dt * Math.max(u, 1)
     this.frontSlip += (this.steer - slipF - this.frontSlip) * (roll / (lengthF + roll))
     this.rearSlip += (slipR - this.rearSlip) * (roll / (lengthR + roll))
-    const kinematic = riding < 1 ? clamp((u * Math.tan(this.steer)) / axleSpan, limit * inverseSpeed) : 0
+    const sinSteer = Math.sin(this.steer),
+      cosSteer = Math.cos(this.steer)
+    const directLimit = this.manoeuvring
+      ? Math.min(limit, Math.max(0, cornerF * cosSteer + fxF * Math.abs(sinSteer)) / (frontShare * mass))
+      : limit
+    const kinematic =
+      riding < 1 ? clamp((u * Math.tan(this.steer)) / axleSpan, directLimit * inverseSpeed) : 0
     const lowForce = mass * u * kinematic
+    const frontCorner = this.manoeuvring
+      ? clamp((frontShare * lowForce - fxF * sinSteer) / cosSteer, cornerF)
+      : frontShare * lowForce
     this.frontSide =
-      (1 - riding) * frontShare * lowForce +
+      (1 - riding) * frontCorner +
       riding * cornering(normalF * (frontStiffness * this.frontSlip + camber), cornerF)
     this.rearSide =
       (1 - riding) * (1 - frontShare) * lowForce +
       riding * cornering(normalR * (rearStiffness * this.rearSlip + 1.02 * camber), cornerR)
-    const sinSteer = Math.sin(this.steer),
-      cosSteer = Math.cos(this.steer)
     const fyF = this.frontSide * cosSteer + fxF * sinSteer
     const yaw = (fyF * frontArm - this.rearSide * rearArm) / yawInertia
     this.yawRate += dt * (riding * yaw + (1 - riding) * 34 * (kinematic - this.yawRate))
@@ -221,6 +288,7 @@ export class Ducatij extends Chassis {
     this.sideSpeed = (1 - riding) * rearArm * this.yawRate + riding * freeSide
     this.lateral = riding * acceleration + (1 - riding) * u * this.yawRate
     this.heading += dt * this.yawRate
+    if (this.manoeuvring) this.bearing = this.heading
     const rollMoment = mass * height * (g * camber - this.lateral * Math.cos(this.lean))
     const assist = 90 * (Math.atan2(this.lateral, g) - this.lean) - 17 * this.rollRate
     const rate = 0.89 * rollAccel + 0.11 * clamp(rollMoment / rollInertia, 18)

@@ -18,10 +18,11 @@ import {
   traffic,
   type Vehicle,
 } from './avenue.ts'
+import { BikeFootprint } from './bike-footprint.ts'
 import { Brake, Header, Horn, Recover, steering, throttle } from './commands.ts'
 import { Ducatij } from './ducatij.ts'
 import { hz } from './harvest.ts'
-import { axleSpan, Chassis, frontRadius, Motorcycle } from './motorcycle.ts'
+import { Chassis, Motorcycle } from './motorcycle.ts'
 import { MotorcycleV4 } from './motorcycle-v4.ts'
 import { speedrunSeed } from './random.ts'
 
@@ -33,8 +34,7 @@ export const nightRules = 14
 export const frontExtent = 1.752,
   backExtent = 0.318
 export const railStop = crossingSetback + frontExtent
-const shoulder = 0.397,
-  tail = 0.19
+const shoulder = 0.397
 type Strike = 'car' | 'scooter' | 'kerb' | 'median' | 'train' | 'barrier'
 type RidePhase = 'ready' | 'riding' | 'finished'
 
@@ -42,19 +42,8 @@ function occupies(s: number) {
   return divided(s + frontExtent) || divided(s - backExtent)
 }
 
-function medianClearance(s: number, x: number, front: number, body: number, heading: number) {
-  const wheel = axleSpan * Math.cos(heading)
-  const back = divided(s - backExtent) || divided(s + 0.34)
-  const middle = divided(s + 0.16) || divided(s + wheel - 0.04)
-  const nose = divided(s + wheel - frontRadius) || divided(s + wheel + frontRadius)
-  return Math.min(
-    back ? x - tail : Infinity,
-    middle ? body - shoulder : Infinity,
-    nose ? front - 0.16 : Infinity,
-  )
-}
-
 export class NightRide {
+  readonly #shape = new BikeFootprint()
   bike: Chassis | MotorcycleV4 = new Ducatij()
   version = nightRules
   readonly crossings = railways()
@@ -153,9 +142,11 @@ export class NightRide {
       this.cause = cause
       this.strikes++
     }
-    if (this.bike.speed < 0) this.bike.upright(0)
+    if (this.bike instanceof Ducatij && !normal && !speed) this.bike.halt()
+    else if (this.bike.speed < 0) this.bike.upright(0)
     else if (normal && this.bike instanceof Chassis) this.bike.scrape(normal)
     else this.bike.upright(speed)
+    if (this.bike instanceof Ducatij) this.#shape.update(this.bike)
     this.liftDistance = 0
   }
 
@@ -164,24 +155,42 @@ export class NightRide {
       const b = this.bike
       const side = this.x >= 0 ? 1 : -1
       const rear = this.x * side
-      const front = rear + 1.45 * side * Math.sin(b.heading)
-      const torso = rear + side * (0.79 * Math.sin(b.heading) + 0.58 * Math.sin(b.lean))
-      const current = this.version === nightRules
-      const outside = Math.max(rear + (current ? tail : shoulder), front + 0.16, torso + shoulder) - kerb
-      const inside =
-        halfMedian -
-        (current && rear < halfMedian + 2
-          ? medianClearance(this.s, rear, front, torso, b.heading)
-          : Math.min(rear - shoulder, front - 0.16, torso - shoulder))
+      const current = b instanceof Ducatij
+      let outside: number, inside: number
+      if (current) {
+        this.#shape.update(b)
+        outside = rear + this.#shape.reach(side) - kerb
+        inside = rear < halfMedian + 2 ? halfMedian + this.#shape.median(this.s, side) - rear : 0
+      } else {
+        const front = rear + 1.45 * side * Math.sin(b.heading)
+        const torso = rear + side * (0.79 * Math.sin(b.heading) + 0.58 * Math.sin(b.lean))
+        outside = Math.max(rear + shoulder, front + 0.16, torso + shoulder) - kerb
+        inside = halfMedian - Math.min(rear - shoulder, front - 0.16, torso - shoulder)
+      }
       if (outside > 0) {
         this.x -= side * (outside + 0.014)
         this.strike('kerb', b.speed, -side)
       } else if (inside > 0 && (current || occupies(this.s))) {
-        if (b.speed < 0 && rear < halfMedian && !divided(this.s) && junctionOffset(this.s) < 0) {
-          this.s = Math.floor(this.s / block) * block + block * 0.5 - junctionHalf + backExtent + 0.01
+        if (
+          (current ? b.forward : b.speed) < 0 &&
+          rear < halfMedian &&
+          !divided(this.s) &&
+          junctionOffset(this.s) < 0
+        ) {
+          this.s =
+            Math.floor(this.s / block) * block +
+            block * 0.5 -
+            junctionHalf +
+            (current ? this.#shape.back : backExtent) +
+            0.01
           this.strike('median', 0)
         } else if (rear < halfMedian && !divided(this.s) && junctionOffset(this.s) > 0) {
-          this.s = Math.floor(this.s / block) * block + block * 0.5 + junctionHalf - frontExtent - 0.01
+          this.s =
+            Math.floor(this.s / block) * block +
+            block * 0.5 +
+            junctionHalf -
+            (current ? this.#shape.front : frontExtent) -
+            0.01
           this.strike('median', 0)
         } else {
           this.x += side * (inside + 0.014)
@@ -204,47 +213,39 @@ export class NightRide {
 
   private encounter(other: Vehicle, delta: number) {
     const b = this.bike
+    const shape = b instanceof Ducatij ? this.#shape : null
+    const aheadExtent = shape?.front ?? frontExtent
+    const behind = shape?.back ?? backExtent
     const same = other.direction === 1
     const ahead = delta > 0
     const lateral = other.x - this.x
     const centre = lateral - 0.79 * Math.sin(b.heading) - 0.58 * Math.sin(b.lean)
     const gap = Math.abs(centre) - other.width
-    if (delta < -other.half - backExtent || delta > other.half + frontExtent) {
+    if (delta < -other.half - behind || delta > other.half + aheadExtent) {
       if (
         same &&
-        delta < -other.half - backExtent &&
-        delta + (b.speed * Math.cos(b.heading) - other.speed) / hz >= -other.half - backExtent &&
+        delta < -other.half - behind &&
+        delta + (b.speed * Math.cos(b.heading) - other.speed) / hz >= -other.half - behind &&
         gap > shoulder &&
         gap < 1.17
       )
         this.passes++
       return
     }
-    if (this.version === nightRules) {
-      // Check only the sections alongside the vehicle. Leaning over the gap beyond
-      // a bumper must not count as clipping its side with the rear wheel.
-      const near = delta - other.half,
-        far = delta + other.half
-      const wheel = axleSpan * Math.cos(b.heading)
-      const rearHit = near <= 0.34 && Math.abs(lateral) < other.width + tail
-      const riderHit = near <= wheel - 0.04 && far >= 0.16 && gap < shoulder
-      const frontHit =
-        near <= wheel + frontRadius &&
-        far >= wheel - frontRadius &&
-        Math.abs(lateral - axleSpan * Math.sin(b.heading)) < other.width + 0.16
-      if (!rearHit && !riderHit && !frontHit) return
+    if (shape) {
+      if (!shape.overlaps(lateral, delta, other.width, other.half)) return
     } else if (
       gap >= shoulder &&
       Math.abs(lateral) >= other.width + 0.16 &&
       Math.abs(lateral - 1.42 * Math.sin(b.heading)) >= other.width + 0.16
     )
       return
-    if (!same) {
+    if (!same || (shape && shape.cos < 0.5)) {
       this.strike(other.shape === 'scooter' ? 'scooter' : 'car', 0)
       this.recover()
       return
     }
-    const distance = other.half + frontExtent
+    const distance = other.half + aheadExtent
     if (ahead && delta > distance - 0.52) {
       this.s = other.s - distance - 0.02
       const closing = b.speed - other.speed
@@ -252,20 +253,20 @@ export class NightRide {
       else b.speed = Math.min(b.speed, other.speed)
     } else if (delta < -other.half + 0.3) {
       if (b.speed < 0) {
-        this.s = other.s + backExtent + other.half
+        this.s = other.s + behind + other.half
         other.speed = 0
         if (b.speed < -0.85) this.strike(other.shape === 'scooter' ? 'scooter' : 'car', 0)
         else b.upright(0)
         return
       }
-      other.s = Math.min(other.s, this.s - backExtent - other.half - 0.05)
+      other.s = Math.min(other.s, this.s - behind - other.half - 0.05)
       other.speed = Math.min(other.speed, b.speed)
     } else {
       const side = centre > 0 ? -1 : 1
       if (b instanceof Chassis) {
         const ahead = side * 1.42 * Math.sin(b.heading)
         const torso = side * (0.79 * Math.sin(b.heading) + 0.58 * Math.sin(b.lean))
-        const space = Math.max(0.16, 0.16 - ahead, shoulder - torso)
+        const space = shape ? shape.reach(-side) : Math.max(0.16, 0.16 - ahead, shoulder - torso)
         this.x = other.x + side * (other.width + space + 0.021)
         this.strike(other.shape === 'scooter' ? 'scooter' : 'car', b.speed, side)
       } else {
@@ -277,18 +278,23 @@ export class NightRide {
 
   private cross(track: Crossing, old: number) {
     const dist = track.s - this.s
-    const exit = track.s + crossingSetback + backExtent
-    if (this.bike.speed < 0 && track.blocked && old >= exit && this.s < exit) {
+    const current = this.bike instanceof Ducatij
+    const front = current ? this.#shape.front : frontExtent
+    const back = current ? this.#shape.back : backExtent
+    const exit = track.s + crossingSetback + back
+    const stop = crossingSetback + front
+    if ((current ? this.s < old : this.bike.speed < 0) && track.blocked && old >= exit && this.s < exit) {
       this.s = exit
       this.strike('barrier', 0)
       return
     }
-    if (dist > railStop + 1 || dist < -4) return
-    if (track.blocked && old <= track.s - railStop + 0.01 && dist < railStop) {
-      this.s = track.s - railStop
+    if (dist > stop + 1 || dist < -4) return
+    if (track.blocked && old <= track.s - stop + 0.01 && dist < stop) {
+      this.s = track.s - stop
       if (this.bike.speed > 1) this.strike('barrier', 0)
+      else if (this.bike instanceof Ducatij) this.bike.halt()
       else this.bike.upright(0)
-    } else if (dist < 1.58 + frontExtent && dist > -1.58 - backExtent && track.spans(this.x)) {
+    } else if (dist < 1.58 + front && dist > -1.58 - back && track.spans(this.x)) {
       this.strike('train', 0)
       this.s = Math.max(0, track.s - railStop - 0.05)
       if (this.version >= safeRecoveryRules && !this.vacant(this.x, this.s)) this.recover()
@@ -306,7 +312,8 @@ export class NightRide {
     if (data & Horn) this.horn = this.ticks
     for (const track of this.crossings) track.setTime(this.ticks)
     const b = this.bike
-    moveTraffic(this.traffic, this.crossings, this.ticks, this.x, this.s, b.speed)
+    const forwardSpeed = b instanceof Ducatij ? Math.max(0, b.forward) : b.speed
+    moveTraffic(this.traffic, this.crossings, this.ticks, this.x, this.s, forwardSpeed)
     if (data & Recover && !this.recovery) {
       this.recover()
       return
@@ -318,9 +325,10 @@ export class NightRide {
       else b.onRoad(data, this.x, this.s)
       this.x += b.across / hz
       this.s += b.forward / hz
-      if (this.s < 0 && b.speed < 0) {
+      if (this.s < 0 && (b.speed < 0 || b instanceof Ducatij)) {
         this.s = 0
-        b.upright(0)
+        if (b instanceof Ducatij) b.halt()
+        else b.upright(0)
       }
     } else {
       b.step(data, surfaceGrip(this.x, this.s))
@@ -330,7 +338,8 @@ export class NightRide {
     this.edges()
     for (const other of this.traffic) {
       const delta = other.s - this.s
-      if (delta > 5 || delta < -4 || Math.abs(this.x - other.x) > 2.75) continue
+      if (delta > 5 || delta < (this.version === nightRules ? -5 : -4) || Math.abs(this.x - other.x) > 2.75)
+        continue
       this.encounter(other, delta)
     }
     this.edges()

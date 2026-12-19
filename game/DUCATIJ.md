@@ -8,7 +8,24 @@ Use **W** to accelerate. Tap **A** or **D** to trim a line, hold to cross the ro
 
 Hold **Space** to brake and stay stopped. **S** brakes, then walks the bike backwards at up to 1.65 m/s. Release to stop. **E** shifts weight back under power. Let go to get the front tyre back on the ground before turning. The stick and triggers, touch buttons and keyboard all feed the same signed drive and steering axes. On keyboard and touch, overlapping directions take the latest turn. Forward and reverse together brake, including both triggers above the 4% dead zone.
 
-The [16-second input trace](tests/fixtures/bangkok-return-v14.json) starts from rest on seed `4755544c414e442d57484541542d3031`. Hold W throughout, add D on ticks 520–860, A on 1374–1709 and Space on 1380–1609. The bike crosses the centre at 137.3 and 439.9 m and reaches 525.7 m without contact. The two turn durations and the braking point matter. There is no lane target or steering correction based on approaching traffic.
+The [16-second input trace](tests/fixtures/bangkok-return-v14.json) starts from rest on seed `4755544c414e442d57484541542d3031`. Hold W throughout, add D on ticks 520–860, A on 1374–1709 and Space on 1380–1609. The bike crosses the centre at 137.3 and 441.7 m and reaches 528.3 m without contact. The two turn durations and the braking point matter. There is no lane target or steering correction based on approaching traffic.
+
+## Ride a full circle
+
+Press **C** twice for the high camera. Roll a few metres forward and brake. Hold **←** until the bars are well over, then roll on **↑** while keeping the steering held. The rider feathers the clutch at full lock. Watch the moving scooters and leave room for the front tyre to swing out. Brake just before completing the circle and let go of the bars once stopped.
+
+The [circle trace](tests/fixtures/bangkok-circle-v14.json) uses the same seed and all 1,034 vehicles. The first driving input is tick 0. Each row gives the entire set of held keys from that tick.
+
+| Tick | Keys |
+| ---: | --- |
+| 0 | ↑ |
+| 90 | Space |
+| 168 | Space + ← |
+| 210 | ↑ + ← |
+| 745 | Space + ← |
+| 816–899 | Space |
+
+From the stop at tick 210 the rear tyre travels 12.87 m, sweeps 4.01 m across the road and finishes 0.33 m from its starting point. The change in heading is 360.16° left with 24.19° peak bank and no impacts or recoveries. Braking and release are player inputs. Holding the key keeps turning as long as there is room.
 
 ## What changed
 
@@ -17,14 +34,18 @@ From rest, hold full throttle on a straight road at a uniform friction coefficie
 | Rules | Press | At release | Peak displacement | Settling time |
 | --- | ---: | ---: | ---: | ---: |
 | 7 | 100 ms | 0.8 mm | 28 cm | 1.53 s |
-| 14 | 100 ms | 2.8 mm | 8 cm | 0.52 s |
+| 14 | 100 ms | 2.8 mm | 17 cm | 0.91 s |
 | 7 | 250 ms | 10.7 mm | 174 cm | 2.38 s |
-| 14 | 250 ms | 11.3 mm | 44 cm | 1.18 s |
+| 14 | 250 ms | 11.3 mm | 47 cm | 1.16 s |
 
-Most sideways travel still follows the press. The rider begins by rolling the bike and needs a second, opposite bank to arrest that movement. The main improvement is the much shorter distance to settle.
+### Why releasing an arrow felt like a second turn
 
-- [Rider](src/simulation/ducatij.ts) · The command requests a riding direction. A gradual increase in effort gives digital taps a small range and the analogue response curve softens the centre. Release or reversal discards the old command immediately. The controller anticipates lateral speed from the existing bank and roll rate. It aims parallel to the avenue on release without observing road position. The tyres and yaw inertia determine where it settles.
-- **Slow manoeuvres** · At walking pace the bars steer directly. From 3 to 8 m/s a smooth transition transfers control from steering geometry and balance support to countersteering and tyre forces. At speed the rider briefly steers against the turn to start roll. The balance assist limits roll acceleration and rate, including during the opposite bank that straightens a lane change.
+In the first rules 14 preview (`9e2bad6`), release requested zero sideways speed through the same controller used for deliberate reversals. It saw the remaining lean and momentum and banked the rider hard the other way. The rear tyre could keep moving into the turn while the upper body and camera swung back.
+
+In the browser, hold ↑ from Nana and add ← or → at 115 km/h for 30 ticks (250 ms). Track the motorcycle root, bank pivot and head for 150 ticks after release. Both directions previously produced about 10° of opposite bank and 49 cm of head movement back from its peak. With separate upright and course control, both produced 0° of opposite bank and 12 cm of head movement as the bike stood up. Rear contact return was 0 cm in both versions for these taps. The short [regressions](tests/ducatij.test.ts) check reverse travel during the entire release, plus deliberate changes of direction.
+
+- [Rider](src/simulation/ducatij.ts) · A gradual increase in effort gives digital taps a small range and the analogue response curve softens the centre. Deliberate steering anticipates lateral speed from bank and roll rate. Release uses a damped return to upright and asks the tyres to arrest drift progressively. This balance assist trades some of the physical counter-bank of a real lane change for a predictable release. The tyres and yaw inertia still determine the path.
+- **Slow manoeuvres** · Ordinary steering blends from direct bars to countersteering between 3 and 8 m/s. Holding substantial lock below 3.6 m/s lets the bike turn continuously and sets the direction for the next stretch of road. The front wheel follows the longer arc. The [collision footprint](src/simulation/bike-footprint.ts) turns with the bike, including when its nose points back down the road. The chase camera follows a full revolution and the high view stays aligned with the road at walking pace.
 - **Contact** · Two half steps per 120 Hz tick retain separate wheel inertia, drive slip, water and paint samples. Camber thrust acts immediately. Side slip builds over a distance that depends on speed and tyre load. Each tyre shares its force limit between braking or driving and turning. The rider reduces engine and brake demand to leave grip for the turn. Emergency braking still reduces available bank.
 - **Pitch and travel** · The six-speed transmission drives only the rear tyre. Ground force and the rider's changing mass position set the pitch moment and transfer load. With E held the rider modulates torque near a 0.38 rad lift. Insufficient grip prevents takeoff. While airborne the front tyre freewheels and provides no lateral force. The suspension responds to load, front braking along the inclined sliders, road profile and landing speed. The rear spring includes a reduced chain-force contribution.
 - [Traffic](src/simulation/avenue.ts) · Three 3.5 m lanes share each carriageway with two filtering streams. Between a centred van and the median, 1.75 − 0.923 − 2 × 0.397 leaves only 0.033 m for placement before vehicle wander. A 62 m opening takes just 1.55 seconds to pass at 40 m/s. Previously the bike also met the first inside taxi and a filtering scooter together at the entrance. The inside taxi starts at 34 m. Opposing scooters leave in staggered groups, like queues released at lights. All 1,034 vehicles, both filtering streams, the speed distribution, barriers and train schedules remain. The next group can close a gap.
@@ -38,6 +59,7 @@ Read **`ride.bike.frontCompression`** from [`RideView`](src/simulation/bangkok.t
 
 ## Measurements and modelling choices
 
+- [Ducati's Monster specifications](https://www.ducati.com/ww/en/news/light-compact-accessible-and-fun-ducati-presents-new-monster) give 36° of steering lock for low-speed manoeuvres. With the 404 R's 1.45 m wheelbase, the kinematic rear radius at that lock is 1.45 / tan(36°) ≈ 2.00 m. The 0.45 g low-speed lateral acceleration target is a game tuning choice. It limits drive through the clutch, giving about 3 m/s at full lock. It does not impose a path or turn angle.
 - [Sharp, Evangelou and Limebeer, *Advances in the Modelling of Motorcycle Dynamics*, §§4.4–4.8 and appendix](https://spiral.imperial.ac.uk/bitstream/10044/1/4326/1/mbs_2004.pdf) give separate tyre load, camber and slip terms and a speed-dependent relaxation length. The implementation uses their front and rear length fits with reduced cornering stiffness and a bounded combined-force curve. [Formentini, table 3.1](https://www.research.unipd.it/retrieve/e14fb26f-e50e-3de1-e053-1705fe0ac030/MatteoFormentini.pdf#page=50) measured near-unit normalized camber stiffness on three tyre sets. Tyre sizes and compounds differ. The slopes here are tuning choices.
 - [Singhania, Kageyama and Karanam](https://journals.sagepub.com/doi/10.1177/0954407020906628) measured steering angle, torque, roll and yaw for low-speed balance. [Bartolozzi, Savino and Pierini, table 1 and figure 10](https://arpi.unipi.it/retrieve/81885d4c-367c-4b51-82b0-5acd14f48279/Steering_Torque_Reviewed2_compressed.pdf) instrumented a sports motorcycle through 19 laps with slaloms and double lane changes, reaching 38° of roll. Their [simulator study with Berzi and Meli](https://link.springer.com/article/10.1007/s11012-022-01603-8) separates steady response from transient steering delay. This game lets the player choose the direction and simulates a balancing rider. It does not require force-feedback handlebars or manual countersteering.
 - [Green, NHTSA and Transport Canada, table 3](https://msf-usa.org/wp-content/uploads/2021/07/Bc1-pdf.pdf#page=7) reports 12.78–15.48 m for four lightly loaded motorcycles with ABS using both brakes on wet asphalt at 48.3 km/h. The game stops in 12.8 m at μ = 0.82 and 14.6 m at μ = 0.70, measured at the rear contact from the brake command. These are constant-grip comparisons. The bike uses combined brake allocation and slip limiting, without hydraulic ABS cycling.
