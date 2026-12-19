@@ -1,12 +1,15 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
+import { calculateNormals } from 'playcanvas'
+import { frontage } from '../src/city/architecture/frontage.ts'
 import { grid, levels } from '../src/city/daylight.ts'
 import { railX, railZ } from '../src/city/timetable.ts'
 import { Harvest } from '../src/simulation/harvest.ts'
 import { bridgeZ, stops } from '../src/simulation/streets.ts'
 import { coachEdges } from '../src/world/bevel.ts'
 import { DischargeTrail } from '../src/world/chaff.ts'
+import { Batch } from '../src/world/mesh.ts'
 
 test('Moving mirror housings retain the bracket finish on split edges', () => {
   const positions = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, -1, 0, 1]
@@ -17,6 +20,16 @@ test('Moving mirror housings retain the bracket finish on split edges', () => {
     expect(normals[0]).toBeCloseTo(1 / Math.sqrt(5))
     expect(normals.slice(0, 3)).toEqual(normals.slice(9, 12))
   }
+})
+
+test('Line 10 fanlight bars face outwards on both sides of each diagonal', () => {
+  const detail = new Batch()
+  frontage(new Batch(), detail, 12.6, 4, false, 0xffe6bc, 1, 0)
+  const normals = calculateNormals(detail.p, detail.indices)
+  const barDepth = -0.266
+  const facing = normals.filter((_, i) => i % 3 === 2 && detail.p[i] === barDepth)
+  expect(facing).toHaveLength(5 * 4)
+  expect(Math.min(...facing)).toBeCloseTo(1, 6)
 })
 
 function volume(name: string) {
