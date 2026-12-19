@@ -4,6 +4,15 @@ import { Batch, draw, only, type Site } from '../world/mesh.ts'
 import type { CityLight } from './sun.ts'
 
 const detailRange = { high: 77, medium: 60, low: 44 }
+const meshCoordinates = 136000
+
+type Group = {
+  entity: Entity
+  x: number
+  z: number
+  range: number
+  shadow: boolean
+} & ({ radius: number } | { halfExtents: { x: number; z: number } })
 
 export class District {
   readonly app: AppBase
@@ -12,14 +21,7 @@ export class District {
   readonly rear: number
   readonly tiles = new Map<string, Batch>()
   readonly reflections = new Map<number, Batch>()
-  readonly groups: {
-    entity: Entity
-    x: number
-    z: number
-    radius: number
-    range: number
-    shadow: boolean
-  }[] = []
+  readonly groups: Group[] = []
   constructor(app: AppBase, light: CityLight, detail: number, rear: number) {
     this.app = app
     this.light = light
@@ -50,10 +52,15 @@ export class District {
     })
     return entity
   }
-  lot(x: number, z: number, near = false) {
+  lot(x: number, z: number, near = false, incoming = 0) {
     const n = near ? 58 : 138
     const key = `${near ? 'Close' : 'Block'} ${Math.floor(x / n)} ${Math.floor(z / n)}`
     let tile = this.tiles.get(key)
+    if (tile && incoming && tile.p.length + incoming > meshCoordinates) {
+      // Keep each house intact. Normals and upload cannot yield halfway through one mesh.
+      this.tiles.set(`${key} · ${this.tiles.size}`, tile)
+      tile = undefined
+    }
     if (!tile) {
       tile = new Batch()
       this.tiles.set(key, tile)
@@ -69,7 +76,15 @@ export class District {
     }
     this.place(b, x, y, z, h, false, tile)
   }
-  place(b: Batch, x: number, y: number, z: number, h: number, near = false, tile = this.lot(x, z, near)) {
+  place(
+    b: Batch,
+    x: number,
+    y: number,
+    z: number,
+    h: number,
+    near = false,
+    tile = this.lot(x, z, near, b.p.length),
+  ) {
     const c = Math.cos(h),
       s = Math.sin(h)
     const base = tile.p.length / 3
@@ -81,13 +96,17 @@ export class District {
     for (const color of b.colors) tile.colors.push(color)
     for (const index of b.indices) tile.indices.push(base + index)
   }
-  async flush(yieldFrame: () => Promise<void>) {
+  async flush(yieldFrame: () => Promise<void>, background = false) {
     let work = 0
     for (const [name, b] of this.tiles) {
+      if (background && work && work + b.p.length > meshCoordinates) {
+        await yieldFrame()
+        work = 0
+      }
       const close = name.startsWith('Close')
       this.add(name, b, this.light.masonry, close ? detailRange.high : 395)
       work += b.p.length
-      if (work > 136000) {
+      if (work > meshCoordinates) {
         work = 0
         await yieldFrame()
       }
@@ -107,7 +126,15 @@ export class District {
   update(x: number, z: number, quality: Quality) {
     for (const item of this.groups) {
       const at = item.entity.getPosition()
-      const distance = Math.hypot(item.x + at.x - x, item.z + at.z - z) - item.radius
+      const dx = item.x + at.x - x
+      const dz = item.z + at.z - z
+      const distance =
+        'radius' in item
+          ? Math.hypot(dx, dz) - item.radius
+          : Math.hypot(
+              Math.max(0, Math.abs(dx) - item.halfExtents.x),
+              Math.max(0, Math.abs(dz) - item.halfExtents.z),
+            )
       const show = distance < (item.range === detailRange.high ? detailRange[quality] : item.range)
       if (item.entity.enabled !== show) item.entity.enabled = show
       const r = item.entity.render

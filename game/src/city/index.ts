@@ -4,6 +4,8 @@ import { streets } from '../simulation/streets.ts'
 import { compressed, load, model, sceneStep } from '../world/assets.ts'
 import type { CompilationBudget } from '../world/compilation.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
+import { infill } from './architecture/index.ts'
+import { lamps } from './architecture/lamps.ts'
 import { blocks } from './blocks.ts'
 import { type BusCamera, type Direction, viewpoints } from './cameras.ts'
 import { contacts } from './contact.ts'
@@ -22,7 +24,7 @@ import { cathedralSquare } from './square.ts'
 import { streetscape } from './streets.ts'
 import { sunlight } from './sun.ts'
 import { services } from './traffic.ts'
-import { lamps, plant, valleyFloor } from './valley.ts'
+import { plant, valleyFloor } from './valley.ts'
 import { warm } from './warm.ts'
 
 const names = ['asphalt', 'asphalt-normal', 'limestone', 'limestone-normal'] as const
@@ -84,7 +86,7 @@ export async function buildCity(
     await next()
     const signals = await streetscape(city, signs, background)
     await next()
-    const rail = railway(city, signs, service)
+    const rail = await railway(city, service, background)
     const occlusion = contacts(app, detail)
     if (background) await background()
     const passengers = crowd(app, light, bus, service, occlusion, face)
@@ -103,14 +105,21 @@ export async function buildCity(
     lamps(city)
     await next()
     for (const [i, path] of streets.entries()) {
-      await blocks(signs, path, i, next, ({ face, ground, h, main, detail, reflection, bakery }) => {
-        if (bakery) light.bakery.set([face.x, ground, face.z])
-        city.reflect(reflection, face.x, ground, face.z, h)
-        city.place(main, face.x, ground, face.z, h)
-        city.place(detail, face.x, ground, face.z, h, true)
-      })
+      await blocks(
+        signs,
+        path,
+        i,
+        next,
+        ({ face, ground, h, main, detail, reflection, bakery }) => {
+          if (bakery) light.bakery.set([face.x, ground, face.z])
+          city.reflect(reflection, face.x, ground, face.z, h)
+          city.place(main, face.x, ground, face.z, h)
+          city.place(detail, face.x, ground, face.z, h, true)
+        },
+        !!background,
+      )
       await next()
-      await city.flush(next)
+      await city.flush(next, !!background)
       await next()
     }
     const wave = pennants(city, service)
@@ -118,7 +127,8 @@ export async function buildCity(
     gardens(city, signs)
     await next()
     quarters(city, signs)
-    await city.flush(next)
+    await infill(city, signs, background)
+    await city.flush(next, !!background)
     const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)

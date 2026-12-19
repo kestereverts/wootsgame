@@ -26,6 +26,7 @@ import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
 import { declarations, skyFunctions, vertexWGSL } from '../world/sky.ts'
+import { lanternFinish } from './architecture/lantern.ts'
 import { altitude, azimuth } from './daylight.ts'
 import type { CityMaps } from './index.ts'
 import { cabin, indirect, shopLight, type volumes } from './indirect.ts'
@@ -607,6 +608,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
   )
   const passengers = material('Passengers', '', { interior: true })
   const solid = material('Street furniture', 'if (vVertexColor.a<0.5)  { color+=litArgs_albedo*6.37; }')
+  const lantern = material('Opaline glass and cast iron', lanternFinish)
   for (const m of materials) m.update()
   const mist = app.graphicsDevice.scope.resolve('luxMist')
   mist.setValue(0)
@@ -667,6 +669,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     traffic,
     asphalt,
     masonry,
+    lantern,
     sidewalk,
     solid,
     gardens,
