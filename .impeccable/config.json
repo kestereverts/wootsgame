@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-12-13T21:27:19.855Z",
         "reason": "Agent: The only repeating gradient is the Bangkok route progress mask. Its six segments correspond to the six timed 1,200 m districts in game/src/simulation/avenue.ts."
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "game/index.html"
+        ],
+        "createdAt": "2026-12-19T17:17:10.528Z",
+        "reason": "Agent: .load-track::after is a 3 px indeterminate loading bar inside an empty aria-hidden element. Status text stays still alongside it and reduced motion disables the animation."
       }
     ]
   }
