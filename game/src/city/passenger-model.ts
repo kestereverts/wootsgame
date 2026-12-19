@@ -39,6 +39,15 @@ export function passengerModel(b: Batch, head: ReturnType<typeof readHead>, rig:
         b.p[j + 2] = (b.p[j + 2] ?? 0) * (0.56 + 0.44 * w)
       }
     }
+    if (
+      frame === rig.left.thigh ||
+      frame === rig.right.thigh ||
+      frame === rig.left.calf ||
+      frame === rig.right.calf
+    ) {
+      for (let j = first + 1; j < to; j += 3) b.p[j] = (b.p[j] ?? 0) * rig.legScale
+      pivot *= rig.legScale
+    }
     for (let i = (first / 3) * 4 + 3; i < b.colors.length; i += 4) b.colors[i] = material
     parts.push({ frame, from: first, to, pivot, ...(joint ? { joint } : {}) })
     first = to

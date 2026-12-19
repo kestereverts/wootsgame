@@ -15,6 +15,7 @@ type Rig = Pick<Awaited<ReturnType<typeof fleet>>, 'front' | 'back'>
 // Stations of the gold uprights in saloon.py, relative to the hinge.
 const forwardPoles = [-6.76, -5.757, -4.132, -2.458, -1.027]
 const aftPoles = [0.98, 2.132, 3.865, 5.362]
+const ankleHeight = 0.084
 const clamp = (x: number, limit = 1) => Math.max(-limit, Math.min(limit, x))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -69,6 +70,7 @@ class Foot {
   heading = 0
   stride = 0
   swing = 0
+  walking = 0
   floor = 0
   rear = 0
   aboard = 0
@@ -133,7 +135,7 @@ class Foot {
     this.tilt.copy(shoe.up)
     shoe.up.mulScalar(Math.cos(rock)).addScaled(shoe.back, Math.sin(rock))
     shoe.back.mulScalar(Math.cos(rock)).addScaled(this.tilt, -Math.sin(rock))
-    shoe.point(this.ankle, 0, 0.084, 0.044)
+    shoe.point(this.ankle, 0, ankleHeight, 0.044)
     this.centre.lerp(from.origin, end.origin, p)
     this.rear = mix(Number(current.z > 0), Number(target.z > 0), p)
     this.aboard = mix(Number(onboard(current)), Number(onboard(target)), p)
@@ -141,6 +143,7 @@ class Foot {
     this.heading = yaw + angle(Math.atan2(end.right.z, end.right.x) - yaw) * smooth(travel)
     this.floor = mix(from.origin.y, end.origin.y, p)
     this.swing = arc
+    this.walking = Math.max(next ? smooth((t - next.lift + 18) / 18) : 0, smooth((current.at + 18 - t) / 18))
     this.stride =
       (this.ankle.z - this.centre.z) * Math.cos(this.heading) -
       (this.ankle.x - this.centre.x) * Math.sin(this.heading)
@@ -187,10 +190,12 @@ export const thigh = 0.435,
 export class RiderRig {
   readonly path: Footprints
   readonly look: Look
+  readonly legScale: number
 
   constructor(r: Rider) {
     this.path = routeFor(r)
     this.look = dress(r)
+    this.legScale = 1 + (this.look.height - 1) * 0.38
   }
   readonly pelvis = new Frame()
   readonly coat = new Frame()
@@ -241,13 +246,14 @@ export class RiderRig {
       .copy(this.pelvis.back)
       .mulScalar(-1)
       .addScaled(this.pelvis.right, side * 0.137)
-    this.solve(foot.thigh, foot.calf, foot.ankle, thigh, shin, false)
+    this.solve(foot.thigh, foot.calf, foot.ankle, thigh * this.legScale, shin * this.legScale, false)
   }
 
   private reachLimit(foot: Foot, side: number) {
     const hip = this.pelvis.point(this.reach, side * 0.094, 0, 0)
     const end = foot.ankle
-    const vertical = (thigh + shin - 0.003) ** 2 - (hip.x - end.x) ** 2 - (hip.z - end.z) ** 2
+    const vertical =
+      ((thigh + shin) * this.legScale - 0.003) ** 2 - (hip.x - end.x) ** 2 - (hip.z - end.z) ** 2
     return end.y + Math.sqrt(Math.max(0, vertical)) - (hip.y - this.pelvis.origin.y)
   }
 
@@ -439,6 +445,8 @@ export class RiderRig {
     const phase = t / hz + look.phase
     const breathing = Math.sin(phase * 2.43)
     const walk = left.swing + right.swing
+    const walking = Math.max(left.walking, right.walking)
+    const atRest = baker ? 0 : (1 - walking) * (1 - sit)
     const shift = left.swing - right.swing
     const gait = baker
       ? clamp((right.stride - left.stride) * 3)
@@ -452,15 +460,20 @@ export class RiderRig {
     const cross = Math.cos(section - yaw),
       forward = Math.sin(section - yaw)
     const power = pitch + flinch * 0.137
+    const recoil = 0.047 * flinch
     const lean = power * cross - sway * forward
     const lateral = sway * cross + power * forward
-    const lift =
-      0.923 + (look.height - 1) * 0.32 + 0.011 * walk - 0.058 * flinch - 0.035 * brake - 0.016 * bracing
+    const slack = baker ? 0.011 : 0.005 + 0.00045 * look.lead
+    const neutral = ankleHeight + (thigh + shin) * this.legScale - slack
+    const lift = neutral + 0.011 * walk - 0.058 * flinch - 0.035 * brake - 0.016 * bracing
     const hip = pelvis.origin.lerp(left.centre, right.centre, 0.5)
     hip.y = (left.floor + right.floor) * 0.5 + lift
     pelvis.orient(yaw + 0.053 * gait, 0, 0.038 * shift)
-    hip.addScaled(pelvis.back, 0.045 + 0.244 * lean + 0.047 * flinch)
-    hip.addScaled(pelvis.right, shift * 0.037 - 0.28 * lateral + 0.004 * breathing)
+    hip.addScaled(pelvis.back, 0.045 - 0.012 * atRest + 0.244 * lean + recoil * cross)
+    hip.addScaled(
+      pelvis.right,
+      shift * 0.037 - 0.28 * lateral - recoil * forward + 0.004 * breathing + 0.004 * look.lead * atRest,
+    )
     const near = path.leaving ? path.standing - t : t - path.standing
     const sidestep = baker && (path.leaving || r.door === rearDoor)
     const tuck = sidestep ? smooth(-near / 24) * smooth((89 + near) / 26) : 0
@@ -509,7 +522,8 @@ export class RiderRig {
     const flex =
       -0.031 +
       breathing * 0.009 -
-      walk * 0.041 -
+      (baker ? walk * 0.041 : 0.026 * walking + 0.015 * walk) +
+      atRest * 0.004 * look.lead -
       0.421 * bend +
       lean * (1 - 0.37 * sit) +
       0.209 * path.yielding

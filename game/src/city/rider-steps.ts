@@ -77,11 +77,11 @@ function aisle(r: Rider) {
 class RiderSteps extends Footprints {
   private duration = 0
   private post = 0
-  private makeRoom = -Infinity
+  private makeRoom: number | undefined
 
   protected plan(r: Rider, roads: number, bus: BusView) {
     this.post = standingPost(r)
-    this.makeRoom = -Infinity
+    this.makeRoom = undefined
     const beat = 36 + ((r.seat * 7 + r.board * 5) % 8)
     const width = 0.085 + 0.004 * (r.seat % 4)
     const door = -doorZ(r.door)
@@ -247,7 +247,8 @@ class RiderSteps extends Footprints {
     }
     const rise = (bus.ticks - this.standing) / this.duration
     this.sitting = this.leaving ? 1 - smooth(rise) : smooth(rise)
-    this.yielding = smooth((bus.ticks - this.makeRoom) / 58) * smooth((this.standing + 4 - bus.ticks) / 21)
+    if (this.makeRoom !== undefined)
+      this.yielding = smooth((bus.ticks - this.makeRoom) / 58) * smooth((this.standing + 4 - bus.ticks) / 21)
   }
 }
 

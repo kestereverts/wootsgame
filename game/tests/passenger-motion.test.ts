@@ -2,11 +2,13 @@ import { expect, test } from 'bun:test'
 import { Entity, Vec3 } from 'playcanvas'
 import { footsteps } from '../src/audio/footsteps.ts'
 import { type FootContact, locate } from '../src/city/foot-contact.ts'
+import recording from '../src/city/line-10-v2.json'
 import { RiderRig } from '../src/city/rider-rig.ts'
 import { routeFor, seatX } from '../src/city/rider-steps.ts'
 import { halfWidth, rollAngle } from '../src/simulation/articulation.ts'
 import { Bus } from '../src/simulation/bus.ts'
 import { frontDoor, rearDoor, seatStation } from '../src/simulation/passengers.ts'
+import { Playback, readReplay } from '../src/simulation/replay.ts'
 import { elevation } from '../src/simulation/streets.ts'
 
 function board(number: number) {
@@ -48,6 +50,56 @@ function board(number: number) {
   pose(200)
   return { b, body, back, rider, pose }
 }
+
+test('Opening the bakery doors leaves the waiting line balanced through the first step', () => {
+  const replay = readReplay(recording)
+  const player = new Playback(replay)
+  const bus = new Bus()
+  bus.reset(replay.rules)
+  const frame = { front: new Entity(), back: new Entity() }
+  const line = bus.passengers.riders
+    .filter((r) => r.board === 0)
+    .map((r) => ({
+      rider: r,
+      body: new RiderRig(r),
+      seat: new Vec3(seatX(r.seat), r.seat > 24 ? 1.137 : 0.406, seatStation(r.seat)),
+      previous: new Vec3(),
+    }))
+  const shadows = { place() {}, submit() {} }
+  let maxYield = 0,
+    maxRecline = -Infinity,
+    maxJump = 0,
+    softest = 1
+  for (let tick = 1; tick <= 468; tick++) {
+    bus.step(player.input(bus.ticks))
+    if (tick !== 145 && (tick < 136 || tick % 4 !== 0)) continue
+    const roll = rollAngle * bus.kneel
+    for (const section of [frame.front, frame.back]) {
+      section.setLocalPosition(
+        bus.x + halfWidth * (Math.cos(roll) - 1),
+        elevation(bus.x, bus.z) + 0.32 - halfWidth * Math.sin(roll),
+        bus.z,
+      )
+      section.setLocalEulerAngles(0, 0, (-roll * 180) / Math.PI)
+    }
+    for (const { body, rider, seat, previous } of line) {
+      body.update(bus, rider, frame, seat, shadows)
+      maxYield = Math.max(maxYield, body.path.yielding)
+      maxRecline = Math.max(maxRecline, -body.coat.back.y)
+      if (tick === 144) {
+        previous.copy(body.head.origin)
+        for (const leg of [body.left, body.right]) softest = Math.min(softest, leg.thigh.up.dot(leg.calf.up))
+      }
+      if (tick === 145) maxJump = Math.max(maxJump, previous.distance(body.head.origin))
+    }
+  }
+  expect(bus.body.speed).toBe(0)
+  expect(bus.passengers.aboard).toBe(6)
+  expect(maxYield).toBe(0)
+  expect(maxRecline).toBeLessThan(0.02)
+  expect(maxJump).toBeLessThan(0.004)
+  expect(softest).toBeGreaterThan(Math.cos(0.35))
+})
 
 test('Both queues and the one-door terminus plan one threshold crossing per ticket', () => {
   const b = new Bus()
@@ -161,6 +213,11 @@ test('The fold-up pair leaves room on the pavement and queue order holds inside'
     avenue = at(2),
     terminus = at(3)
   const chest = (body: RiderRig) => body.coat.point(new Vec3(), 0, 0.29, 0)
+  const waiting = avenue(3, true, 84)
+  expect(waiting.sit).toBe(1)
+  expect(waiting.path.yielding).toBe(1)
+  expect(avenue(4, true, 84).path.yielding).toBe(0)
+  expect(avenue(3, true, 192).path.yielding).toBe(0)
   expect(chest(upper(14, false, 0)).distance(chest(upper(18, false, 0)))).toBeGreaterThan(0.45)
   expect(chest(avenue(13, false, 0)).distance(chest(avenue(17, false, 0)))).toBeGreaterThan(0.45)
   const aisle = avenue(3, true, 144)
