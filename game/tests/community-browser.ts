@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { time } from '../src/records.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { currentSpeedrun, fullSpeedrun, night } from './bangkok-route.ts'
 import { busReplay } from './bus-route.ts'
 import { keyboard } from './keyboard.ts'
 import { inspect, sceneReady } from './preview.ts'
@@ -38,7 +38,9 @@ await inspect(
     await page.locator('#submitScore').click()
     await page.locator('#viewBoard').waitFor()
     await capture('posted')
-    for (const replay of [archive, fullSpeedrun(), busReplay(), night]) {
+    const connected = currentSpeedrun()
+    const earlier = fullSpeedrun()
+    for (const replay of [archive, earlier, connected, busReplay(), night]) {
       const result = await submit({ name: 'Woot', replay })
       assert.equal(result.status(), 201)
     }
@@ -54,6 +56,17 @@ await inspect(
     for (const tab of ['bus', 'bangkok', 'speedrun', 'practice']) {
       await page.locator(`[data-event="${tab}"]`).click()
       await page.locator('#times li').first().waitFor()
+      if (tab === 'speedrun') {
+        assert.deepEqual(await page.locator('#times h3').allTextContents(), [
+          'Current version · v16',
+          'Older version · v13',
+        ])
+        assert.deepEqual(await page.locator('#times time').allTextContents(), [
+          time(connected.ticks),
+          time(earlier.ticks),
+        ])
+        assert.equal(await page.locator('#times li .controls').count(), 2)
+      }
     }
     await page.locator('#times button').first().click()
     await page.locator('#watching').waitFor()

@@ -11,7 +11,7 @@ import { lowerTime } from '../src/simulation/bus.ts'
 import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { elevation } from '../src/simulation/streets.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { currentNight, currentSpeedrun, fullSpeedrun } from './bangkok-route.ts'
 import { bakeryDrive, busReplay, speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 import { keyboard } from './keyboard.ts'
@@ -20,7 +20,8 @@ import { fieldRun } from './route.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const firstTwo = speedrunReplay(),
-  speedrun = fullSpeedrun(),
+  speedrun = currentSpeedrun(),
+  thirteenth = fullSpeedrun(),
   field = fieldRun(true, harvestRules),
   seventh = fullSpeedrun(firstTwo),
   savedSpeedrun = { ...speedrun, mode: 'campaign' },
@@ -132,29 +133,32 @@ await inspect(
     for (const [x, y, z, , scale] of planting().shadeTree)
       assert.ok(y + scale * barkBase <= elevation(x, z), 'Corniche bark must reach the pavement')
     await capture('handover')
-    await drive(bus)
+    await drive(practice)
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
-    assert.equal(await text('clock'), time(field.ticks + bus.ticks))
+    assert.equal(await text('clock'), time(field.ticks + practice.ticks))
     assert.ok(await page.locator('#results').isHidden())
     assert.equal(await stored(speedrun), null)
     assert.equal(await text('district'), 'Nana')
     await capture('night-handover')
-    await keyboard(page, night, true)
+    await keyboard(page, currentNight, true)
     await capture('speedrun-result')
     assert.equal(await text('resultTitle'), 'Speedrun complete')
     assert.match((await text('resultMode')) ?? '', /^Speedrun · Bangkok/)
     await page.locator('#splitSheet summary').click()
     assert.deepEqual(
       await page.locator('#stopTimes time').allTextContents(),
-      [...(bus.stops ?? []), ...(night.districts ?? [])].map(time),
+      [...(practice.stops ?? []), ...(currentNight.districts ?? [])].map(time),
     )
     await capture('speedrun-splits')
     await page.locator('#splitSheet summary').click()
     assert.equal(await text('resultTime'), time(speedrun.ticks))
     assert.equal(await text('cutTime'), time(field.ticks))
-    assert.equal(await text('finishTime'), time(bus.ticks))
-    assert.equal(await text('rideTime'), time(night.ticks))
-    assert.equal(await stored(night), null)
+    assert.equal(await text('finishTime'), time(practice.ticks))
+    assert.equal(await text('rideTime'), time(currentNight.ticks))
+    assert.equal(await stored(currentNight), null)
+    assert.equal(await stored(practice), null)
+    assert.equal(await stored(field), null)
+    assert.equal(await stored(thirteenth), null)
     assert.equal(key(speedrun), `woot.best.1.${speedrun.rules}.campaign.${speedrun.seed}`)
     assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
     assert.equal(await stored(bus), null)
@@ -181,11 +185,11 @@ await inspect(
         '\nWheat harvest ' +
         time(field.ticks) +
         ' · Line 10 ' +
-        time(bus.ticks) +
+        time(practice.ticks) +
         ' · Bangkok ' +
-        time(night.ticks) +
+        time(currentNight.ticks) +
         ' · Close passes ' +
-        night.passes,
+        currentNight.passes,
     )
     await click('home')
     await click('practice')
@@ -411,6 +415,10 @@ await inspect(
       k: key(sixth),
       r: { ...sixth, mode: 'campaign' },
     })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(thirteenth),
+      r: { ...thirteenth, mode: 'campaign' },
+    })
     await page.reload()
     await page.locator('#home').waitFor()
     await click('records')
@@ -487,6 +495,13 @@ await inspect(
     assert.equal(await text('resultTime'), time(seventh.ticks))
     await click('home')
     await click('records')
+    await click('watchSpeedrun13')
+    await page.evaluate((dt) => window.landscape.fire('update', dt), thirteenth.ticks / hz)
+    assert.equal(await text('resultTitle'), 'Replay complete')
+    assert.equal(await text('resultTime'), time(thirteenth.ticks))
+    assert.deepEqual(JSON.parse((await stored(thirteenth)) ?? 'null'), { ...thirteenth, mode: 'campaign' })
+    await click('home')
+    await click('records')
     await click('watchSpeedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
     await advance(field.ticks)
@@ -494,9 +509,9 @@ await inspect(
     await press('q')
     await advance(20 * hz)
     await capture('replay-bend')
-    await advance(bus.ticks - 20 * hz)
+    await advance(practice.ticks - 20 * hz)
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
-    await advance(night.ticks)
+    await advance(currentNight.ticks)
     assert.equal(await text('resultTitle'), 'Replay complete')
     assert.equal(await text('resultTime'), time(speedrun.ticks))
     assert.deepEqual(JSON.parse((await stored(speedrun)) ?? 'null'), savedSpeedrun)
@@ -536,8 +551,8 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v8, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
-      { speedrun: time(speedrun.ticks), line: time(bus.ticks), memory, drop: start.front - low.front },
+      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, earlier runs through v13, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      { speedrun: time(speedrun.ticks), line: time(practice.ticks), memory, drop: start.front - low.front },
     )
   },
   undefined,

@@ -23,6 +23,7 @@ import { originalRouteRules, routeRules } from './simulation/bus.ts'
 import {
   burstRules,
   curvedRules,
+  harvestRules,
   hz,
   parkedRules,
   shortBoostRules,
@@ -342,6 +343,7 @@ function game(
   }
   function refreshRecords() {
     earlier = new Map([
+      ['watchSpeedrun13', best('speedrun', harvestRules)],
       ['watchPractice12', best('practice', shortBoostRules)],
       ['watchSpeedrun12', best('speedrun', shortBoostRules)],
       ['watchPractice11', best('practice', burstRules)],
