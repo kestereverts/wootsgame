@@ -10,6 +10,7 @@ import {
   Vec3,
 } from 'playcanvas'
 import { PlanarRenderer } from 'playcanvas/scripts/esm/planar-renderer.mjs'
+import { deposits, iridescence, occlusion, specularFilter } from '../shaders/surfaces.ts'
 import {
   block,
   bridgeEnd,
@@ -48,6 +49,10 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 const fragmentWGSL =
   common +
   specular +
+  specularFilter +
+  deposits +
+  occlusion +
+  iridescence +
   vehicleLights +
   waterSlope +
   inlays +
@@ -95,6 +100,21 @@ fn waterMillimetres(road: vec2f, rut: f32, x: f32, cover: f32) -> f32 {
   let puddle = smoothstep(0.42, 0.825, 0.66 * land + 0.34 * hollows);
   let gutter = smoothstep(${kerb - 1.6},${kerb - 0.16}, x) + (1.0 - smoothstep(${halfMedian + 0.08},${halfMedian + 1.12}, x)) * smoothstep(0.0,${halfMedian}, x);
   return (0.083 + 0.22 * hollows + 0.23 * rut + 0.47 * gutter + 1.16 * puddle) * (1.0 - 0.9 * cover);
+}
+fn kerbFilm(road: vec2f, noV: f32, water: f32, span: vec2f, distortion: vec2f) -> vec3f {
+  let across = ${kerb} - abs(road.x);
+  if (water <= 0.001 || across > 2.4 || across < 0.24) { return vec3f(1.0); }
+  let along = road.y + gutterShift(road.x) + 1.65;
+  let id = floor(along / 53.0 + 0.5);
+  let seed = hash(vec2f(id, sign(road.x)));
+  let lengthwise = centre(along, 53.0) + (seed - 0.5) * 28.0 * min(abs(id), 1.0);
+  if (abs(lengthwise) > 2.0) { return vec3f(1.0); }
+  let eddy = noise2d(road * vec2f(3.1, 1.73)) - 0.5;
+  let q = vec2f(across - 0.86 - 0.39 * seed, lengthwise) + 0.31 * distortion;
+  let radius = length(vec2f(1.76 * q.x + 0.29 * q.y, 0.94 * q.y)) + 0.31 * eddy;
+  let film = (1.0 - smoothstep(0.61, 1.14, radius)) * water * (1.0 - smoothstep(0.05, 0.23, span.y));
+  let nm = 178.0 + 294.0 * radius + 68.0 * eddy + 57.0 * distortion.y;
+  return mix(vec3f(1.0), oilFilm(noV, nm), film);
 }
 fn reflectedStreet(p: vec3f, r: vec3f, rough: f32, d: f32) -> vec3f {
   let lens = mix(0.72, 2.1, smoothstep(1.0, 11.0, d));
@@ -159,15 +179,16 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   let roll = 1.0 - smoothstep(0.165, 0.318, abs(abs(lane) - 0.84 + 0.116 * bend.x));
   split *= 1.0 - smoothstep(8.0, 32.0, d);
   let aggregateRGB = textureSampleBias(aggregate, aggregateSampler, uv, -0.41).rgb;
-  let h = textureSampleBias(asphaltHeight, asphaltHeightSampler, uv, -0.5).r;
-  let grains = textureSampleBias(asphaltNormal, asphaltNormalSampler, uv, -0.48).xy * 2.0 - 1.0;
+  let h = textureSample(asphaltHeight, asphaltHeightSampler, uv).r;
+  let grains = textureSample(asphaltNormal, asphaltNormalSampler, uv).xy * 2.0 - 1.0;
   let dark = textureSampleBias(worn, wornSampler, road * vec2f(0.238, 0.147), -0.34).r;
-  let wornN = textureSampleBias(wearNormal, wearNormalSampler, road * vec2f(0.36, 0.241), -0.49).xy * 2.0 - 1.0;
+  let wornN = textureSample(wearNormal, wearNormalSampler, road * vec2f(0.36, 0.241)).xy * 2.0 - 1.0;
   let grit = textureSampleBias(worn, wornSampler, road * 0.97, -0.43).r;
   let flecks = clamp(0.53 + (h - 0.4) * 1.92 + (grit - 0.236) * 1.12 + 0.79 * (cracks.x - 0.349), 0.07, 1.32);
   let broad = noise2d(road * vec2f(1.47, 0.73));
   let wash = (dark - 0.28) * 0.78 + 0.17 * (broad - 0.5);
-  var slick = smoothstep(0.124, 0.874, depth + wash - 1.94 * (h - 0.4) - 0.21 * (cracks.y - 0.34));
+  let relief = 0.499 + 1.94 * (h - 0.4) + 0.21 * (cracks.y - 0.34);
+  var slick = layerFill(depth + wash, relief, 0.375);
   let filler = 1.0 - smoothstep(0.003, 0.026 + aa.x, abs(abs(lane) - 1.75 + 0.071 * (broad - 0.5)));
   let seam = mark(centre(p.z + 0.033 * (dark - 0.2) + step(0.0, lane) * 0.22, 29.3), 0.015, aa.y) * 0.65;
   let service = centre(p.z + floor(channel / 3.5) * 7.91, 41.0);
@@ -182,6 +203,7 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   slick = mix(slick, 0.411 + 0.288 * casting.z, drain);
   var wear = smoothstep(0.122, 0.412, 0.688 * h + grit * 0.413 - 0.089 * rut + 0.266 * (dark - 0.232) + 0.57 * (cracks.y - 0.338) - split * 0.17);
   let pigment = clamp(max(white, inner) * wear * (1.0 - 0.44 * filler), 0.0, 1.0);
+  slick *= 1.0 - 0.64 * pigment * (1.0 - layerFill(depth, relief + 0.42, 0.28));
   var bitumen = aggregateRGB * aggregateRGB * vec3f(0.156, 0.164, 0.174);
   bitumen *= mix(0.44, 1.53, flecks) * (1.0 - 0.19 * rut - 0.39 * repair - 0.135 * roll) * (1.0 - 0.57 * max(max(filler, seam), min(1.0, edgeTar)));
   bitumen *= (1.0 - 0.29 * slick) * (1.0 - 0.78 * split);
@@ -205,22 +227,32 @@ fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var rough = mix(0.431, 0.142, slick) + 0.061 * pigment + 0.147 * (0.54 - flecks) - 0.037 * roll;
   rough = clamp(rough + 0.049 * cover + 0.084 * cleared, 0.085, 0.568);
   rough = mix(rough, 0.362 - 0.148 * casting.z, drain);
+  let rock = (1.0 - slick) * (1.0 - drain) * (1.0 - pigment);
+  let unresolved = smoothstep(0.002, 0.024, max(aa.x, aa.y));
+  rough = filteredRoughness(rough, normalVariance(n) + unresolved * (0.00023 + 0.008 * rock * rock));
   diffuseN = mix(diffuseN, n, drain);
+  let cavities = rock * (1.0 - smoothstep(0.235, 0.50, h)) * close;
+  let open = 1.0 - cavities * 0.67;
+  let noV = saturate(dot(n, -ray));
+  let exposure = microShadow(noV, open);
+  let litGrain = microShadow(dot(diffuseN, normalize(toLamp(p))), open);
   let passing = movingLight(p, n, -ray, rough);
   let rail = railAt(p);
   let spot = ledWhite * headlight(p) * 2.12;
-  let lit = base * (pools(p, diffuseN, rail) + passing.radiance + spot * (1.12 - 0.46 * diffuseN.z));
+  let lit = base * (pools(p, diffuseN, rail) * (0.57 + 0.43 * litGrain) + passing.radiance + spot * (1.12 - 0.46 * diffuseN.z));
   let mirrored = reflect(ray, n);
   let reflection = reflectedStreet(p, mirrored, rough, d);
-  let grazing = oneMinus5(max(0.0, dot(n, -ray)));
+  let grazing = oneMinus5(noV);
   let fresnelWet = mix(0.0204 + 0.9796 * grazing, 0.241 + 0.59 * grazing, drain);
   let reflectivity = fresnelWet * mix(0.36, 0.94, slick) * (1.0 - 0.65 * pigment) * (1.0 - 0.46 * cover);
   let glint = lampGlint(p, n, -ray, mix(vec3f(0.021), vec3f(0.237, 0.215, 0.198), drain), rough);
-  var surface = mix(lit, reflection, reflectivity) + (glint + passing.glitter) * (0.42 + 0.47 * slick);
+  let oil = kerbFilm(road, noV, slick * close * (1.0 - pigment) * (1.0 - drain) * (1.0 - cleared), aa, bend);
+  let spec = exposure * oil;
+  var surface = mix(lit, reflection * oil, reflectivity * exposure) + (glint * litGrain + passing.glitter) * (0.42 + 0.47 * slick) * spec;
   let panels = paneReflection(p, mirrored, rough, 1.0, rail.a);
   let signs = signReflection(p, mirrored, rough);
-  surface += (panels * 3.2 + signs * 2.4) * reflectivity;
-  surface += reflection * (0.016 + 0.044 * slick) * (0.42 + 0.74 * flecks) * (1.0 - pigment * 0.44) * (1.0 - cover * 0.82);
+  surface += (panels * 3.2 + signs * 2.4) * reflectivity * spec;
+  surface += reflection * (0.016 + 0.044 * slick) * (0.42 + 0.74 * flecks) * (1.0 - pigment * 0.44) * (1.0 - cover * 0.82) * spec;
   let w = waves.w*waves.w*0.22+waves.z*0.034;
   if (w > 0.0) { surface += w*(passing.radiance + glowAt(p) + 0.23*overhead(p)); }
   surface += impact.y * impact.y * 0.034 * overhead(p);

@@ -28,6 +28,18 @@ import {
   scatterStep,
 } from './night.ts'
 import { normalizeOr, painted, painted3, painted4, radiance } from './numerics.ts'
+import {
+  brushedSpecular,
+  fibreSheen,
+  filteredRoughness,
+  layerFill,
+  microShadow,
+  normalVariance,
+  oilFilm,
+  slopeVariance,
+  specularVisibility,
+  thinScatter,
+} from './surfaces.ts'
 import { foliageSway, vergeSway } from './sway.ts'
 import { waterNormal } from './water-normal.ts'
 import { cropElevation, cropMasks, cropRoot, cropSeed, cropSquares, leafReach } from './wheat.ts'
@@ -35,6 +47,20 @@ import { grassSway, wheatBend, wheatWind } from './wind.ts'
 
 // Each export resolves its helpers together, so a shared dependency such as dawnWave appears once.
 const outputs = [
+  {
+    file: '../src/shaders/surfaces.generated.ts',
+    exports: {
+      specularFilterWGSL: { normalVariance, filteredRoughness },
+      slopeVarianceWGSL: { slopeVariance },
+      surfaceOcclusionWGSL: { specularVisibility, microShadow },
+      layersWGSL: { layerFill },
+      brushedWGSL: { brushedSpecular },
+      fabricWGSL: { fibreSheen, thinScatter },
+      oilWGSL: { oilFilm },
+    },
+    compact: true,
+    exactF32: true,
+  },
   {
     file: '../src/bangkok/water-normal.generated.ts',
     exports: { waterNormalWGSL: { waterNormal } },
