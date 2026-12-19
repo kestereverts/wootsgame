@@ -1,4 +1,12 @@
-import { type AppBase, BoundingBox, calculateNormals, Mesh, Vec3 } from 'playcanvas'
+import {
+  type AppBase,
+  BoundingBox,
+  calculateNormals,
+  Mesh,
+  SEMANTIC_NORMAL,
+  SEMANTIC_POSITION,
+  Vec3,
+} from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
 import { elevation, smooth } from '../simulation/streets.ts'
@@ -169,19 +177,36 @@ function meshCrowd(
   b: Batch,
 ) {
   const normals = calculateNormals(b.p, b.indices)
-  const vertices = new Float32Array(b.p.length)
-  const ns = new Float32Array(normals.length)
   const coords = new Float32Array(b.p)
   const indices = new Uint32Array(b.indices)
   const active = new Uint32Array(indices.length)
   const visible = figures.map(() => false)
   const model = new Mesh(app.graphicsDevice)
-  model.clear(true, false)
-  model.setPositions(vertices)
-  model.setNormals(ns)
+  model.clear(true, true)
+  model.setPositions(coords)
+  model.setNormals(normals)
   model.setColors32(b.colors)
   model.setIndices(b.indices)
   model.update()
+  // Mesh.update uploads the whole vertex buffer. Keep its non-interleaved
+  // storage and send only contiguous runs of visible poses via ranged unlock.
+  const buffer = model.vertexBuffer
+  const memory = buffer.lock()
+  const array = ArrayBuffer.isView(memory) ? memory.buffer : memory
+  const base = ArrayBuffer.isView(memory) ? memory.byteOffset : 0
+  const stream = (name: string) => {
+    const element = buffer.format.elements.find((e) => e.name === name)
+    if (element?.stride !== 12) throw new Error('Invalid crowd vertex layout')
+    return new Float32Array(array, base + element.offset, coords.length)
+  }
+  const vertices = stream(SEMANTIC_POSITION),
+    ns = stream(SEMANTIC_NORMAL)
+  function upload(start: number, end: number) {
+    const offset = start * Float32Array.BYTES_PER_ELEMENT
+    const bytes = (end - start) * Float32Array.BYTES_PER_ELEMENT
+    buffer.unlock(vertices.byteOffset - base + offset, bytes)
+    buffer.unlock(ns.byteOffset - base + offset, bytes)
+  }
   const entity = draw(app, 'Early shift', model, m.passengers, true)
   const mi = entity.render?.meshInstances[0]
   if (!mi) throw new Error('Empty passenger mesh')
@@ -267,20 +292,26 @@ function meshCrowd(
   }
   function update(poses: Pose[], run: BusView) {
     let changed = false
+    let first = -1
     for (let i = 0; i < figures.length; i++) {
       const p = figures[i],
         pose = poses[i]
       if (!p || !pose) continue
       const on = pose.y > -80 && Math.hypot(pose.x - run.x, pose.z - run.z) < 87
       if (on) {
+        if (first < 0) first = p.start
         if ('animate' in p) p.animate(coords, normals, vertices, ns)
         else rig(p, pose)
+      } else if (first >= 0) {
+        upload(first, p.start)
+        first = -1
       }
       if (visible[i] !== on) {
         changed = true
         visible[i] = on
       }
     }
+    if (first >= 0) upload(first, coords.length)
     if (changed) {
       count = 0
       let start = 0
@@ -289,15 +320,13 @@ function meshCrowd(
         if (visible[i]) for (let j = start; j < end; j++) active[count++] = indices[j] ?? 0
         start = end
       }
-      model.setIndices(active)
+      model.setIndices(active, count)
+      model.update(undefined, false)
+      const primitive = model.primitive[0]
+      if (primitive) primitive.count = count
     }
     bounds.center.set(run.x, elevation(run.x, run.z), run.z)
     mi?.setCustomAabb(bounds)
-    model.setPositions(vertices)
-    model.setNormals(ns)
-    model.update(undefined, false)
-    const primitive = model.primitive[0]
-    if (primitive) primitive.count = count
   }
   return { entity, update }
 }
@@ -367,17 +396,18 @@ function streetLife(people: Pose[], bus: BusView, shadows: Contacts) {
   }
 }
 
-export function crowd(
+export async function crowd(
   app: AppBase,
   m: CityLight,
   rig: Rig,
   run: BusView,
   occlusion: Contacts,
   bytes: ArrayBuffer,
+  next?: () => Promise<void>,
 ) {
   const b = new Batch()
   const head = readHead(bytes)
-  const riders = run.passengers.riders.map((r) => {
+  function makeRider(r: BusView['passengers']['riders'][number]) {
     const chair = rig.model.findByName(`Seat ${String(r.seat).padStart(2, '0')}`)
     if (!chair) throw new Error('Unassigned seat')
     const seat = chair.getLocalPosition().clone()
@@ -390,7 +420,12 @@ export function crowd(
       body,
       figure: passengerModel(b, head, body),
     }
-  })
+  }
+  const riders: ReturnType<typeof makeRider>[] = []
+  for (const r of run.passengers.riders) {
+    riders.push(makeRider(r))
+    if (next && riders.length % 4 === 0) await next()
+  }
   const baker = riders.find((item) => isBaker(item.r))?.body
   if (!baker) throw new Error('Missing early shift worker')
   const pavement = Array.from({ length: 11 }, stance)

@@ -88,7 +88,7 @@ export async function buildCity(
     const rail = railway(city, signs, service)
     const occlusion = contacts(app, detail)
     if (background) await background()
-    const passengers = crowd(app, light, bus, service, occlusion, face)
+    const passengers = await crowd(app, light, bus, service, occlusion, face, background)
     if (background) await background()
     const traffic = services(city, service, occlusion)
     await next()

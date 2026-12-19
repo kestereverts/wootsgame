@@ -21,6 +21,7 @@ export abstract class Footprints {
   time = 0
   seat = 0
   sitting = 0
+  yielding = 0
   standing = 0
   approaching = 0
   passedBend = 0
@@ -40,7 +41,7 @@ export abstract class Footprints {
     this.prints.push({ at, lift, side, support, x, z, h })
   }
 
-  protected abstract plan(r: Rider, roads: number): void
+  protected abstract plan(r: Rider, roads: number, bus: BusView): void
   protected abstract sample(bus: BusView, r: Rider): void
 
   update(bus: BusView, r: Rider) {
@@ -70,11 +71,12 @@ export abstract class Footprints {
       this.standing = this.leaving ? r.start - r.walk : r.end + r.walk
       const roads = r.gap > 0.56 ? Math.max(1, Math.round((r.gap - 0.12) / 0.51)) : 0
       this.prints.length = 0
-      this.plan(r, roads)
+      this.plan(r, roads, bus)
     }
     this.time = t
     this.seat = 0
     this.sitting = 0
+    this.yielding = 0
     this.approaching = this.leaving ? 1 : 0
     this.passedBend = 0
     this.sample(bus, r)

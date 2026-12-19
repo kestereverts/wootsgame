@@ -65,28 +65,30 @@ function aisle(r: Rider) {
     const around = targetZ + (poleRow ? 0.158 : 0)
     point(turn * 0.282, around, turn * (sign > 0 ? 2.03 : 0.99), 0.053)
     if (Math.abs(targetX) > 0.8) point(turn * 0.665, around, turn * 1.306, 0.036)
-    point(targetX - turn * 0.077, inner ? around : targetZ, turn * 0.47, 0.066)
+    if (r.event !== r.leave) point(targetX - turn * 0.077, inner ? around : targetZ, turn * 0.47, 0.066)
   }
   const h = post ? -2.53 + 0.106 * r.board : facing(r.seat)
   const width = post ? 0.137 : inner ? 0.141 : 0.101
   point(targetX, targetZ, h, width)
   point(targetX, targetZ, h, width)
-  return route
+  return { route, steps }
 }
 
 class RiderSteps extends Footprints {
   private duration = 0
   private post = 0
+  private makeRoom = -Infinity
 
-  protected plan(r: Rider, roads: number) {
+  protected plan(r: Rider, roads: number, bus: BusView) {
     this.post = standingPost(r)
+    this.makeRoom = -Infinity
     const beat = 36 + ((r.seat * 7 + r.board * 5) % 8)
     const width = 0.085 + 0.004 * (r.seat % 4)
     const door = -doorZ(r.door)
     const front = r.door === frontDoor
     const sign = front ? 1 : -1
     const duration = r.end - r.start
-    const path = r.event < 0 ? [] : aisle(r)
+    const { route: path, steps } = r.event < 0 ? { route: [], steps: 0 } : aisle(r)
     const pause = Math.min(60 + ((r.seat * 11) % 23), Math.round(r.walk * 0.29))
     this.duration = this.post ? 0 : pause
     const step = (at: number, side: number, target: Landing, h: number) => {
@@ -97,7 +99,8 @@ class RiderSteps extends Footprints {
     }
     if (!this.leaving) {
       const facing = -across + 0.176 * Math.sin(r.seat * 3.47 + r.rank)
-      const waitX = r.pavement + (r.seat % 3) * 0.071
+      // The fold-up seats and their neighbours share a queue rank pair at the same entrance.
+      const waitX = r.pavement + (r.seat % 3) * 0.071 + (r.seat === 17 || r.seat === 18 ? 0.61 : 0)
       const waitZ = -r.waiting + (r.seat % 4) * 0.034
       for (const side of [-1, 1])
         this.add(
@@ -153,12 +156,36 @@ class RiderSteps extends Footprints {
       return
     }
 
+    // Work back from the reserved crossing. Once in the common aisle, riders
+    // cover the same distance in the same time, regardless of their seat.
     const last = path.length - 1
-    const end = path[last]
-    if (!end) throw new Error('Empty passenger route')
+    const end = path[last],
+      entry = path[steps]
+    if (!end || !entry) throw new Error('Empty passenger route')
+    const finish = r.start - 10
+    const sideSteps = last - 1 - steps
+    const transit = Math.round(29 + Math.abs(entry.z - door) * 52)
+    if (this.post) this.standing = Math.max(this.standing, finish - transit - sideSteps * 34)
+    const windowSeat = r.seat % 4 === 2 ? r.seat - 1 : r.seat % 4 === 3 ? r.seat + 1 : 0
+    if (!this.post && r.seat <= 16 && windowSeat) {
+      const neighbor = bus.passengers.riders.find(
+        (other) =>
+          other.seat === windowSeat &&
+          other.leave === r.leave &&
+          other.door === r.door &&
+          other.start < r.start,
+      )
+      if (neighbor) {
+        this.makeRoom = neighbor.start - neighbor.walk
+        const acrossRow = neighbor.start - 10 - transit
+        this.standing = Math.max(this.standing, acrossRow - 12)
+        this.duration = Math.min(this.duration, 51)
+      }
+    } else if (!this.post && r.seat <= 16) this.duration = Math.min(this.duration, 53)
     for (const side of [-1, 1]) step(-Infinity, side, end, end.h)
     const begin = this.standing + this.duration
-    const finish = r.start - 10
+    const join = Math.max(begin + sideSteps * 17, finish - transit)
+    const corner = finish - 29
     let h = end.h
     const first = last % 2 ? 1 : -1
     for (let i = last - 2; i >= 0; i--) {
@@ -174,7 +201,11 @@ class RiderSteps extends Footprints {
             ? -Math.sign(p.x) * 1.02
             : p.h + Math.PI
       h += Math.max(-1.41, Math.min(1.41, angle(desired - h)))
-      step(begin + Math.round(((finish - begin) * (last - 1 - i)) / last), side, p, h)
+      const time =
+        i >= steps
+          ? begin + ((join - begin) * (last - 1 - i)) / sideSteps
+          : corner - ((corner - join) * i) / steps
+      step(Math.round(time), side, p, h)
     }
     this.add(finish, first, 'floor', 0.676, door + first * width - sign * 0.117, across - sign * 0.156)
     const tick = (i: number) => finish + Math.round(((duration + 10) * i) / (roads + 2))
@@ -216,6 +247,7 @@ class RiderSteps extends Footprints {
     }
     const rise = (bus.ticks - this.standing) / this.duration
     this.sitting = this.leaving ? 1 - smooth(rise) : smooth(rise)
+    this.yielding = smooth((bus.ticks - this.makeRoom) / 58) * smooth((this.standing + 4 - bus.ticks) / 21)
   }
 }
 

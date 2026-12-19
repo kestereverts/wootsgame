@@ -506,7 +506,13 @@ export class RiderRig {
       : 0.4 * (1 + Math.sin(phase * 1.231))
     const nod = Math.sin(phase * 1.15)
     const rollTorso = mix(lateral * 0.93, baker ? -clamp(sideG * 0.593, 0.18) : lateral * 0.768, sit)
-    const flex = -0.031 + breathing * 0.009 - walk * 0.041 - 0.421 * bend + lean * (1 - 0.37 * sit)
+    const flex =
+      -0.031 +
+      breathing * 0.009 -
+      walk * 0.041 -
+      0.421 * bend +
+      lean * (1 - 0.37 * sit) +
+      0.209 * path.yielding
     const chest = yaw - 0.081 * gait + (baker ? 0.089 * this.grip : 0.037 * nod) - 0.119 * fold
     coat.origin.copy(hip)
     coat.orient(chest, flex, rollTorso - 0.037 * shift)

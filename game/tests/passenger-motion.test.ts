@@ -141,3 +141,36 @@ test('A crowded frame produces one supported cue per landing and no pause or see
   advance(250)
   expect(sounds).toHaveLength(count)
 })
+
+test('The fold-up pair leaves room on the pavement and queue order holds inside', () => {
+  function at(stop: number) {
+    const bus = new Bus()
+    bus.stop = stop
+    bus.passengers.queue(stop, frontDoor | rearDoor, 4000, 96, 60, 8, 0, 0, 0, 0.145, 0.145)
+    const frame = { front: new Entity(), back: new Entity() }
+    return (seat: number, leaving: boolean, offset: number) => {
+      const r = bus.passengers.riders.find((p) => p.seat === seat && (leaving ? p.leave : p.board) === stop)
+      if (!r) throw new Error('Missing fixture')
+      const body = new RiderRig(r)
+      bus.ticks = 4000 + offset
+      body.update(bus, r, frame, new Vec3(seatX(seat), 0.406, seatStation(seat)), { place() {}, submit() {} })
+      return body
+    }
+  }
+  const upper = at(1),
+    avenue = at(2),
+    terminus = at(3)
+  const chest = (body: RiderRig) => body.coat.point(new Vec3(), 0, 0.29, 0)
+  expect(chest(upper(14, false, 0)).distance(chest(upper(18, false, 0)))).toBeGreaterThan(0.45)
+  expect(chest(avenue(13, false, 0)).distance(chest(avenue(17, false, 0)))).toBeGreaterThan(0.45)
+  const aisle = avenue(3, true, 144)
+  const outside = avenue(4, true, 144)
+  expect(aisle.sit).toBeGreaterThan(0.7)
+  expect(aisle.head.origin.distance(chest(outside))).toBeGreaterThan(0.3)
+  for (const t of [378, 462, 532, 546]) {
+    const leader = chest(terminus(16, true, t)),
+      follower = chest(terminus(14, true, t))
+    expect(leader.distance(follower)).toBeGreaterThan(0.45)
+    if (t >= 462) expect(leader.z).toBeGreaterThan(follower.z)
+  }
+})
