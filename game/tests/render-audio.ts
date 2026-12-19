@@ -1,13 +1,15 @@
 import { mixer } from '../src/audio/mix.ts'
+import type { Rendering } from '../src/audio/spatial.ts'
 import type { Place } from '../src/audio/voices.ts'
 import night from '../src/bangkok/night-v5.json'
 import service from '../src/city/line-10-v2.json'
 import { defaultLevels, type Settings } from '../src/records.ts'
+import { Brake } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { Journey, Playback, readReplay } from '../src/simulation/replay.ts'
 import harvest from './fixtures/harvest-v1.json'
 
-type Options = { place: Place; seconds: number; music: boolean; cab: boolean }
+type Options = { place: Place; seconds: number; music: boolean; cab: boolean; overtake?: Rendering }
 declare global {
   interface Window {
     renderAudio: (options: Options) => Promise<{ peak: number; rms: number; width: number; samples: number }>
@@ -15,11 +17,12 @@ declare global {
   }
 }
 
-window.renderAudio = async ({ place, seconds, music, cab }) => {
+window.renderAudio = async ({ place, seconds, music, cab, overtake }) => {
   const trace = readReplay(place === 'field' ? harvest : place === 'city' ? service : night)
   const playback = new Playback(trace)
   const run = new Journey()
-  run.reset(trace.mode, trace.seed, trace.rules)
+  if (overtake) run.reset('bangkok', trace.seed)
+  else run.reset(trace.mode, trace.seed, trace.rules)
   const settings: Settings = {
     sound: true,
     vehicles: true,
@@ -30,10 +33,10 @@ window.renderAudio = async ({ place, seconds, music, cab }) => {
     quality: 'high',
   }
   const rate = 48000
-  const duration = Math.min(seconds || Infinity, trace.ticks / hz)
+  const duration = overtake ? 5.6 : Math.min(seconds || Infinity, trace.ticks / hz)
   const context = new OfflineAudioContext(2, Math.ceil(duration * rate), rate)
   async function decode(file: string) {
-    const response = await fetch(file)
+    const response = await fetch(`./audio/${file}`)
     if (!response.ok) throw new Error(file)
     return { buffer: await context.decodeAudioData(await response.arrayBuffer()) }
   }
@@ -44,7 +47,7 @@ window.renderAudio = async ({ place, seconds, music, cab }) => {
     decode(`${place}-air.mp3`),
   ])
   const samples = { start, shared, local, air }
-  const mix = mixer(context, { field: samples, city: samples, bangkok: samples })
+  const mix = mixer(context, { field: samples, city: samples, bangkok: samples }, undefined, overtake)
   if (music) {
     const score = context.createBufferSource()
     score.buffer = (await decode(`${place}.mp3`)).buffer
@@ -55,7 +58,7 @@ window.renderAudio = async ({ place, seconds, music, cab }) => {
   let command = 0
   for (let frame = 0; frame < duration * 60; frame++) {
     for (let i = 0; i < 2 && !run.finished; i++) {
-      command = playback.input(run.ticks)
+      command = overtake ? Brake : playback.input(run.ticks)
       run.step(command)
     }
     mix.update(
@@ -64,7 +67,7 @@ window.renderAudio = async ({ place, seconds, music, cab }) => {
       settings,
       'playing',
       run.inCity ? run.bus : null,
-      cab ? 'cab' : 'chase',
+      cab || overtake ? 'cab' : 'chase',
       run.leg === 'bangkok' ? run.ride : null,
       command,
     )

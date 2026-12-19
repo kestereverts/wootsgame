@@ -143,7 +143,8 @@ function session(
   initial?: ReturnType<typeof fetchBank>,
 ) {
   const sounds = library(context, signal, initial)
-  const mix = mixer(context, sounds.banks, listener)
+  const headphones = new URLSearchParams(location.search).get('audio') === 'hrtf'
+  const mix = mixer(context, sounds.banks, listener, headphones ? 'hrtf' : 'stereo')
   const score = soundtrack(context, mix.music)
   let place: Place | undefined
   function destroy() {
@@ -236,6 +237,7 @@ export function audio(enabled: boolean) {
     destroy,
     update,
     start: () => player?.mix.reset(),
+    seek: () => player?.mix.reset(true),
     preview: () => player?.mix.preview(),
     press: (back: boolean) => player?.mix.press(back),
     prepare: (place: Place) => player?.prepare(place),

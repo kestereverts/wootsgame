@@ -603,5 +603,38 @@
     "start": 4.8,
     "frames": 635040,
     "gain": 4.4097762
+  },
+  "queue": {
+    "name": "Small Crowd Walla",
+    "author": "IENBA",
+    "origin": "https://freesound.org/people/IENBA/sounds/653920/",
+    "url": "https://cdn.freesound.org/previews/653/653920_9616576-hq.mp3",
+    "usage": "CC0-1.0",
+    "sha256": "a953c2ea3d550382154ca899fb027822b7436d0bb673575bde5443631339e836",
+    "start": 3.2,
+    "frames": 335160,
+    "gain": 4
+  },
+  "scooter": {
+    "name": "Gilera Runner 2007 revs backfire cold idle",
+    "author": "lovretta",
+    "origin": "https://freesound.org/people/lovretta/sounds/140384/",
+    "url": "https://cdn.freesound.org/previews/140/140384_581937-hq.mp3",
+    "usage": "CC0-1.0",
+    "sha256": "02ec9988e29cf93d3ef2b5a7a8115fec3db03cf67dfb02f4e5d50b5af8dda352",
+    "start": 46,
+    "frames": 198450,
+    "gain": 1.5
+  },
+  "tile": {
+    "name": "Footsteps On Tile",
+    "author": "IENBA",
+    "origin": "https://freesound.org/people/IENBA/sounds/834027/",
+    "url": "https://cdn.freesound.org/previews/834/834027_9616576-hq.mp3",
+    "usage": "CC0-1.0",
+    "sha256": "3912d47e76e0544cb7bd386a79a9dd528feec63ff5aa5ae638cc8a7d5b969ec6",
+    "start": 0.88,
+    "frames": 17199,
+    "gain": 12
   }
 }

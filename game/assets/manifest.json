@@ -1,12 +1,12 @@
 {
   "version": 5,
   "audioInputs": {
-    "cues.json": "387b60ad7243710c667f2c7cb571e8b63a6dba70651f6a3139a800087be8fb77",
-    "effects.py": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+    "cues.json": "2611a81a248eba3281c5b60055adddddadb5ea3fc8a95b9489234f5ea323db7d",
+    "effects.py": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
     "gutland.py": "b6cb1b8d5fc7034d37c021195c852e4c6327acfad9f4c82dbb68c04460b7778e",
     "line10.py": "debbbd3386568caddfecd3db81b5c059f7478c649b76c82f5505a6d677b2ee9f",
-    "locations.flac": "1fbf3612fe50b9271117ae5a0bec19607037e7504f848ae5ff2d6db983015947",
-    "locations.json": "5c4993198c6ad6aa5fcbab46fa5321f35c9d36e174ff31879cadb5ce16b444be",
+    "locations.flac": "8406a8d6066294542fd69cf9296c18004dd17438d72289f5999586b1603dba50",
+    "locations.json": "7e9b749c29d8d91538df4a84ae9d95ab7992063562e754fe945a7eea32cf5c24",
     "monsoon.py": "12aed1c932eb87c8e7eef2e39e90af7ff19ccff730b0c5709040ae03d04eb789",
     "orchestra.py": "ac20a9e753bd025bfd0f7a1996c743693d50333d10ec3ef6463afaa81d29c3e7",
     "players.flac": "12c8440bbbf3ae556626ca1b491ef8c1e13d4b1868f5cf33fc332901fdb7ffde",
@@ -823,7 +823,7 @@
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/start.flac",
@@ -832,7 +832,7 @@
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/shared.flac",
@@ -841,34 +841,34 @@
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/field.flac",
-      "sha256": "30ee6c67ebeeb3b2f1e3f5928d3f2482623042e72ea7f0a8e1ac478aa65d1dd1",
-      "bytes": 2565603
+      "sha256": "589f25434219bf1405f6f47e3d0de055d4e329617a1fe221e531c2163de13027",
+      "bytes": 2728726
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/city.flac",
-      "sha256": "4d2165454d1f2a2bcfa25d409571cb787306218aed129abaa28f82feb98dfa09",
-      "bytes": 1102922
+      "sha256": "4efb278b5a49692ed7e23f8ef943c623503a3dde4f16148397a3c23ba4c44d32",
+      "bytes": 1557914
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/bangkok.flac",
-      "sha256": "e75046786811e87ff1c3b0384ea02bf51a2d02f3b98aa79b19a7ff9b95cfb71b",
-      "bytes": 2443935
+      "sha256": "c2e7cce9cb3f9611ca52b7afce8c916fe631333638f1250d093cfece930ae88f",
+      "bytes": 2630586
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/field-air.mp3",
@@ -877,7 +877,7 @@
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/city-air.mp3",
@@ -886,7 +886,7 @@
     },
     {
       "source": "assets/audio/effects.py",
-      "sourceSha256": "df6d23b47c877cc0b9de6a5e7898d88e9063feeb7c5fc1c5104b0dd83078a768",
+      "sourceSha256": "72f6266fe0f87b2daa8f0d423ba6888d5e99ede22acffba9527bd70362c5c54e",
       "origin": "Field recordings from Freesound and synthesized effects",
       "usage": "Original work with CC0-1.0 samples, see assets/audio/README.md",
       "export": "public/audio/bangkok-air.mp3",

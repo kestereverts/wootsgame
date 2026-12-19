@@ -32,17 +32,23 @@ const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage()
   await page.route('https://audio.test/**', (route) => {
-    const file = new URL(route.request().url()).pathname.slice(1)
+    const file = new URL(route.request().url()).pathname.slice(1).replace(/^audio\//, '')
     if (!file) return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
     if (!/^[\w-]+\.(?:mp3|flac)$/.test(file)) return route.abort()
     return route.fulfill({ path: join('public/audio', file) })
   })
   await page.goto('https://audio.test/')
   await page.addScriptTag({ content: await entry.text() })
-  for (const place of ['field', 'city', 'bangkok'] as const) {
-    if (process.argv[2] && process.argv[2] !== place) continue
-    const result = await page.evaluate((params) => window.renderAudio(params), { place, music, seconds, cab })
-    console.log(place, result)
+  const trials =
+    process.argv[2] === 'overtake' ? (['stereo', 'hrtf'] as const) : (['field', 'city', 'bangkok'] as const)
+  for (const trial of trials) {
+    const options =
+      trial === 'stereo' || trial === 'hrtf'
+        ? { place: 'bangkok' as const, music, seconds, cab, overtake: trial }
+        : { place: trial, music, seconds, cab }
+    if (!('overtake' in options) && process.argv[2] && process.argv[2] !== trial) continue
+    const result = await page.evaluate((params) => window.renderAudio(params), options)
+    console.log(trial, result)
     assert.ok(result.peak < 1 && result.rms > 0.008 && result.width > 0.01)
     if (!captures) continue
     mkdirSync(captures, { recursive: true })
@@ -50,7 +56,7 @@ try {
     for (let i = 0; i < result.samples; i += 48000 * 4) {
       parts.push(Buffer.from(await page.evaluate((start) => window.pcm(start), i), 'base64'))
     }
-    writeFileSync(join(captures, `${place}.wav`), Buffer.concat(parts))
+    writeFileSync(join(captures, `${trial}.wav`), Buffer.concat(parts))
   }
 } finally {
   await browser.close()

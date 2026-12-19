@@ -2,22 +2,35 @@ import type { BusCamera } from '../city/cameras.ts'
 import { mixLevels, type Settings } from '../records.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import type { BusView } from '../simulation/bus.ts'
-import type { View } from '../simulation/harvest.ts'
+import { hz, type View } from '../simulation/harvest.ts'
+import { elevation } from '../simulation/streets.ts'
 import { shelter } from '../simulation/water.ts'
 import { ride } from './bangkok.ts'
 import { service } from './city.ts'
 import { type Listener, unit } from './drive.ts'
 import { harvest } from './field.ts'
+import type { Rendering } from './spatial.ts'
+import { streetSound } from './streets.ts'
 import { cues, filter, gain, inside, output, type Place, type Sounds, smooth, stage } from './voices.ts'
 
 export type PlaybackState = 'menu' | 'playing' | 'paused' | 'results'
 export type Library = Record<Place, Sounds>
 
-function scene(bus: AudioNode, sounds: Library, place: Place, seed: string, listener?: Listener) {
-  const room = stage(bus, sounds[place], place, seed, listener)
+function scene(
+  output: AudioNode,
+  sounds: Library,
+  place: Place,
+  seed: string,
+  listener: Listener | undefined,
+  rendering: Rendering,
+  seek: boolean,
+) {
+  const room = stage(output, sounds[place], place, seed, listener, rendering)
+  const street = place === 'city' ? streetSound(room.ear) : null
   const farm = place === 'field' ? harvest(room) : null
-  const city = place === 'city' ? service(room) : null
+  const city = street ? service(room, street) : null
   const avenue = place === 'bangkok' ? ride(room) : null
+  let first = true
   function update(
     t: number,
     run: View,
@@ -28,11 +41,31 @@ function scene(bus: AudioNode, sounds: Library, place: Place, seed: string, list
     input: number,
     settings: Settings,
   ) {
-    const roof = bike ? shelter(bike.s) : 0
     const playing = state === 'playing'
-    room.perspective(t, camera, playing, state === 'menu', roof, bus?.door ?? 0, settings)
-    if (!playing) return 0
     const cab = inside(camera)
+    const ticks = bike?.ticks ?? bus?.ticks ?? run.ticks
+    const prime = playing && first && (seek || ticks > 0.2 * hz)
+    const ear = room.ear
+    if (bike) {
+      ear.track(listener, camera, ticks, bike.x, 1.53, -bike.s - 0.76, bike.bike.heading)
+    } else if (bus && street) {
+      const h = camera === 'saloon' ? bus.body.tail : bus.body.h
+      const ahead = camera === 'saloon' ? -4 : 9
+      ear.track(
+        listener,
+        camera,
+        ticks,
+        bus.x + ahead * Math.sin(h),
+        elevation(bus.x, bus.z) + 1.9,
+        bus.z - ahead * Math.cos(h),
+        h,
+      )
+      street.update(bus, cab)
+    } else ear.track(listener, camera, ticks, run.x, 3.28 + run.suspension.lift, run.z, run.heading)
+    const roof = bike ? shelter(bike.s) : 0
+    room.perspective(t, camera, playing, state === 'menu', roof, street?.opening ?? 0, settings, prime)
+    if (!playing) return 0
+    first = false
     if (bike && avenue) return avenue(t, bike, input, cab, roof)
     if (bus && city) city(t, bus, input, cab)
     else farm?.(t, run, input, cab)
@@ -41,7 +74,12 @@ function scene(bus: AudioNode, sounds: Library, place: Place, seed: string, list
   return { place, update, stop: room.stop }
 }
 
-export function mixer(context: BaseAudioContext, sounds: Library, listener?: Listener) {
+export function mixer(
+  context: BaseAudioContext,
+  sounds: Library,
+  listener?: Listener,
+  rendering: Rendering = 'stereo',
+) {
   const { master, bus } = output(context)
   const score = gain(bus)
   const music = filter(score, 'lowpass', 17000)
@@ -69,7 +107,11 @@ export function mixer(context: BaseAudioContext, sounds: Library, listener?: Lis
     previewEnd = t + 0.66
     sample?.stop(previewEnd + 0.26)
   }
-  function reset() {
+  let seeking = false
+  function reset(seek = false) {
+    seeking = seek
+    if (sample && context.currentTime < previewEnd) sample.stop(context.currentTime + 0.052)
+    sample = undefined
     previewEnd = -Infinity
     current?.stop(context.currentTime)
     current = undefined
@@ -89,7 +131,8 @@ export function mixer(context: BaseAudioContext, sounds: Library, listener?: Lis
     const place = bike ? 'bangkok' : city ? 'city' : 'field'
     if (current?.place !== place) {
       current?.stop(t)
-      current = scene(bus, sounds, place, run.seed, listener)
+      current = scene(bus, sounds, place, run.seed, listener, rendering, seeking)
+      seeking = false
     }
     const warning = current.update(t, run, city, bike, state, camera, input, settings)
     const pause = state === 'paused'
