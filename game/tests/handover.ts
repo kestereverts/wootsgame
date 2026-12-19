@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
 import { text } from '../src/text.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { currentNight, currentSpeedrun } from './bangkok-route.ts'
 import { checkLowPace, checkStalls } from './pace.ts'
 import { inspect, trackMemory } from './preview.ts'
 
-const trace = fullSpeedrun()
+const trace = currentSpeedrun()
 const quality = process.argv[2] ?? 'high'
 assert.ok(['low', 'medium', 'high'].includes(quality))
 const checkPace = checkLowPace(quality)
@@ -186,7 +186,7 @@ await inspect(
           resident,
         }
       },
-      { at, hz, busEnd: trace.ticks - night.ticks, full, quality },
+      { at, hz, busEnd: trace.ticks - currentNight.ticks, full, quality },
     )
     console.log(JSON.stringify({ ...stats, peak: await finishMemory() }, null, 2))
     assert.ok(stats.generation.background > 0)
@@ -211,8 +211,11 @@ await inspect(
     if (full) {
       assert.equal(await page.locator('#resultTime').textContent(), time(trace.ticks))
       assert.equal(await page.locator('#cutTime').textContent(), time(at))
-      assert.equal(await page.locator('#finishTime').textContent(), time(trace.ticks - night.ticks - at))
-      assert.equal(await page.locator('#rideTime').textContent(), time(night.ticks))
+      assert.equal(
+        await page.locator('#finishTime').textContent(),
+        time(trace.ticks - currentNight.ticks - at),
+      )
+      assert.equal(await page.locator('#rideTime').textContent(), time(currentNight.ticks))
       const t = text('en')
       assert.equal(
         await page.locator('#rideStats').textContent(),

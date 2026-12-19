@@ -11,11 +11,19 @@ import { Bus, lowerTime } from '../src/simulation/bus.ts'
 import { Brake, command, Header, Recover } from '../src/simulation/commands.ts'
 import { frontDoor, rearDoor } from '../src/simulation/passengers.ts'
 import { speedrunSeed } from '../src/simulation/random.ts'
-import { currentRules, Journey, supportsReplay } from '../src/simulation/replay.ts'
+import { currentRules, Journey, readReplay, supportsReplay } from '../src/simulation/replay.ts'
 import { offset, roadDistance, stops } from '../src/simulation/streets.ts'
-import { bakeryDrive } from './bus-route.ts'
+import { bakeryDrive, busReplay } from './bus-route.ts'
 
-test('Only current Line 10 practice starts upstream. Both earlier services retain their parked starts.', () => {
+test('Both streets serve the four revised approaches with digital controls and no collisions', () => {
+  for (const boulevard of [false, true]) {
+    const replay = busReplay(boulevard, 0, approachRules)
+    expect(replay.stops).toEqual(boulevard ? [1748, 7066, 19932, 31436] : [1748, 7066, 17997, 29064])
+    expect(readReplay(replay)).toEqual(replay)
+  }
+})
+
+test('Current Line 10 and speedruns start upstream. Earlier services retain their parked starts.', () => {
   const run = new Journey()
   expect(currentRules('bus')).toBe(15)
   for (const version of [2, 3]) {
@@ -30,6 +38,9 @@ test('Only current Line 10 practice starts upstream. Both earlier services retai
   }
   run.reset('speedrun', speedrunSeed, 13)
   expect(run.bus.version).toBe(3)
+  run.reset('speedrun', speedrunSeed)
+  expect(run.bus.version).toBe(approachRules)
+  expect(run.bus.along).toBe(-34)
   expect(supportsReplay('bus', 14)).toBe(false)
   expect(supportsReplay('bus', 15)).toBe(true)
   run.reset('bus', speedrunSeed)

@@ -1,10 +1,10 @@
-import type { approachRules } from '../src/simulation/approaches.ts'
+import { approachRules } from '../src/simulation/approaches.ts'
 import { angle, brakeRate } from '../src/simulation/articulation.ts'
 import { Bus, signalState, signalZ } from '../src/simulation/bus.ts'
 import { Brake, command, Header, Pipe } from '../src/simulation/commands.ts'
-import { hz, rules, taperedRules } from '../src/simulation/harvest.ts'
+import { harvestRules, hz, rules, taperedRules } from '../src/simulation/harvest.ts'
 import { speedrunSeed } from '../src/simulation/random.ts'
-import { type Replay, routeRules } from '../src/simulation/replay.ts'
+import { type Replay, routeRules, speedrunRules } from '../src/simulation/replay.ts'
 import { pointAt, roadLength, route, smooth, stops } from '../src/simulation/streets.ts'
 import { fieldRun } from './route.ts'
 
@@ -29,6 +29,7 @@ export const bakeryDrive = {
 export function busDrive(long = false, digital = true, cadence = 0, version = routeRules) {
   const run = new Bus()
   if (version !== routeRules) run.reset(version)
+  if (run.revisedStops && digital && !cadence) cadence = 15
   const path = route(long)
   const distances = stops.map(
     (stop) =>
@@ -65,7 +66,9 @@ export function busDrive(long = false, digital = true, cadence = 0, version = ro
     }
     run.step(data)
     if (run.ticks > hz * 280 || run.impact)
-      throw new Error(JSON.stringify([trace('Crash or timeout'), run.traffic.map((c) => [c.x, c.z])]))
+      throw new Error(
+        JSON.stringify([trace(run.obstruction ?? 'timeout'), run.traffic.map((c) => [c.x, c.z])]),
+      )
   }
   while (!run.finished) {
     if ((!b.speed && Math.abs(run.along) < 3 && Math.abs(run.side) < 4) || run.service !== 'driving') {
@@ -122,7 +125,11 @@ export function busDrive(long = false, digital = true, cadence = 0, version = ro
         : 0
       : desired
     let limit = cadence ? 12.5 : 13.7
-    if (run.revisedStops) limit = Math.min(limit, Math.sqrt(8.5 ** 2 + Math.max(0, remain - 60) * 4.7))
+    if (run.revisedStops) {
+      limit = Math.min(limit, Math.sqrt(8.5 ** 2 + Math.max(0, remain - 60) * 4.7))
+      // Let the oncoming coach clear the boulevard junction before joining the bridge.
+      if (long && run.stop === 2 && run.x < 74) limit = 8.5
+    }
     for (let i = 0; i < 40; i += 4) {
       const h = pointAt(path, progress + i, 0, look).h
       const d = Math.abs(angle(pointAt(path, progress + i + 7, 0, look).h - h))
@@ -172,8 +179,9 @@ export function busReplay(
   }
 }
 export function speedrunReplay(version = rules): Replay {
-  const field = fieldRun(true, version)
-  const bus = busReplay()
+  const current = version === speedrunRules
+  const field = fieldRun(true, current ? harvestRules : version)
+  const bus = busReplay(false, 0, current ? approachRules : routeRules)
   const commands = [...field.commands]
   for (let i = 0; i < bus.commands.length; i += 2) {
     commands.push(field.ticks + (bus.commands[i] ?? 0), bus.commands[i + 1] ?? 0)

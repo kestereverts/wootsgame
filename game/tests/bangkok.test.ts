@@ -19,12 +19,20 @@ import {
   reverseRules,
   safeRecoveryRules,
 } from '../src/simulation/bangkok.ts'
-import { Brake, command, Header, Pipe, Recover } from '../src/simulation/commands.ts'
+import { Brake, command, Header, Pipe, Recover, steering, throttle } from '../src/simulation/commands.ts'
 import { harvestRules, hz, taperedRules } from '../src/simulation/harvest.ts'
 import { Motorcycle } from '../src/simulation/motorcycle.ts'
 import { speedrunSeed, stream } from '../src/simulation/random.ts'
-import { Journey, Playback, Recorder, type Replay, readReplay } from '../src/simulation/replay.ts'
-import { fullSpeedrun, night, safeLanding } from './bangkok-route.ts'
+import {
+  currentRules,
+  Journey,
+  Playback,
+  Recorder,
+  type Replay,
+  readReplay,
+  supportsReplay,
+} from '../src/simulation/replay.ts'
+import { currentNight, currentSpeedrun, fullSpeedrun, night, safeLanding } from './bangkok-route.ts'
 import { speedrunReplay } from './bus-route.ts'
 import recovery from './fixtures/bangkok-recovery-v6.json'
 
@@ -76,6 +84,59 @@ function drive(replay: Replay, cadence: number, limitSeconds = 190) {
   expect(JSON.stringify(run)).toBe(frozen)
   return path
 }
+
+test('Rules 16 record the three current jobs on one clock and reproduce the practice ride at 30, 60 and 120 fps', () => {
+  const replay = currentSpeedrun()
+  expect(currentRules('speedrun')).toBe(16)
+  expect(replay.rules).toBe(16)
+  expect(replay.fieldTicks).toBe(20699)
+  expect(replay.stops).toEqual([1748, 7066, 17997, 29064])
+  expect(replay.districts).toEqual([3759, 8273, 12617, 15654, 19715, 22747])
+  expect(replay.ticks).toBe(72510)
+  expect(replay.strikes).toBe(0)
+  expect(replay.passes).toBe(88)
+  expect(replay.wheelieMm).toBe(11774)
+  for (let i = 1; i < replay.commands.length; i += 2) {
+    const data = replay.commands[i] ?? 0
+    if (!Number.isInteger(steering(data)) || !Number.isInteger(throttle(data)))
+      throw new Error(`Analogue input at tick ${replay.commands[i - 1]}`)
+  }
+  const checkpoints = drive(currentNight, 1)
+  for (const cadence of [1, 2, 4]) expect(drive(replay, cadence)).toEqual(checkpoints)
+  expect(readReplay({ ...replay, mode: 'campaign' })).toEqual(replay)
+  expect(recordKey(replay.mode, replay.seed)).toBe(`woot.best.1.16.campaign.${replay.seed}`)
+  expect(recordKey(replay.mode, replay.seed, 13)).not.toBe(recordKey(replay.mode, replay.seed))
+}, 15000)
+
+test('Only issued versions can start and replay in each mode, including old campaign records', () => {
+  const journey = new Journey()
+  const versions = {
+    speedrun: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16],
+    practice: [1, 8, 9, 10, 11, 12, 13],
+    bus: [2, 3, 15],
+    bangkok: [4, 5, 6, 7, 14],
+  }
+  for (const mode of ['speedrun', 'practice', 'bus', 'bangkok'] as const) {
+    expect(versions[mode].at(-1)).toBe(currentRules(mode))
+    for (let version = 0; version <= 17; version++) {
+      const supported = versions[mode].includes(version)
+      expect(supportsReplay(mode, version)).toBe(supported)
+      if (!supported) {
+        expect(() => journey.reset(mode, speedrunSeed, version)).toThrow('Unsupported replay version')
+        expect(() => readReplay({ format: 1, mode, rules: version })).toThrow('Unsupported replay version')
+        continue
+      }
+      journey.reset(mode, speedrunSeed, version)
+      if (mode === 'speedrun') {
+        expect(journey.field.version).toBe(version === 16 ? 13 : version < 8 ? 1 : version)
+        expect(journey.bus.version).toBe(version === 16 ? 15 : version === 2 ? 2 : 3)
+        if (version >= 4) expect(journey.ride.version).toBe(version === 16 ? 14 : Math.min(version, 7))
+      }
+    }
+  }
+  for (const rules of [14, 15])
+    expect(() => readReplay({ format: 1, mode: 'campaign', rules })).toThrow('Unsupported replay version')
+})
 
 test('A single keyboard trace completes the last leg and the connected clock at 30, 60 and 120 fps', () => {
   const checkpoints = drive(night, 1)

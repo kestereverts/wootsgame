@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { recordKey, time } from '../src/records.ts'
 import { hz } from '../src/simulation/harvest.ts'
-import { fullSpeedrun, night } from './bangkok-route.ts'
+import { currentNight, currentSpeedrun, night } from './bangkok-route.ts'
 import { inspect, sceneReady } from './preview.ts'
 
-const record = fullSpeedrun()
+const record = currentSpeedrun()
 const key = recordKey(record.mode, record.seed)
-const endBus = record.ticks - night.ticks
+const endBus = record.ticks - currentNight.ticks
 const bus = record.fieldTicks
 if (!bus) throw new Error('Missing harvest split')
 await inspect(

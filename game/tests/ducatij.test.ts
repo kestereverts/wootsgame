@@ -10,11 +10,14 @@ import { currentRules, Journey, Recorder, supportsReplay } from '../src/simulati
 import circle from './fixtures/bangkok-circle-v14.json'
 import weave from './fixtures/bangkok-return-v14.json'
 
-test('Only Bangkok practice records rules 14. Old rides and connected runs select their original rules', () => {
+test('Bangkok rules 14 power current practice and speedruns. Earlier rides keep their handling.', () => {
   expect(currentRules('bangkok')).toBe(14)
-  expect(currentRules('speedrun')).toBe(13)
+  expect(currentRules('speedrun')).toBe(16)
   for (const mode of ['speedrun', 'practice', 'bus'] as const) expect(supportsReplay(mode, 14)).toBe(false)
   const run = new Journey()
+  run.reset('speedrun', speedrunSeed)
+  expect(run.ride.version).toBe(nightRules)
+  expect(run.ride.bike).toBeInstanceOf(Ducatij)
   for (let version = 4; version <= 13; version++) {
     expect(supportsReplay('bangkok', version)).toBe(version <= safeRecoveryRules)
     run.reset('speedrun', speedrunSeed, version)
