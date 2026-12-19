@@ -104,14 +104,21 @@ export async function buildCity(
     lamps(city)
     await next()
     for (const [i, path] of streets.entries()) {
-      await blocks(signs, path, i, next, ({ face, ground, h, main, detail, reflection, bakery }) => {
-        if (bakery) light.bakery.set([face.x, ground, face.z])
-        city.reflect(reflection, face.x, ground, face.z, h)
-        city.place(main, face.x, ground, face.z, h)
-        city.place(detail, face.x, ground, face.z, h, true)
-      })
+      await blocks(
+        signs,
+        path,
+        i,
+        next,
+        ({ face, ground, h, main, detail, reflection, bakery }) => {
+          if (bakery) light.bakery.set([face.x, ground, face.z])
+          city.reflect(reflection, face.x, ground, face.z, h)
+          city.place(main, face.x, ground, face.z, h)
+          city.place(detail, face.x, ground, face.z, h, true)
+        },
+        !!background,
+      )
       await next()
-      await city.flush(next)
+      await city.flush(next, !!background)
       await next()
     }
     const wave = pennants(city, service)
@@ -120,7 +127,7 @@ export async function buildCity(
     await next()
     quarters(city, signs)
     await infill(city, signs, background)
-    await city.flush(next)
+    await city.flush(next, !!background)
     const atlas = signs.finish(city)
     stage()
     const reflect = reflections(app, camera, root, bus, light, sky)

@@ -1,5 +1,5 @@
 import { type Batch, type Point, shade } from '../../world/mesh.ts'
-import { ashlar, panel, surround, wash } from './stone.ts'
+import { ashlar, longQuoin, panel, shortQuoin, surround, wash } from './stone.ts'
 
 const sandstone = 0xe7d2ae
 const brass = 0xb18a4d
@@ -179,20 +179,30 @@ export function frontage(
   const stone = shade(frame, 0.93)
   const backing = shade(stone, 0.748)
   const end = shop ? 3.343 : 4.068
+  const limit = width / 2 - longQuoin - 0.18
+  const pier = (left: number, right: number) => {
+    const u = (left + right) / 2
+    panel(b, backing, u, (end - 0.62) / 2, 0, right - left, end + 0.62)
+    b.box(0xa58c72, u, 0.025, 0.063, right - left, 0.824, 0.139)
+    const edge = width / 2 - shortQuoin
+    ashlar(detail, stone, Math.max(left, -edge), Math.min(right, edge), 0.437, end, 0, shop ? 7 : 9, 0.911)
+  }
+  let jamb = -width / 2
   for (let i = 0; i < bays; i++) {
-    const x = (i + 0.5) * bay - width / 2
+    const center = (i + 0.5) * bay - width / 2
     const door = i === Math.floor(bays / 2)
-    const w = Math.min(bay - 0.794, door ? 1.768 : shop ? 2.594 : 1.743 + 0.084 * (kind % 4))
+    const half = Math.min(bay - 0.794, door ? 1.768 : shop ? 2.594 : 1.743 + 0.084 * (kind % 4)) / 2
+    const left = Math.max(-limit, center - half),
+      right = Math.min(limit, center + half)
+    const x = (left + right) / 2,
+      w = right - left
+    pier(jamb, left)
+    jamb = right
     const bottom = door ? 0.174 : shop ? 0.48 : 0.829
     const top = door && !shop ? 2.891 : 3.188
     const trim = door && !shop ? 0.214 : 0.17
-    const gap = (bay - w) / 2
     const depth = (shop && !door ? 1.32 : 0.343) + 0.171
     for (const s of [-1, 1]) {
-      const u = x + (s * (gap + w)) / 2
-      panel(b, backing, u, (end - 0.62) / 2, 0, gap, end + 0.62)
-      ashlar(detail, stone, u - gap / 2, u + gap / 2, 0.437, end, 0, shop ? 7 : 9, 0.911)
-      b.box(0xa58c72, u, 0.025, 0.063, gap, 0.824, 0.139)
       const a = x + s * (w * 0.5 + trim / 2)
       b.box(shop ? tint : frame, a, (top + bottom) / 2, 0.083, trim, top - bottom, 0.176)
       b.box(shop ? shade(tint, 1.12) : stone, a, top - 0.092, 0.096, trim + 0.115, 0.173, 0.261)
@@ -225,8 +235,9 @@ export function frontage(
       if (shop) panel(b, glass, x, 3.03, -0.192, w, 0.326)
     } else if (shop) display(b, detail, x, w, tint, kind, i)
     else apartment(b, detail, x, w, frame, kind)
-    if (shop && kind % 4 !== 1) awning(detail, x, 3.362, bay - 0.127, cloth, kind % 4 === 2)
+    if (shop && kind % 4 !== 1) awning(detail, center, 3.362, bay - 0.127, cloth, kind % 4 === 2)
   }
+  pier(jamb, width / 2)
   if (shop) {
     panel(b, tint, 0, 3.731, 0, width, 0.795)
     detail.box(brass, 0, 3.358, 0.186, width - 0.728, 0.048, 0.356)

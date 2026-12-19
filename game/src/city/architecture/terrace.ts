@@ -106,7 +106,7 @@ export function corner(city: District, signs: Lettering) {
     for (let j = 0; j < 4; j++) {
       const u = ((j - 1.5) * 11.57) / 4
       for (let i = 0; i < 3; i++)
-        windowBay(wing, fine, u, 6.097 + i * 3.36, 11.57 / 4, wall, frame, 4, j, i, rng)
+        windowBay(wing, fine, u, 6.097 + i * 3.36, 11.57 / 4, wall, frame, 4, j, 4, i, rng)
       if (j % 2 === 0) dormer(wing, fine, u, top, frame, slate)
     }
     city.place(wing, dir * 10.214, 0, 0, 0, false, b)

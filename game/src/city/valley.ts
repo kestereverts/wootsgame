@@ -217,10 +217,12 @@ export function plant(city: District) {
   const { canopy, distance, ridge, trees, shadeTree } = planting()
   plantCourts(trees, distance)
   const leafCluster = canopy.crown(city.app)
+  const { center, halfExtents } = leafCluster.aabb
+  const radius = Math.hypot(Math.abs(center.x) + halfExtents.x, Math.abs(center.z) + halfExtents.z)
   const woodland = new Map<number, Site[]>()
   for (const list of [distance, ridge])
     for (const site of list) {
-      if (list === ridge && !beyondCourt(city, site)) continue
+      if (list === ridge && !beyondCourt(city, site, radius)) continue
       const key = Math.floor((site[0] + 300) / 575) * 100 + Math.floor((site[2] + 510) / 550)
       let group = woodland.get(key)
       if (!group) {

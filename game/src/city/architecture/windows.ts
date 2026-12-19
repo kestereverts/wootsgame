@@ -1,5 +1,5 @@
 import { type Batch, type Point, shade } from '../../world/mesh.ts'
-import { ashlar, panel, surround, wash } from './stone.ts'
+import { ashlar, longQuoin, panel, shortQuoin, surround, wash } from './stone.ts'
 
 const iron = 0x273337
 const brass = 0xa2845c
@@ -44,22 +44,26 @@ function boxGarden(b: Batch, x: number, y: number, rng: () => number) {
   }
 }
 
-function louvres(b: Batch, x: number, y: number, tint: number) {
+function louvres(b: Batch, x: number, y: number, tint: number, margin: number, corner: number) {
   for (const dir of [-1, 1]) {
-    const u = x + dir * 1.075
-    b.box(tint, u, y, 0.073, 0.438, 2.162, 0.065)
-    for (const dz of [-1, 1]) panel(b, shade(tint, 1.19), u + dz * 0.183, y, 0.118, 0.047, 2.106)
+    const width = dir === corner ? Math.min(0.438, margin - longQuoin - 0.185) : 0.438
+    if (width < 0.207) continue
+    const u = x + dir * (0.856 + width / 2)
+    const half = width / 2 - 0.064
+    b.box(tint, u, y, 0.073, width, 2.162, 0.065)
+    for (const dz of [-1, 1]) panel(b, shade(tint, 1.19), u + dz * (half + 0.028), y, 0.118, 0.047, 2.106)
     for (let j = 0; j < 14; j++) {
       const h = y - 0.987 + 0.146 * j
       b.face(
         shade(tint, 1.11),
-        [u - 0.155, h, 0.153],
-        [u + 0.155, h, 0.153],
-        [u + 0.155, h + 0.096, 0.107],
-        [u - 0.155, h + 0.096, 0.107],
+        [u - half, h, 0.153],
+        [u + half, h, 0.153],
+        [u + half, h + 0.096, 0.107],
+        [u - half, h + 0.096, 0.107],
       )
     }
-    for (const dy of [-0.808, 0.803]) panel(b, iron, u - dir * 0.097, y + dy, 0.157, 0.327, 0.039)
+    for (const dy of [-0.808, 0.803])
+      panel(b, iron, u - dir * width * 0.166, y + dy, 0.157, width * 0.702, 0.039)
   }
 }
 
@@ -111,6 +115,7 @@ export function windowBay(
   frame: number,
   kind: number,
   column: number,
+  bays: number,
   floor: number,
   rng: () => number,
 ) {
@@ -119,28 +124,22 @@ export function windowBay(
   const tall = !floor && !(kind % 2) && column % 2 === 1
   const dressed = kind % 5 <= 1 && floor === 0
   const margin = (width - 1.39) / 2
+  const corner = column === 0 ? -1 : column === bays - 1 ? 1 : 0
   const masonry = dressed ? shade(wall, 0.78) : wall
   for (const dir of [-1, 1]) {
     const u = x + dir * (0.695 + margin / 2)
     panel(base, masonry, u, y, 0, margin, 3.36)
-    if (dressed)
-      ashlar(
-        detail,
-        frame,
-        u - margin / 2,
-        u + margin / 2,
-        y - 1.68,
-        y + 1.68,
-        0,
-        8,
-        0.735,
-        dir === 1 ? 1 : 0,
-      )
     panel(base, wall, x, y + dir * 1.38, 0, 1.39, 0.6)
+  }
+  if (dressed) {
+    const left = column ? x - width + 0.695 : x - width / 2 + shortQuoin
+    ashlar(detail, frame, left, x - 0.695, y - 1.68, y + 1.68, 0, 8, 0.735)
+    if (corner === 1)
+      ashlar(detail, frame, x + 0.695, x + width / 2 - shortQuoin, y - 1.68, y + 1.68, 0, 8, 0.735)
   }
   const depth = -0.212
   const sash = kind % 3 === 1 ? 0xe1d5bc : kind % 3 === 2 ? 0x5c5143 : 0xcbb590
-  surround(base, frame, x, y, 0.109, 1.39, 2.16, 0.142, 0.109 - depth)
+  surround(base, frame, x, y, 0.109, 1.39, 2.16, 0.142, 0.109 - depth, true)
   wash(
     base,
     shade(glass, 0.74),
@@ -168,7 +167,7 @@ export function windowBay(
   }
   if (kind % 4 === 1) {
     const paint = shutters[Math.floor(rng() * shutters.length)] ?? iron
-    louvres(detail, x, y, paint)
+    louvres(detail, x, y, paint, margin, corner)
   } else if (kind % 4 === 2) {
     const drop = 0.474 + rng() * 0.87
     panel(detail, 0xb9a68b, x, y + 1.076 - drop / 2, -0.088, 1.381, drop)
@@ -213,7 +212,7 @@ export function sideWall(
       const casing = door ? 0x886344 : kind % 2 === 0 ? 0xb9a584 : 0x514b44
       const z = i ? 0.154 : 0.221
       panel(base, tint, x, y, 0.037, w, h)
-      surround(base, trim, x, y, z, w, h, 0.153, z - 0.037)
+      surround(base, trim, x, y, z, w, h, 0.153, z - 0.037, true)
       base.box(trim, x, y + h / 2 + 0.108, z / 2, w + 0.478, 0.216, z + 0.133)
       base.box(stone, x, y - h / 2 - 0.087, 0.14, w + 0.433, 0.178, 0.336)
       panel(base, casing, x, y, 0.086, 0.072, h)
@@ -226,17 +225,15 @@ export function sideWall(
         }
       }
       if (i) continue
-      const a = x - bay / 2,
-        c = x + bay / 2
       const l = x - w / 2,
         r = x + w / 2
-      for (const [left, right] of [
-        [a, l],
-        [r, c],
-      ] as const) {
+      const a = j === -1 ? -depth / 2 + 0.402 : r - bay
+      const pier = (left: number, right: number) => {
         panel(base, 0x907b66, (left + right) / 2, 2.221, 0.017, right - left, 3.408)
         ashlar(d, stone, left, right, 0.517, 3.925, 0.017, 8, 0.878)
       }
+      pier(a, l)
+      if (j === 1) pier(r, depth / 2 - 0.402)
       ashlar(d, stone, l, r, 3.399, 3.925, 0.005, 1, 0.812)
       if (!door) {
         ashlar(d, stone, l, r, 0.518, 0.817, 0.009, 1, 0.772)

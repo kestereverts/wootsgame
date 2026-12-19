@@ -1,6 +1,6 @@
 import { Batch, type Point, shade } from '../../world/mesh.ts'
 import type { District } from '../district.ts'
-import { bearing, girder, joint, seat, slab } from './ironwork.ts'
+import { girder, joint, seat, slab } from './ironwork.ts'
 import { ashlar, panel, surround } from './stone.ts'
 
 const wall = 0xb59a79
@@ -168,9 +168,4 @@ export function railings(b: Batch, close: Batch) {
       }
     }
   }
-  for (let i = -12; i <= 12; i += 2) {
-    const x = (bearing * i) / 12
-    for (const side of [-1, 1]) b.box(iron, x, 1.206, side * girder, 0.071, 0.288, 0.064)
-  }
-  for (const side of [-1, 1]) b.box(iron, 0, 1.346, side * girder, 2 * joint, 0.068, 0.076)
 }

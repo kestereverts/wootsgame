@@ -103,7 +103,6 @@ function web(b: Batch, close: Batch, side: number) {
         rivet(close, bolt % 5 ? arris : 0xb49063, u, h, face - 0.331)
       }
     }
-    if (end) bearingShoe(b, x, z)
     if (Math.abs(i) === 4) {
       const u = x + Math.sign(x) * 0.483
       b.box(0x3e595a, u, center, face + side * 0.027, 0.397, high - low, 0.052)
@@ -178,11 +177,12 @@ function nameplate(b: Batch, close: Batch) {
   }
 }
 
-export function girders(b: Batch, close: Batch) {
+export function girders(b: Batch, close: Batch, supports: Batch) {
   b.box(0x534f49, 0, slab + 0.115, 0, 2 * (joint - 0.04), 0.23, 2 * girder - 0.103)
   for (let i = -6; i <= 6; i++) {
     const x = (i * bearing) / 6
     crossBeam(b, x, Math.abs(i) === 6)
+    for (const side of [-1, 1]) b.box(iron, x, 1.206, side * girder, 0.071, 0.288, 0.064)
     if (i < 6) {
       for (const s of [-1, 1]) {
         b.box(0x3a4e4b, x + bearing / 12, slab - 0.205, s * 0.75, bearing / 6 - 0.09, 0.41, 0.138)
@@ -190,6 +190,10 @@ export function girders(b: Batch, close: Batch) {
       }
     }
   }
-  for (const s of [-1, 1]) web(b, close, s)
+  for (const s of [-1, 1]) {
+    for (const dir of [-1, 1]) bearingShoe(supports, dir * bearing, s * girder)
+    b.box(iron, 0, 1.346, s * girder, 2 * joint, 0.068, 0.076)
+    web(b, close, s)
+  }
   nameplate(b, close)
 }

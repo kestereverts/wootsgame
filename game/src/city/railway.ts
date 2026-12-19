@@ -1,7 +1,7 @@
 import type { BusView } from '../simulation/bus.ts'
 import { elevation } from '../simulation/streets.ts'
 import { Batch } from '../world/mesh.ts'
-import { girders } from './architecture/ironwork.ts'
+import { girders, joint } from './architecture/ironwork.ts'
 import { track } from './architecture/track.ts'
 import { approaches, railHeight, railings } from './architecture/viaduct.ts'
 import type { District } from './district.ts'
@@ -14,7 +14,7 @@ const deck = railHead - 0.019
 function railwayCar(b: Batch, x: number, cab: number) {
   const coach = 0xe7dcbf,
     red = 0xac3136,
-    glass = 0x1b2c37
+    glass = 0x1e3746
   b.box(iron, x, 0.76, 0, 20.265, 0.58, 2.52)
   b.box(coach, x, 2.81, 0, 21.14, 2.1, 2.96, 0, 0.982)
   b.box(red, x, 1.34, 0, 21.16, 0.842, 2.974)
@@ -32,7 +32,7 @@ function railwayCar(b: Batch, x: number, cab: number) {
         b.box(red, k, 2.37, side, 1.464, 2.807, 0.041)
         for (const dir of [-1, 1]) b.box(glass, k + dir * 0.313, 2.67, side + s * 0.027, 0.5, 1.285, 0.031)
       } else {
-        b.box(i % 3 ? 0x314958 : 0x9e8361, k, 2.771, side, 1.29, 1.157, 0.041)
+        b.box(i % 3 ? 0x21394b : 0x9e8361, k, 2.771, side, 1.29, 1.157, 0.041)
         b.box(iron, k, 3.102, side + s * 0.025, 1.29, 0.056, 0.03)
       }
     }
@@ -68,26 +68,36 @@ export async function railway(city: District, run: BusView, next?: () => Promise
     fittings = new Batch()
   approaches(city, stone, joints)
   const arches = city.add('Bonnevoie · railway bridge', stone, city.light.masonry, 548)
-  const relief = city.add('Bonnevoie · dressed abutments', joints, city.light.masonry, 95, false)
   if (next) await next()
-  girders(steel, fittings)
-  const span = city.add('Bonnevoie · BON VOYAGE', steel, city.light.solid, 445)
   const rails = new Batch()
-  railings(rails, fittings)
-  track(rails, fittings)
+  girders(steel, fittings, rails)
+  railings(rails, joints)
+  track(rails, joints, steel)
+  const relief = city.add('Bonnevoie · dressed abutments', joints, city.light.masonry, 95, false)
+  const span = city.add('Bonnevoie · BON VOYAGE', steel, city.light.solid, 445)
   const wire = city.add('Contact wire', rails, city.light.solid, 270, false)
   const fixings = city.add('Bonnevoie · ironwork', fittings, city.light.solid, 92, false)
   const structure = [arches, relief, span, wire, fixings]
   for (const piece of structure) piece?.setPosition(crossing, railHead, z)
+  const mirror = new Batch()
+  mirror.box(0x385058, 0, -0.368, 0, joint * 2, 2.894, 8.53)
+  for (const s of [-1, 1]) {
+    mirror.box(0xc3a780, s * 13.134, -5.216, 0, 4.732, 10.161, 9.408)
+    mirror.box(0xb89c7c, s * 31, -1.079, 0, 34, 2.08, 8.69)
+  }
+  city.reflect(mirror, crossing, railHead, z, 0)
   if (next) await next()
   const train = new Batch()
   for (let i = -2; i < 3; i++) railwayCar(train, i * 21.806, Math.abs(i) === 2 ? Math.sign(i) : 0)
-  const express = city.add('First train to the south', train, city.light.masonry, 460, false)
+  const express = city.add('First train to the south', train, city.light.traffic, 460, false)
   return (overhead: boolean) => {
     if (!express) return
     const gap = Math.abs(run.z - z)
     const hidden = overhead && gap < 17 && Math.abs(run.x - crossing) < 35
-    if (hidden) for (const piece of structure) if (piece) piece.enabled = false
+    if (hidden) {
+      if (span) span.enabled = false
+      if (fixings) fixings.enabled = false
+    }
     const tx = expressX(run.ticks)
     express.enabled =
       !hidden && Math.abs(tx - crossing) < 216 && Math.hypot(run.x - crossing, run.z - z) < 347

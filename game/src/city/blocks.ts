@@ -16,7 +16,7 @@ import {
 import { Batch, type Point, shade } from '../world/mesh.ts'
 import { signCase } from '../world/signs.ts'
 import { frontage } from './architecture/frontage.ts'
-import { ashlar, panel } from './architecture/stone.ts'
+import { ashlar, longQuoin, panel, shortQuoin } from './architecture/stone.ts'
 import { dormer, sideWall, windowBay } from './architecture/windows.ts'
 import { bakery as fournil } from './bakery.ts'
 import { type Lettering, shops } from './lettering.ts'
@@ -94,7 +94,7 @@ function row(
     b.box(shade(trim, 0.81), u, floors / 2, 0.072, 0.417, floors, 0.162)
     const n = Math.round(floors / 0.459)
     for (let j = 0; j < n; j++) {
-      const length = j % 2 ? 0.422 : 0.57
+      const length = j % 2 ? shortQuoin : longQuoin
       const x = (w - length / 2) * sign
       const step = floors / n
       const depth = 0.205 + (j % 2) * 0.018
@@ -119,7 +119,7 @@ function row(
   for (let i = 0; i < levels; i++)
     for (let j = 0; j < bays; j++) {
       const x = ((j + 0.5) * width) / bays - w
-      windowBay(b, d, x, 6.097 + i * pitch, width / bays, wall, trim, kind, j, i, rng)
+      windowBay(b, d, x, 6.097 + i * pitch, width / bays, wall, trim, kind, j, bays, i, rng)
     }
   // The reverse sides face the river and are also visible from the bridge.
   for (let i = 0; i < levels + 1; i++)
@@ -269,6 +269,7 @@ function finish(house: House, place: (building: House) => void) {
     }
   }
   place(house)
+  return (house.main.p.length + house.detail.p.length + house.reflection.p.length) / 3
 }
 
 export async function blocks(
@@ -277,8 +278,10 @@ export async function blocks(
   index: number,
   yieldFrame: () => Promise<void>,
   place: (building: House) => void,
+  background = false,
 ) {
-  let count = 0
+  let count = 0,
+    vertices = 0
   const rng = stream(speedrunSeed, `Quartier ${index}`)
   for (const side of [-1, 1]) {
     let s = 0
@@ -305,14 +308,17 @@ export async function blocks(
       end(house, side, previous)
       if (previous) {
         end(previous, -side, house)
-        finish(previous, place)
+        vertices += finish(previous, place)
       }
       previous = house
-      if (++count % 8 === 0) await yieldFrame()
+      if (++count === 8 || (background && vertices >= 16000)) {
+        await yieldFrame()
+        vertices = count = 0
+      }
     }
     if (previous) {
       end(previous, -side)
-      finish(previous, place)
+      vertices += finish(previous, place)
     }
   }
 }

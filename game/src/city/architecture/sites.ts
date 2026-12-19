@@ -2,6 +2,7 @@ import { avenue, elevation, pointAt } from '../../simulation/streets.ts'
 import type { Site } from '../../world/mesh.ts'
 import type { District } from '../district.ts'
 import { railX, railZ } from '../timetable.ts'
+import { trackLength } from './track.ts'
 
 export const rotonde = { x: 689, z: 240, radius: 26 } as const
 export const hall = { x: 504, z: 235, h: -0.62, width: 28, depth: 12 } as const
@@ -41,7 +42,9 @@ export function plantCourts(groups: Map<number, Site[]>, shrubs: Site[]) {
       }
 }
 
-export function beyondCourt(city: District, [x, y, z, w, h]: Site) {
+export function beyondCourt(city: District, [x, y, z, w, h]: Site, crownRadius: number) {
+  const reach = crownRadius * w
+  if (Math.abs(z - railZ) < 4.65 + reach && Math.abs(x - railX) < trackLength / 2 + reach) return false
   if (x < 434 || x > 727 || z < 162 || z > 426) return true
   if (Math.hypot(x - rotonde.x, z - rotonde.z) < rotonde.radius + 3.8) return false
   for (const site of courts) {

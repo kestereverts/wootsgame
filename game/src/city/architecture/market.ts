@@ -15,15 +15,16 @@ const cap = 0xefd4a8,
 function stall(b: Batch, d: Batch, x: number, z: number, cloth: number, row: number) {
   const left = x - 2.16,
     right = x + 2.16
+  const ridge = 2.814 + 0.029 * row
   for (const dir of [-1, 1]) {
     const end = z + dir * 1.746
     const color = shade(cloth, dir === 1 ? 1 : 0.861)
-    b.face(color, [left, 2.411, end], [right, 2.411, end], [x + 0.823, 3.179, z], [x - 0.823, 3.179, z])
+    b.face(color, [left, 2.411, end], [right, 2.411, end], [x + 0.823, ridge, z], [x - 0.823, ridge, z])
     b.face(
       color,
       [x + dir * 2.16, 2.411, z - 1.746],
       [x + dir * 2.16, 2.411, z + 1.746],
-      [x + dir * 0.823, 3.179, z],
+      [x + dir * 0.823, ridge, z],
     )
     b.box(shade(color, 0.908), x, 2.334, end, 4.323, 0.162, 0.034)
     b.box(shade(color, 0.824), x + dir * 2.16, 2.334, z, 0.032, 0.162, 3.49)
@@ -33,9 +34,23 @@ function stall(b: Batch, d: Batch, x: number, z: number, cloth: number, row: num
       b.box(iron, u, 1.244, v, 0.052, 2.508, 0.054)
       b.box(0x877b68, u, 0.086, v, 0.31, 0.201, 0.294)
       d.pole(iron, [u, 1.961, v], [u - dir * 0.549, 2.429, v], 0.021, 0.021, 4)
-      d.pole(iron, [u, 2.365, v], [x + dir * 0.823, 3.165, z], 0.025, 0.025, 4)
+      d.pole(iron, [u, 2.365, v], [x + dir * 0.823, ridge - 0.017, z], 0.025, 0.025, 4)
     }
     b.box(iron, x, 2.432, z + dir * 1.512, 3.998, 0.062, 0.065)
+    const u = x + dir * 1.016
+    d.box(iron, u, 2.263, z + 1.522, 0.022, 0.339, 0.023)
+    d.pole(0x776445, [u, 2.002, z + 1.522], [u, 2.149, z + 1.522], 0.187, 0.062, 8)
+    d.pole(0xffbf6c, [u, 1.939, z + 1.522], [u, 2.011, z + 1.522], 0.098, 0.141, 8)
+  }
+  d.box(iron, x, ridge - 0.025, z, 1.689, 0.043, 0.046)
+  b.box(0x654932, x, 0.432, z - 1.067, 3.849, 0.866, 0.731)
+  for (let j = 0; j < 5; j++) {
+    const u = x + 0.711 * (j - 2)
+    const height = 1 + ((row + j) % 3)
+    for (let k = 0; k < height; k++) {
+      d.box(0x966340, u, 1.011 + k * 0.307, z - 1.068, 0.684, 0.286, 0.631)
+      panel(d, 0x372b23, u, 1.073 + k * 0.307, z - 0.743, 0.241, 0.049)
+    }
   }
   const bin = [0x9c4929, 0xd89534, 0x718341, 0x904537, 0x899244, 0xcd864b]
   for (let j = -2; j <= 2; j++) {

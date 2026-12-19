@@ -1,5 +1,8 @@
 import { type Batch, type Point, shade } from '../../world/mesh.ts'
 
+export const shortQuoin = 0.422
+export const longQuoin = 0.57
+
 export function panel(b: Batch, tint: number, x: number, y: number, z: number, w: number, h: number) {
   const l = x - w / 2,
     r = x + w / 2,
@@ -62,6 +65,7 @@ export function surround(
   h: number,
   rim: number,
   depth: number,
+  builtInSillAndLintel = false,
 ) {
   for (const side of [-1, 1]) {
     const u = x + side * w * 0.5,
@@ -76,6 +80,6 @@ export function surround(
       [x - w / 2, v, z],
     )
     panel(b, tint, u + (side * rim) / 2, y, z, rim, h)
-    panel(b, tint, x, v + (side * rim) / 2, z, w + 2 * rim, rim)
+    if (!builtInSillAndLintel) panel(b, tint, x, v + (side * rim) / 2, z, w + 2 * rim, rim)
   }
 }
