@@ -58,6 +58,8 @@ The [fixed views](../game/tests/headroom.ts) use the built-in Bangkok ride. At e
 
 The [triangle counter](../game/tests/triangle-counter.ts) records direct draws and copies indirect draw arguments after the render pass, before a later camera can reuse the slots. It reads those copies after the run. The game itself never needs the CPU to read the wheat counts. Line 10 and Bangkok benchmarks use the current practice routes. Append `--legacy` for comparisons with the original Line 10 and Bangkok recordings.
 
+The short handover test measures at least 480 frames of each background load. If the driver spaces out pipeline creation, the test continues at normal speed until the warm-up targets are released. It fails if the next scene has not finished preparing by one second before its handover. This keeps the test from skipping the time reserved for compilation.
+
 The [pace check](../game/tests/benchmark.ts) requires hardware, normal speed and profiling off. Run on a quiet machine. Keep faster replays for resource checks. The [handover check](../game/tests/handover.ts) covers background compilation and overlap. Its optional pace check looks for clustered stalls in the measured sections. Also drive a cold **Start speedrun** with sound and shader disk cache disabled, using the [first-run procedure](#speedrun-background-loading).
 
 Run `WEBGPU_HARDWARE=1 bun tests/first-speedrun.ts` to check a fresh Chrome profile with the shader disk cache disabled. The test selects **Start speedrun**, sends keyboard transitions with sound on and checks the resulting stored run against the reference commands and finish. It runs the first 22 seconds of the field and bus, the first 50 seconds of the bike and the end of each leg at normal speed. It accelerates the remaining stretches tenfold and excludes them from the interval report. Set `FULL=1` to drive the entire run at normal speed.
@@ -126,6 +128,52 @@ Use decimal kB and MB for downloads and binary MiB for memory. Gutland's full to
 At 20 Mbit/s, 5 MB takes two seconds to transfer under ideal conditions. That leaves little room for connection setup, decoding, scene generation and the first rendered frame. Load the field and combine first. Load the waiting trailer with the field. Fetch the bus and city surfaces during harvesting. Prepare Bangkok during the first bus stop. Check memory while both sides of each handover are resident.
 
 The main game keeps the original canvases for the wheat and the two cities’ signs. Only the active scene needs its full-size GPU copies and daylight shadow map. The [handover check](../game/tests/handover.ts) tracks peak texture and total GPU memory on every rendered frame through both switches. The [practice check](../game/tests/loading-browser.ts) delays one texture, switches jobs in both orders at a 2560 × 1440 viewport and checks that revisiting each scene restores its artwork and mipmaps within budget.
+
+## Integrated speedrun rules 16 · 19 December 2026
+
+Hardware WebGPU on Apple M5, Chrome 159.0.8154.110, 1920 × 1080 High. The [current trace](../game/tests/bangkok-route.ts) covers the standard seed, harvest 13, bus 15 and bike 14. It finishes at 72,510 ticks (10:04.250) with 88 close passes and zero impacts. The older built-in tours still use their original rules.
+
+### Geometry and memory
+
+These are accelerated resource samples (`RATE=10`) across the integration checkpoints. The ranges include the shadow, reflection and mirror passes. The two fixed-camera runs in Gutland and Bangkok keep the cab or helmet active. The boulevard run uses `LONG=1`. Playback rate, camera timing and concurrent GPU use affect which frames are sampled. Use the live run below for pacing.
+
+| Job and view | Frames | Draws median / peak | Peak triangles | MiB textures / tracked |
+| --- | ---: | ---: | ---: | ---: |
+| Gutland, mixed | 1,031 | 136 / 199 | 1,027,944 | 121.1 / 146.1 |
+| Gutland, cab | 1,033 | 173 / 199 | 1,064,686 | 121.1 / 146.2 |
+| Line 10, mixed | 1,454 | 191 / 251 | 1,352,923 | 143.9 / 297.5 |
+| Line 10, cab | 1,380 | 195 / 214 | 1,352,923 | 143.9 / 298.5 |
+| Line 10, boulevard | 1,457 | 181 / 259 | 1,323,693 | 143.9 / 298.4 |
+| Bangkok, mixed | 1,105 | 187 / 243 | 1,225,856 | 209.1 / 314.3 |
+| Bangkok, helmet | 1,135 | 194 / 250 | 1,192,352 | 209.1 / 314.4 |
+
+Before the [visibility changes](../game/src/city/visible.ts), the same Line 10 mixed route reached 1,830,008 triangles, 223 median draws and 300 at peak. Per-camera index ranges, grouping masonry and sharing shadow submissions reduced peak triangles by 26%. The extra buffers increased tracked memory by about 30 MiB. The pass-by-pass comparison matched all 2,488,320 pixels in 60 mirror captures. Across 40 sampled views, 4,594 of 36,864,000 displayed pixels differed, mostly along antialiased edges.
+
+During development, the first accelerated field pass had a 233.4 ms outlier. The first legacy Line 10 cab switch reached 250 ms. After [preparing the lit cab](../game/src/city/warm.ts) during practice loading, the first switch needed no new render pipelines on any preset. An accelerated boulevard pass on the shared machine had one 50.1 ms frame. The Low Bangkok timestamp check on this M5 reached a highest median of 5.37 ms across nine fixed views. Windows integrated graphics and physical phones need separate measurements.
+
+### Cold speedrun and background loading
+
+The production [keyboard test](../game/tests/first-speedrun.ts) used a fresh Chrome profile, High at 1920 × 1080, the shader disk cache disabled, and default sound and music. The 1,289 changes, stop and district splits and finish in the saved run matched the trace. There were no loading frames. The table excludes accelerated sections. Each transfer covers one second either side of the change. The job rows include the remaining normal-speed frames at the start and end of that job.
+
+| Interval | Frames | Median / p95 / p99 / worst, ms |
+| --- | ---: | --- |
+| Gutland | 1,499 | 16.7 / 16.7 / 16.8 / 16.8 |
+| Combine to bus | 120 | 16.7 / 16.8 / 16.8 / 33.3 |
+| Line 10 | 1,431 | 16.7 / 16.8 / 16.8 / 33.2 |
+| Bus to bike | 120 | 16.7 / 16.7 / 16.8 / 16.8 |
+| Bangkok | 3,158 | 16.7 / 16.7 / 16.8 / 33.4 |
+
+One separate replay check saw 83.4 and 100.1 ms frames during Bangkok preparation at 02:57.308 and 02:57.525. Neither frame requested a synchronous render pipeline. They did not recur on the repeat or in the live test. The [cancelled-load check](../game/tests/loading-browser.ts) holds back a Line 10 texture, cancels practice, starts harvesting and then releases the texture. Before the fix 12 requests ran together. The revised path prepared 88 pipelines with one request per frame at most, one in flight and zero blocking calls. Overlapping practice loads at 2560 × 1440 peaked at 251.85 MiB of textures and 485.77 MiB of tracked resources.
+
+The first shortened Low test skipped ahead after just 40 of 80 city requests. That forced 19 shadow pipelines to compile at the cut. The [updated check](../game/tests/handover.ts) only skips after the background queue drains. In a separate check, holding the first request for 4.8 s kept the test measuring for 133 extra frames and captured the remaining 79 requests. Normal High and Low checks prepared 152 and 128 background render pipelines respectively, plus four compute pipelines each. Both had zero blocking warm-up calls, zero new city shadow pipelines, no loading screens and no intervals over 50 ms.
+
+### Delivery
+
+The production build at `dac81d8` responded to throttle in 2.095 s after navigation with an empty cache, 20 Mbit/s and 20 ms latency. It transferred 3,658,612 bytes by that point, including audio. The build estimate includes 4,937,304 bytes before Bangkok (595,554 bytes of JavaScript), 77,035 bytes of deferred renderer, 4,999,072 bytes of deferred art and 27,164,279 bytes of separate audio. The renderer is the only revised cap, from 75,000 to 85,000 bytes. The art has 928 bytes left. The estimate counts the record worker even though the game loads it on demand.
+
+### Personal bests
+
+Opening 11 saved runs after a reload blocked the main thread for 3.07–3.39 s. The [record worker](../game/src/record-worker.ts) now runs the same validator on demand. The menu click took 1.1–3.3 ms in two repeat measurements. All 11 rows were ready after 3.52–4.32 s, with no animation interval above 18 ms. Each result becomes available as it passes validation. A host without workers checks one record per frame. A long individual run can still stall that fallback.
 
 ## Why these numbers
 

@@ -132,9 +132,22 @@ await inspect(
             hitches,
           }
         }
-        async function approach(split: number, settle: number, readyName: string) {
+        async function approach(split: number, settle: number, readyName: string, initial: number) {
           const target = split - hz
           if (full) return measure(() => ticks() >= target, readyName)
+          // A slow driver can spread compilation over much of the preceding leg.
+          // Skip only the quiet part, keeping the real deadline and measuring every extra frame.
+          const prepared = () => {
+            if (background === initial || pending) return false
+            for (const texture of app.graphicsDevice.textures)
+              if (texture.name === 'Pipeline warm-up') return false
+            return true
+          }
+          const extra = prepared()
+            ? undefined
+            : await measure(() => ticks() >= target || prepared(), readyName)
+          if (!prepared()) throw new Error(`Background preparation missed the handover at tick ${split}`)
+          if (ticks() >= target) return extra
           app.timeScale = 0
           await frame()
           const skip = target - ticks()
@@ -142,6 +155,7 @@ await inspect(
           app.fire('update', (skip + 1e-6) / hz)
           for (let i = 0; i < settle; i++) await frame()
           app.timeScale = 1
+          return extra
         }
         for (let i = 0; i < 36; i++) await frame()
         const watch = document.querySelector<HTMLButtonElement>('[data-do=watchSpeedrun]')
@@ -149,7 +163,8 @@ await inspect(
         watch.click()
         app.timeScale = 1
         const generation = await measure(480)
-        const field = await approach(at, 18, 'Shop and stop signs')
+        const field = await approach(at, 18, 'Shop and stop signs', 0)
+        const preparedCity = background
         const transfer = await measure(188)
         const cityActive = app.root.findByName('Luxembourg City')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
@@ -157,7 +172,7 @@ await inspect(
         const nightBuild = await measure(480, 'Mirror road')
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
         const high = await measure(60)
-        const bus = await approach(busEnd, 1, 'Mirror road')
+        const bus = await approach(busEnd, 1, 'Mirror road', preparedCity)
         const bikeTransfer = await measure(188, 'Mirror road')
         const nightActive = app.root.findByName('Bangkok')?.enabled
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))
