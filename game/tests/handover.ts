@@ -262,6 +262,7 @@ await inspect(
   async (page) => {
     await page.addInitScript(
       ({ key, run, full, quality }) => {
+        if (location.protocol !== 'http:') return
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem(
           'woot.settings.1',

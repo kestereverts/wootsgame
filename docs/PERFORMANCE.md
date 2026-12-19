@@ -390,7 +390,13 @@ At that revision the [practice check](../game/tests/practice-browser.ts) separat
 
 The single **Start speedrun** action loads the three jobs, warms their graphics pipelines and prepares enabled audio before admitting input. This trades a longer first start for steadier driving. On Windows Firefox, the original speedrun at `08550df` had ten frames over 50 ms during the opening 38 seconds on RTX 5080 High. Delaying the first hidden pipeline request by 15 seconds moved the first three major stalls by the same amount. The same practice drive had none. Asynchronous API calls can still delay frame presentation while the browser compiles shaders.
 
-For saved speedruns, prepare Line 10 during the harvest and Bangkok from four seconds into the bus job. Practice keeps its own loading screen. The [handover test](../game/tests/handover.ts) covers this background path.
+For saved speedruns, prepare Line 10 during the harvest and Bangkok from four seconds into the bus job. A seek may activate a scene before its last pass finishes. Repeat incomplete preparation before a live retry. Practice keeps its own loading screen. The [handover test](../game/tests/handover.ts) covers this background path.
+
+On the RTX 5080 with Windows Firefox 162, High at 1920 × 1080, the revised opening took 12.2 seconds to prepare locally with sound enabled. The next 38 seconds of keyboard driving included 9,034 frame intervals, a 20.84 ms maximum, no loading frames and no further hidden pipeline requests. Network time on a hosted build will vary.
+
+The [Bangkok switch check](../game/tests/bangkok-handover.ts) keeps the dashboard visible through the first upshift. Reflection mipmaps and night camera effects previously needed nine synchronous pipeline creations on the first High frame. After preparing those passes, Chrome on the RTX still stalled while painting the gradient inside the rounded rev counter. Giving its moving fill a separate compositing layer preserved the colour stops. Check the complete HUD as well as the WebGPU canvas when investigating a slow frame.
+
+On Windows at 1920 × 1080 High on the RTX 5080, the prepared replay check from one second before the switch through four seconds of riding peaked at 12.4 ms in Chrome 159 and 37.5 ms in Firefox 162. Both entered Bangkok at tick 49,763 with no loader or new pipelines. A separate live keyboard check on the M5, accelerating the stretches between job openings and transfers, peaked at 16.8 ms in the measured sections. These focused measurements do not cover a full real-time run.
 
 ### Earlier scheduling measurements
 

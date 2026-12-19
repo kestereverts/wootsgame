@@ -109,10 +109,15 @@ await inspect(
     console.log('Replay controls, seeking, handovers, saved time and retry passed')
   },
   async (page) => {
-    await page.addInitScript(({ key, record }) => localStorage.setItem(key, JSON.stringify(record)), {
-      key,
-      record,
-    })
+    await page.addInitScript(
+      ({ key, record }) => {
+        if (location.protocol === 'http:') localStorage.setItem(key, JSON.stringify(record))
+      },
+      {
+        key,
+        record,
+      },
+    )
     await page.setViewportSize({ width: 1280, height: 768 })
   },
   true,

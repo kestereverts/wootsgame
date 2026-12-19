@@ -196,6 +196,8 @@ await inspect(
   async (page) => {
     await page.addInitScript(
       ({ key, trace, quality }) => {
+        // Firefox also runs initialization in the blank page before navigation.
+        if (location.protocol !== 'http:') return
         localStorage.setItem(key, JSON.stringify(trace))
         localStorage.setItem(
           'woot.settings.1',
