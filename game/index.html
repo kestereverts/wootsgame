@@ -79,6 +79,9 @@
         <div class="rpm"><i id="rpm"></i></div>
         <div class="readout"><span id="headerName" data-i="header"></span><button type="button" class="door-lights" data-control="glance" data-label="glance"><i id="frontDoor"></i><i id="rearDoor"></i></button><b id="header"></b></div>
         <div class="readout"><span id="pipeName" data-i="pipe"></span><b id="pipe"></b></div>
+        <button type="button" id="nitros" data-control="nitros" data-label="nitros" aria-keyshortcuts="F" hidden>
+          <kbd id="nitrosKey">F</kbd><strong>NITROS</strong><b id="nitrosTime"></b><i id="nitrosFill"></i>
+        </button>
       </div>
       <div id="tip" role="status"></div>
       <div class="keys panel">
@@ -181,7 +184,7 @@
             <tr><td data-i="camera"></td><td>C</td><td>Y</td></tr>
             <tr><td data-i="look"></td><td data-i="clickLook"></td><td>RS ↔</td></tr>
             <tr><td data-i="glance"></td><td>Shift</td><td>RS</td></tr>
-            <tr><td data-i="horn"></td><td>F</td><td>RB</td></tr>
+            <tr><td data-i="nitrosHorn"></td><td>F</td><td>RB</td></tr>
             <tr><td data-i="photo"></td><td>V</td><td>—</td></tr>
             <tr><td data-i="recover"></td><td>R</td><td>LB</td></tr>
             <tr><td data-i="pause"></td><td>Esc</td><td>☰</td></tr>
@@ -202,6 +205,18 @@
         <div class="record"><span data-i="bangkok"></span><b id="bangkokBest"></b></div>
         <button type="button" class="watch" data-do="watchBangkok"><svg aria-hidden="true"><use href="#play"/></svg><span data-i="watch"></span></button>
         <button type="button" class="watch" data-do="watchBangkok6" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice12" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun12" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice11" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun11" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice10" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun10" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice9" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun9" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice8" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun8" hidden></button>
+        <button type="button" class="watch" data-do="watchPractice1" hidden></button>
+        <button type="button" class="watch" data-do="watchSpeedrun7" hidden></button>
         <button type="button" class="watch" data-do="watchSpeedrun6" hidden></button>
         <button type="button" class="watch" data-do="watchBangkok5" hidden></button>
         <button type="button" class="watch" data-do="watchSpeedrun5" hidden></button>

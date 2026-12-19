@@ -217,6 +217,14 @@ def combine():
     implement()
 
 
+def axles(name, positions, offset, radius, width):
+    for i, z in enumerate(positions):
+        axle = Part(f"{name} axle {i + 1}", (0, radius, z))
+        for side in (-1, 1):
+            wheel(axle, side * offset, radius, z, width)
+        axle.finish()
+
+
 def truck():
     red, cream = 0xC34B25, 0xF4DEC0
     tractor = Part("Tractor")
@@ -233,8 +241,6 @@ def truck():
         tractor.box(IRON, (s * 1.399, 2.759, -7.21), (0.229, 0.728, 0.246), 0.057)
         tractor.box(LAMP, (s * 1.014, 0.744, -7.739), (0.319, 0.172, 0.016))
         tractor.box(STEEL, (s * 1.003, 0.766, -4.469), (0.473, 0.862, 0.846), 0.1)
-        for z in (-6.274, -3.593, -2.342):
-            wheel(tractor, s * 1.032, 0.516, z, 0.37)
         tractor.box(0x1C2729, (s * 1.263, 2.822, -6.605), (0.041, 1.086, 1.607))
         tractor.box(0x294351, (s * 1.287, 2.818, -6.605), (0.017, 0.954, 1.499))
         tractor.box(BLACK, (s * 1.301, 2.865, -6.962), (0.015, 0.953, 0.044))
@@ -279,8 +285,6 @@ def truck():
             trailer.box(0xFFC845, (s * 1.321, 1.066, i * 0.722), (0.023, 0.074, 0.186))
         trailer.box(red, (0, 2.044, s * 4.362), (2.531, 1.848, 0.11))
         trailer.box(cream, (0, 2.959, s * 4.362), (2.584, 0.129, 0.146))
-        for z in (1.419, 2.58, 3.741):
-            wheel(trailer, s * 1.041, 0.506, z, 0.371)
         trailer.box(RED, (s * 0.895, 0.782, 4.436), (0.422, 0.211, 0.126))
         trailer.box(BLACK, (s * 1.155, 0.633, 4.212), (0.361, 0.627, 0.072))
         trailer.box(0x292827, (s * 1.15, 0.815, 4.365), (0.446, 0.276, 0.218))
@@ -310,6 +314,8 @@ def truck():
     for i in range(8):
         trailer.rod(STEEL, (-0.641, 1.256 + i * 0.255, -4.495), (-0.242, 1.256 + i * 0.255, -4.495), 0.022, 7)
     trailer.finish()
+    axles("Tractor", (-6.274, -3.593, -2.342), 1.032, 0.516, 0.37)
+    axles("Trailer", (1.419, 2.58, 3.741), 1.041, 0.506, 0.371)
     grain = Part("Load", (0, 1.14, 0), cereal)
     grain.box(0xD29C3D, (0, 1.841, 0), (2.353, 1.4, 8.617))
     for i in range(-2, 3):

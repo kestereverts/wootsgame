@@ -81,6 +81,7 @@ function mould(app: AppBase) {
 
 const workshop = `
 varying vWorkshop: vec3f;
+uniform nitrosLight: vec4f;
 var deposits: texture_2d<f32>;
 var depositsSampler: sampler;
 var horizonMap: texture_2d<f32>;
@@ -236,6 +237,19 @@ const environment = `
   glaze += lacquer * horizonEdge * vec3f(0.39, 0.28, 0.145) * gloss;
   color += glaze;
 `
+const exhaustLight = `
+  if (uniform.nitrosLight.w > 0.0) {
+    let towardJet = uniform.nitrosLight.xyz - world;
+    let range2 = dot(towardJet, towardJet);
+    let incoming = towardJet * inverseSqrt(max(0.001, range2));
+    let incidence = max(0.0, dot(incoming, normal));
+    let shine = max(0.0, dot(reflect(rayToPoint, normal), incoming));
+    let highlight = pow(shine, mix(6.0, 52.0, surfaceGloss));
+    let energy = uniform.nitrosLight.w * (1.0 - smoothstep(5.0, 22.0, range2)) / (1.0 + range2);
+    color += energy * (vec3f(0.025, 0.76, 3.8) * (0.18 + incidence)
+      + vec3f(0.39, 2.5, 6.4) * highlight * surfaceGloss);
+  }
+`
 const metal = `
   if (litArgs_albedo.b>litArgs_albedo.r * 1.72 && litArgs_albedo.b > 0.039) {
     color = mix(color, reflectedLight * (0.46 + 0.33 * rim), 0.72);
@@ -317,6 +331,6 @@ export function finishes(app: AppBase, sky: Texture, crop: Texture, horizon: Tex
       enabled('reflections') && reflective
         ? body + environment + finish
         : body + (finish === glass || finish === metal ? '' : finish)
-    return preparation + response
+    return preparation + response + (reflective ? exhaustLight : '')
   }
 }

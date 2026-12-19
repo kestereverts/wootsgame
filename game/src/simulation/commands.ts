@@ -3,6 +3,7 @@ export const Header = 1 << 17
 export const Pipe = 1 << 18
 export const Recover = 1 << 19
 export const Horn = 1 << 20
+export const Nitros = Horn
 
 function axis(value: number) {
   return Math.round(Math.max(-1, Math.min(1, value)) * 127) & 255

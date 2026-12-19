@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import type { Entity, RenderComponent, Texture } from 'playcanvas'
 import { recordKey, time } from '../src/records.ts'
 import { Brake, Header, Pipe, steering, throttle } from '../src/simulation/commands.ts'
-import { hz } from '../src/simulation/harvest.ts'
+import { trailerZ } from '../src/simulation/field.ts'
+import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { fieldHeight } from '../src/simulation/relief.ts'
 import { keyboard } from './keyboard.ts'
 import { inspect, retryMemory } from './preview.ts'
@@ -15,7 +16,8 @@ declare global {
     copied: string
   }
 }
-const run = { ...fieldRun(true), mode: 'practice' as const }
+const run = fieldRun(true, harvestRules)
+const legacy = fieldRun(true)
 const key = recordKey(run.mode, run.seed)
 await inspect(async (page) => {
   await page.evaluate(() => {
@@ -146,6 +148,7 @@ await inspect(async (page) => {
   const bounds = await page.evaluate(() => {
     const { root } = window.landscape
     const names = ['Header', 'FrontLeft', 'RearRight', 'Trailer', 'Tractor', 'Pipe', 'Driver']
+    for (let i = 1; i <= 3; i++) names.push(`Tractor axle ${i}`, `Trailer axle ${i}`)
     return names.map((name) => {
       const item = root.findByName(name) as Entity | null
       if (!item) throw new Error(name)
@@ -175,7 +178,7 @@ await inspect(async (page) => {
   console.log('World bounds', JSON.stringify(bounds))
   for (const { name, low, high } of bounds) {
     if (name === 'Header') assert.ok(Math.abs((high[0] ?? 0) - (low[0] ?? 0) - 10.13) < 0.01)
-    if (['FrontLeft', 'RearRight', 'Trailer', 'Tractor'].includes(name))
+    if (['FrontLeft', 'RearRight'].includes(name) || name.includes(' axle '))
       assert.ok(Math.abs(low[1] ?? Infinity) < 0.01)
   }
   await press('c')
@@ -300,7 +303,8 @@ await inspect(async (page) => {
   const settled = await body()
   await page.keyboard.down('w')
   await page.keyboard.down('d')
-  await advance(480)
+  // The curved rail stops this full-lock turn at tick 810. Measure roll before contact.
+  await advance(300)
   const turning = await body()
   await page.keyboard.up('w')
   await page.keyboard.up('d')
@@ -309,7 +313,7 @@ await inspect(async (page) => {
   for (const sample of [accelerating, braking, settled, turning])
     for (const w of sample.contacts) assert.ok(Math.abs(w.y - w.radius - fieldHeight(w.x, w.z)) < 0.001)
   console.log(
-    'Chassis degrees at ticks 60, 84, 444 and 924',
+    'Chassis degrees at ticks 60, 84, 444 and 744',
     accelerating.pitch,
     braking.pitch,
     settled.pitch,
@@ -321,6 +325,27 @@ await inspect(async (page) => {
   await click('home')
   await click('practice')
   await click('harvest')
+  await page.keyboard.press('e')
+  await page.keyboard.down('w')
+  await advance(2 * hz)
+  await page.keyboard.down('f')
+  await advance(hz)
+  await capture('nitros')
+  const firing = () => page.evaluate(() => window.landscape.root.findByName('NITROS exhaust')?.enabled)
+  assert.equal(await firing(), true)
+  await page.keyboard.up('f')
+  await advance(hz)
+  assert.equal(await firing(), false)
+  assert.equal(await page.locator('#nitrosTime').textContent(), '6.0 s')
+  await page.keyboard.down('f')
+  await advance(hz / 2)
+  assert.equal(await firing(), true)
+  await page.keyboard.up('f')
+  await page.keyboard.up('w')
+  await advance(1)
+  assert.equal(await page.locator('#nitrosTime').textContent(), '5.5 s')
+  await press('Escape')
+  await click('restart')
   const data = run.commands
   const down = new Set<string>()
   for (let i = 0; i < data.length; i += 2) {
@@ -353,9 +378,22 @@ await inspect(async (page) => {
       await advance(duration - 280)
     } else if (i === data.length - 2) {
       await capture('approach')
-      await advance(600)
+      const truck = await page.evaluate(() => {
+        const root = window.landscape.root
+        return {
+          z: root.findByName('Grain truck')?.getPosition().z,
+          pouring: root.findByName('Pouring grain')?.enabled,
+        }
+      })
+      assert.equal(truck.z, trailerZ)
+      assert.equal(truck.pouring, false)
+      await advance(240)
       await capture('unloading')
-      await advance(duration - 600)
+      assert.equal(
+        await page.evaluate(() => window.landscape.root.findByName('Pouring grain')?.enabled),
+        true,
+      )
+      await advance(duration - 240)
     } else await advance(duration)
   }
   for (const k of down) await page.keyboard.up(k)
@@ -451,6 +489,13 @@ await inspect(async (page) => {
   await advance(120)
   assert.equal(await page.locator('#header').textContent(), 'Down')
   assert.equal(await page.locator('#gearbox').textContent(), 'D')
+  await pad(32 | 128)
+  await advance(hz / 2)
+  assert.equal(await firing(), true)
+  await pad(128)
+  await advance(hz / 2)
+  assert.equal(await firing(), false)
+  assert.equal(await page.locator('#nitrosTime').textContent(), '6.5 s')
   await pad(512 | 128)
   await page.locator('#pause').waitFor()
   await pad(128)
@@ -499,13 +544,18 @@ await inspect(async (page) => {
   await click('speedrun')
   await capture('phone-hud')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
-  async function touch(name: string) {
-    const rect = await page.locator(`[data-control="${name}"]`).boundingBox()
-    if (!rect) throw new Error('No touch controls')
-    await client.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
-    })
+  async function touch(...names: string[]) {
+    const touchPoints = []
+    for (const name of names) {
+      const rect = await page.locator(`[data-control="${name}"]`).boundingBox()
+      if (!rect) throw new Error(`Missing touch control ${name}`)
+      touchPoints.push({
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        id: touchPoints.length + 1,
+      })
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
     await advance(120)
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
@@ -516,6 +566,12 @@ await inspect(async (page) => {
   await page.setViewportSize({ width: 844, height: 390 })
   await capture('phone-landscape')
   await advance(240)
+  assert.equal(await page.locator('#speed').textContent(), '0')
+  await touch('drive', 'nitros')
+  assert.equal(await page.locator('#nitrosTime').textContent(), '6.0 s')
+  await advance(240)
+  assert.equal(await firing(), false)
+  assert.equal(await page.locator('#nitrosTime').textContent(), '6.0 s')
   assert.equal(await page.locator('#speed').textContent(), '0')
   await client.detach()
   await page.evaluate(() => window.landscape.destroy())
@@ -542,10 +598,14 @@ await inspect(
       )
     await click('records')
     assert.equal(await page.locator('#practiceBest').textContent(), 'No time yet')
-    await publish(recordKey('speedrun', run.seed, 1), JSON.stringify({ ...run, mode: 'campaign' }))
+    await publish(recordKey('speedrun', run.seed, 1), JSON.stringify({ ...legacy, mode: 'campaign' }))
     await page.locator('[data-do=watchLegacy]').waitFor({ timeout: 3000 })
-    assert.equal(await page.locator('#legacyBest').textContent(), time(run.ticks))
-    await click('back')
+    assert.equal(await page.locator('#legacyBest').textContent(), time(legacy.ticks))
+    await publish(recordKey('practice', run.seed, 1), JSON.stringify({ ...legacy, mode: 'practice' }))
+    await click('watchPractice1')
+    await page.evaluate((dt) => window.landscape.fire('update', dt), legacy.ticks / hz)
+    assert.equal(await page.locator('#resultTime').textContent(), time(legacy.ticks))
+    await click('home')
     await publish(key, JSON.stringify(run))
     await click('practice')
     await click('harvest')

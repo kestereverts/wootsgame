@@ -21,7 +21,7 @@ These are frames from the production game. Use **C** to choose chase, cab, high,
 
 The [level guide](../game/README.md#line-10) gives the implemented rules. Press **E** at walking pace in the marked bay to finish braking, kneel where needed and open the available doors. **Q** is an optional manual control. Each platform has a fixed height. The geometry is fictional. It combines streets, architecture and sightlines from several parts of Luxembourg.
 
-The [reference service](../game/src/city/line-10-v2.json) serves both doors at the first three stops, then only the front at the station. With that line it takes 27,437 simulation ticks, or **03:48.642**. The first 20,215 ticks of the [reference harvest](../game/tests/fixtures/harvest-v1.json) bring the combined time to **06:37.100**. A separate [drive test](../game/tests/bus.test.ts) checks both routes with 150 ms between steering corrections.
+The [reference service](../game/src/city/line-10-v2.json) serves both doors at the first three stops, then only the front at the station. With that line it takes 27,437 simulation ticks, or **03:48.642**. The [rules 8 harvest](../game/tests/route.ts) takes 19,858 ticks and brings the combined time to **06:34.125**. The [original harvest](../game/tests/fixtures/harvest-v1.json) takes 20,215 ticks for a combined **06:37.100**. A separate [drive test](../game/tests/bus.test.ts) checks both routes with 150 ms between steering corrections.
 
 ### Checking signs in motion
 

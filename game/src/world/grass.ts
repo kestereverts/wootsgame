@@ -1,11 +1,20 @@
 import { type AppBase, CULLFACE_NONE, type Entity, type StandardMaterial, Texture } from 'playcanvas'
-import { fenceX, fenceZ, length, width } from '../simulation/field.ts'
+import { cropEdge, length, railEnd, railX, taper, width } from '../simulation/field.ts'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import { displaceWorldPosition } from './extensions.ts'
+import { roadDistance, roadHalfWidth } from './farm-road.ts'
 import { elevation, lane } from './layout.ts'
 import { Batch, draw, type Site, shade } from './mesh.ts'
 import { grassSwayWGSL } from './sway.generated.ts'
 import { trackSampler } from './tracks.ts'
+
+export const plotBoundary = `
+uniform headland: f32;
+fn plotSides(p: vec2f) -> vec2f {
+  let inset = select(0.0, ${taper}.0 * (0.5 - p.y / ${length}.0), uniform.headland > 0.0);
+  return vec2f(max(-p.x, p.x + inset) - ${width / 2}.0, abs(p.y) - ${length / 2}.0);
+}
+`
 
 function grasses(app: AppBase, mat: StandardMaterial) {
   const source = document.createElement('canvas')
@@ -64,6 +73,8 @@ export function grassWind(mat: StandardMaterial, pose: Float32Array, near = fals
     uniform view_position: vec3f;
     uniform combinePose: vec4f;
     uniform grassReach: f32;
+    uniform curvedFarm: f32;
+${plotBoundary}
 ${trackSampler}
 ${grassSwayWGSL}`,
     `
@@ -71,7 +82,9 @@ ${grassSwayWGSL}`,
       let t = localPos.y;
       let dist = length(uniform.view_position.xz - p);
       let radius = uniform.grassReach *${near ? '0.57' : '1.0'};
-      let fade = 1.0 - smoothstep(radius * 0.64, radius, dist);
+      let sides = plotSides(p);
+      let margin = select(smoothstep(-0.15, 0.24, max(sides.x, sides.y) - uniform.headland), 1.0, uniform.curvedFarm > 0.5);
+      let fade = margin * (1.0 - smoothstep(radius * 0.64, radius, dist));
       let delta = p - uniform.combinePose.xy;
       let track = abs(dot(delta, uniform.combinePose.zw));
       let along = dot(delta, vec2f(uniform.combinePose.w, -uniform.combinePose.z));
@@ -140,17 +153,21 @@ export function meadow(app: AppBase, mat: StandardMaterial, sprigs: StandardMate
         for (let j = 0; j < 16; j++) {
           const u = x + (i + random()) * 0.5,
             v = z + (j + random()) * 0.5
-          const edge = Math.max(Math.abs(u) - width / 2, Math.abs(v) - length / 2)
+          const side = u < 0 ? -1 : 1
+          const edge = Math.max(side * (u - cropEdge(side, v)), Math.abs(v) - length / 2)
           if (edge < -0.115) continue
-          const distanceFromRoad = v < -40 ? Math.abs(u - lane(v)) : 10
-          if (distanceFromRoad < 2.86 || (Math.abs(u + 35) < 3.1 && Math.abs(v + 71) < 3.4)) continue
+          const shoulder = Math.min(
+            v < -40 ? Math.abs(u - lane(v)) - 2.86 : 10,
+            roadDistance(u, v) - roadHalfWidth,
+          )
+          if (shoulder < 0 || (Math.abs(u + 35) < 3.1 && Math.abs(v + 71) < 3.4)) continue
           const tuft = 0.68 + random() * 0.59
           const boundary = Math.min(
             Math.abs(edge),
-            Math.abs(Math.abs(u) - fenceX),
-            Math.abs(Math.abs(v) - fenceZ),
+            Math.abs(u - railX(side, v)),
+            Math.abs(Math.abs(v) - railEnd),
           )
-          const verge = boundary < 0.85 || distanceFromRoad < 4.2
+          const verge = boundary < 0.85 || shoulder < 1.34
           const height = (0.119 + random() * 0.14) * (verge ? 1.54 : 1)
           sites.push([u, elevation(u, v) - 0.028, v, tuft, height, 6.28 * random()])
         }

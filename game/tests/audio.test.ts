@@ -127,15 +127,16 @@ test('Turning the camera round swaps stereo sides, independent of the vehicle he
   }
 })
 
-test('Full-width cutting sounds equally loaded at different frame rates and runs out over stubble', () => {
+function passLoad(x: number, version: number) {
   const means: number[] = []
   for (const stride of [1, 2, 3, 4, 5, 6, 8]) {
-    const field = new Harvest()
+    const field = new Harvest(undefined, version)
+    field.x = x
     const flow = cropFlow()
     let sum = 0,
       count = 0,
       feed = 0
-    for (let tick = 0; tick < 30 * hz; tick++) {
+    for (let tick = 0; tick < 33 * hz; tick++) {
       field.step(command(1, 0, tick === 0 ? Header : 0))
       if (field.ticks % stride) continue
       feed = flow(field.cutCells, stride / hz)
@@ -147,6 +148,15 @@ test('Full-width cutting sounds equally loaded at different frame rates and runs
     expect(feed).toBeLessThan(0.01)
     means.push(sum / count)
   }
-  expect(Math.min(...means)).toBeGreaterThan(0.95)
   expect(Math.max(...means) - Math.min(...means)).toBeLessThan(0.005)
+  return Math.min(...means)
+}
+
+test('Cutting audio follows the available wheat at every frame rate and runs out over stubble', () => {
+  expect(passLoad(19.2, 1)).toBeGreaterThan(0.95)
+  const full = passLoad(0, 8)
+  const edge = passLoad(19.2, 8)
+  expect(full).toBeGreaterThan(0.85)
+  expect(edge).toBeGreaterThan(0.6)
+  expect(edge).toBeLessThan(full - 0.2)
 })

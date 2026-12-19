@@ -7,6 +7,7 @@ import {
   CULLFACE_FRONT,
   CULLFACE_NONE,
   Entity,
+  FILTER_LINEAR,
   FILTER_LINEAR_MIPMAP_LINEAR,
   FILTER_NEAREST,
   PIXELFORMAT_R8,
@@ -19,14 +20,15 @@ import {
   Vec3,
 } from 'playcanvas'
 import { painted } from '../shaders/numerics.ts'
-import { cells, columns, length, rows, width } from '../simulation/field.ts'
-import { headerTime, type View } from '../simulation/harvest.ts'
+import { columns, cropEdge, headland, length, rows, width } from '../simulation/field.ts'
+import { headerTime, taperedRules, type View } from '../simulation/harvest.ts'
 import type { Maps } from './assets.ts'
 import { air, ambient, declarations } from './daylight.ts'
 import { enabled, output } from './exposure.ts'
 import { attenuateShadows, displaceWorldPosition } from './extensions.ts'
+import { roadDistance, roadHalfWidth } from './farm-road.ts'
 import { finishes } from './finishes.ts'
-import { grassWind } from './grass.ts'
+import { grassWind, plotBoundary } from './grass.ts'
 import { altitude, azimuth } from './layout.ts'
 import { motes } from './motes.ts'
 import { skyFunctions, vertexWGSL } from './sky.ts'
@@ -56,9 +58,95 @@ fn harvested(p: vec2f) -> f32 {
 }
 `
 
+// Keep the visual boundary independent of the discrete cut cells. The extra
+// metre around the plot lets the blend continue past the ends of the wheat.
+const marginWidth = width + 2
+const marginLength = length + 2
+function fieldMargin(app: AppBase) {
+  const scale = 8
+  const w = marginWidth * scale,
+    h = marginLength * scale
+  const values = new Uint8Array(w * h)
+  for (let j = 0; j < h; j++) {
+    const z = (j + 0.5) / scale - marginLength / 2
+    const end = Math.abs(z) - length / 2
+    const left = cropEdge(-1, z),
+      right = cropEdge(1, z)
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5) / scale - marginWidth / 2
+      const edge = Math.max(left - x, x - right, end)
+      values[j * w + i] = Math.round(127.5 * (1 + Math.max(-1, Math.min(1, edge))))
+    }
+  }
+  return distanceMap(app, 'Field margin', w, h, values)
+}
+
+function distanceMap(app: AppBase, name: string, w: number, h: number, values: Uint8Array) {
+  return new Texture(app.graphicsDevice, {
+    name,
+    width: w,
+    height: h,
+    format: PIXELFORMAT_R8,
+    levels: [values],
+    addressU: ADDRESS_CLAMP_TO_EDGE,
+    addressV: ADDRESS_CLAMP_TO_EDGE,
+    minFilter: FILTER_LINEAR,
+    magFilter: FILTER_LINEAR,
+    mipmaps: false,
+  })
+}
+
+// Paint the lane on the terrain itself so its shoulders follow the relief in both cameras.
+const roadWidth = 80,
+  roadLength = 180,
+  roadWest = 32,
+  roadNorth = 76,
+  distanceLimit = 4
+function roadMap(app: AppBase) {
+  const scale = 5
+  const w = roadWidth * scale,
+    h = roadLength * scale
+  const values = new Uint8Array(w * h)
+  for (let j = 0; j < h; j++) {
+    const z = (j + 0.5) / scale - roadNorth
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5) / scale - roadWest
+      values[j * w + i] = Math.round(255 * Math.min(1, roadDistance(x, z) / distanceLimit))
+    }
+  }
+  return distanceMap(app, 'Farm road', w, h, values)
+}
+
 const fieldSurface = `${painted}
+${plotBoundary}
 ${trackSampler}
 uniform combinePose: vec4f;
+uniform truckZ: f32;
+uniform curvedFarm: f32;
+var fieldMargin: texture_2d<f32>;
+var fieldMarginSampler: sampler;
+fn soilEdge(p: vec2f) -> f32 {
+  if (uniform.curvedFarm > 0.5) {
+    let uv = p / vec2f(${marginWidth}.0, ${marginLength}.0) + 0.5;
+    return textureSampleLevel(fieldMargin, fieldMarginSampler, uv, 0.0).r * 2.0 - 1.0;
+  }
+  let sides = plotSides(p);
+  return max(sides.x, sides.y) - uniform.headland;
+}
+fn grassWeight(p: vec2f, edge: f32) -> f32 {
+  let lip = edge + 0.31 * (noiseAt(p * 5.26) - 0.5) + 0.22 * (noiseAt(p * 0.63) - 0.5);
+  return smoothstep(-0.075, 0.23, lip);
+}
+var farmRoad: texture_2d<f32>;
+var farmRoadSampler: sampler;
+fn laneDistance(p: vec2f) -> f32 {
+  let uv = (p + vec2f(${roadWest}.0, ${roadNorth}.0)) / vec2f(${roadWidth}.0, ${roadLength}.0);
+  return textureSampleLevel(farmRoad, farmRoadSampler, uv, 0.0).r * ${distanceLimit}.0;
+}
+fn gravelWeight(p: vec2f, d: f32) -> f32 {
+  let shoulder = d - ${roadHalfWidth} + 0.36 * (noiseAt(p * 1.13) - 0.5) + 0.21 * (noiseAt(p * 6.7) - 0.5);
+  return uniform.curvedFarm * (1.0 - smoothstep(-0.26, 0.25, shoulder));
+}
 var pasture: texture_2d<f32>;
 var pastureSampler: sampler;
 var earth: texture_2d<f32>;
@@ -76,7 +164,7 @@ fn getAlbedo() {
   let underReel = contactPad(local - vec2f(0.0, -3.46), vec2f(4.76, 0.49), 0.78);
   let wheel = vec2f(abs(local.x) - 1.48, local.y);
   let tyres = min(contactPad(wheel, vec2f(0.38, 0.19), 0.4), contactPad(wheel - vec2f(0.0, 3.57), vec2f(0.37, 0.2), 0.4));
-  let trailer = contactPad(p - vec2f(-26.0, -53.6), vec2f(1.04, 5.75), 1.0);
+  let trailer = contactPad(p - vec2f(-26.0, uniform.truckZ - 1.6), vec2f(1.04, 5.75), 1.0);
   let second = vec2f(p.x * 0.8 - p.y * 0.6, p.y * 0.8 + p.x * 0.6);
   let turf = textureSampleBias(pasture, pastureSampler, p * 0.206, -0.46).rgb;
   let detail = textureSampleBias(pasture, pastureSampler, second * 0.073, -0.38).rgb;
@@ -87,7 +175,10 @@ fn getAlbedo() {
   var base = painted3(vVertexColor.rgb) * (0.53 + 0.47 * patches + 0.28 * patches2);
   base *= pow(max(vec3f(0.12), (turf * 0.68 + detail * 0.32) * 1.98), vec3f(2.27));
   base *= mix(vec3f(0.7, 1.025, 0.59), vec3f(0.93, 1.14, 0.77), moss);
-  let edge = max(abs(p.x) - ${width / 2}.0, abs(p.y) - ${length / 2}.0);
+  let sides = plotSides(p);
+  let edge = soilEdge(p);
+  let crosswise = sides.y > 0.0;
+  let row = select(p.x, p.y, crosswise);
   let dx = dpdx(p);
   let dy = dpdy(p);
   let dxClods = dpdx(second) * (0.073 * exp2(-0.39));
@@ -96,17 +187,20 @@ fn getAlbedo() {
     let soilScale = 0.189 * exp2(-0.54);
     let soil = textureSampleGrad(earth, earthSampler, p * 0.189, dx * soilScale, dy * soilScale).rgb;
     let clods = textureSampleGrad(earth, earthSampler, second * 0.073, dxClods, dyClods).rgb;
-    let ridge = 0.5 + 0.5 * cos(p.x * 31.41593 + 0.47 * patches2);
+    let ridge = 0.5 + 0.5 * cos(row * 31.41593 + 0.47 * patches2);
     let furrow = mix(1.0, 0.79 + 0.26 * ridge, 1.0 - smoothstep(0.2, 0.48, (abs(dx.x) + abs(dy.x)) * 5.0));
     let bed = (0.58 + 0.49 * patches + 0.33 * patches2) * furrow;
     let dirt = pow(max(vec3f(0.0), soil * 0.76 + clods * 0.24), vec3f(2.17)) * vec3f(1.0, 0.756, 0.568) * bed;
     let strawScale = vec2f(0.34, 0.257);
     let straw = textureSampleGrad(thatch, thatchSampler, p * strawScale, dx * strawScale, dy * strawScale).rgb;
     let chaff = smoothstep(0.73, 0.88, straw.r * 0.83 + patches2 * 0.23) * 0.38;
-    let lip = edge + 0.31 * (noiseAt(p * 5.26) - 0.5) + 0.22 * (patches2 - 0.5);
-    let stubble = select(1.0, harvested(p), edge < 0.0);
+    let stubble = mix(harvested(p), 1.0, smoothstep(-0.26, -0.07, edge + uniform.headland));
     let cut = mix(dirt * 0.66, dirt + vec3f(0.29, 0.146, 0.039) * chaff, stubble);
-    base = mix(cut, base, smoothstep(-0.075, 0.23, lip));
+    let strip = max(sides.x, sides.y);
+    let wheelLine = 1.0 - smoothstep(0.16, 0.38, abs(abs(strip - 5.0) - 1.5 + 0.14 * (patches - 0.5)));
+    let looseStraw = vec3f(0.43, 0.233, 0.075) * (0.14 + 0.4 * chaff + 0.08 * patches2);
+    let opened = (cut + looseStraw) * (1.0 - 0.23 * wheelLine);
+    base = mix(select(cut, opened, strip > 0.0 && uniform.headland > 0.0), base, grassWeight(p, edge));
   }
   let bay = p - vec2f(-26.0, -54.0);
   let access = smoothstep(-14.0, -10.0, bay.y) * (1.0 - smoothstep(10.0, 15.0, bay.y));
@@ -114,6 +208,16 @@ fn getAlbedo() {
   let worn = access * (1.0 - smoothstep(0.24, 0.69, rut + 0.27 * (patches - 0.5)));
   let clay = textureSample(earth, earthSampler, p * 0.19).rgb;
   base = mix(base, clay * clay * vec3f(0.94, 0.661, 0.39), worn);
+  let distanceToLane = laneDistance(p);
+  let loose = gravelWeight(p, distanceToLane);
+  let gritSample = textureSampleBias(earth, earthSampler, second * 0.73, -0.22).rgb;
+  let stones = dot(gritSample, vec3f(0.35, 0.5, 0.15));
+  let gravel = vec3f(0.52, 0.379, 0.228) * (0.32 + 0.91 * stones + 0.29 * clay.r + 0.16 * patches);
+  let wornLine = abs(distanceToLane - 0.92 + 0.11 * (patches2 - 0.5));
+  let tyresWorn = 1.0 - smoothstep(0.135, 0.44, wornLine);
+  let edgeDirt = smoothstep(1.42, 2.24, distanceToLane);
+  let gravelBed = gravel * (1.0 - 0.24 * tyresWorn - 0.32 * edgeDirt);
+  base = mix(base, gravelBed, loose);
   let mark = trackAt(p);
   base *= mix(vec3f(1.0), vec3f(0.62, 0.49, 0.33), mark);
   let damp = (1.0 - smoothstep(0.0, 0.44, abs(edge))) * (0.33 + 0.61 * patches2);
@@ -128,10 +232,12 @@ var soilNormal: texture_2d<f32>;
 var soilNormalSampler: sampler;
 fn getNormal() {
   let p = vPositionW.xz;
-  let crop = abs(p.x)<${width / 2}. && abs(p.y)<${length / 2}.0;
-  let slope = (select(textureSampleBias(turfNormal, turfNormalSampler, p * 0.206, -0.4), textureSampleBias(soilNormal, soilNormalSampler, p * 0.189, -0.5), crop)).rg - 0.5;
+  let grass = grassWeight(p, soilEdge(p)) * (1.0 - gravelWeight(p, laneDistance(p)));
+  let turfSlope = textureSampleBias(turfNormal, turfNormalSampler, p * 0.206, -0.4).rg - 0.5;
+  let soilSlope = textureSampleBias(soilNormal, soilNormalSampler, p * 0.189, -0.5).rg - 0.5;
+  let slope = mix(soilSlope * 1.13, turfSlope * 0.85, grass);
   let strength = 1.0 - smoothstep(12.0, 64.0, distance(uniform.view_position, vPositionW));
-  dNormalW = normalize(dVertexNormalW + vec3f(slope.x, 0.0, slope.y) * strength * (select(0.85, 1.13, crop)));
+  dNormalW = normalize(dVertexNormalW + vec3f(slope.x, 0.0, slope.y) * strength);
 }
 `
 export function lighting(
@@ -224,6 +330,10 @@ ${skyFunctions}
     sprigs = surface('Blades')
   ground.getShaderChunks(SHADERLANGUAGE_WGSL).set('diffusePS', cropMap + fieldSurface)
   ground.getShaderChunks(SHADERLANGUAGE_WGSL).set('normalMapPS', grassNormal)
+  const road = roadMap(app)
+  ground.setParameter('farmRoad', road)
+  const boundary = fieldMargin(app)
+  ground.setParameter('fieldMargin', boundary)
   ground.setParameter('combinePose', pose)
   ground.setParameter('pasture', maps.grass)
   ground.setParameter('earth', maps.earth)
@@ -280,6 +390,9 @@ ${skyFunctions}
     mat.setParameter('combinePose', pose)
     mat.setParameter('cropMap', simMap)
   }
+  const curved = app.graphicsDevice.scope.resolve('curvedFarm')
+  const margin = app.graphicsDevice.scope.resolve('headland')
+  const truckZ = app.graphicsDevice.scope.resolve('truckZ')
   const cutting = app.graphicsDevice.scope.resolve('cutting')
   grassWind(meadow, pose)
   sprigs.cull = CULLFACE_NONE
@@ -438,10 +551,12 @@ ${response}
       }
     }
   }
-  let last = -1
+  let version = 0,
+    last = -1
   let mask: View['mask'] | undefined
   function update(run: View, elapsed: number, q: Quality, weatherTime: number) {
-    if (run.cutCells !== last || mask !== run.mask) {
+    if (run.cutCells !== last || mask !== run.mask || version !== run.version) {
+      version = run.version
       mask = run.mask
       const pixels = simMap.lock() as Uint8Array
       pixels.set(run.mask)
@@ -449,6 +564,9 @@ ${response}
       last = run.cutCells
     }
     shafts = q === 'high'
+    curved.setValue(run.curved ? 1 : 0)
+    margin.setValue(run.version === taperedRules ? headland : 0)
+    truckZ.setValue(run.truckZ)
     cutting.setValue(run.header / headerTime)
     pose[0] = run.x
     pose[1] = run.z
@@ -457,12 +575,14 @@ ${response}
     detail.setValue(profiles[q].detail)
     time.setValue(elapsed)
     cloudClock.setValue(weatherTime)
-    for (const mat of dusty) mat.setParameter('harvestDust', Math.sqrt(run.cutCells / cells))
+    for (const mat of dusty) mat.setParameter('harvestDust', Math.sqrt(run.cutCells / run.area))
     sky.setPosition(camera.getPosition())
   }
   app.on('destroy', () => {
     render.off()
     simMap.destroy()
+    boundary.destroy()
+    road.destroy()
     skyMat.destroy()
     for (const mat of touched) mat.destroy()
   })

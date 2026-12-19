@@ -75,7 +75,9 @@ VEHICLES = {
         "RearRight",
         "Steering",
     },
-    "truck": {"Tractor", "Trailer", "Load"},
+    "truck": {"Tractor", "Trailer", "Load"} | {
+        f"{part} axle {i}" for part in ("Tractor", "Trailer") for i in range(1, 4)
+    },
 }
 
 

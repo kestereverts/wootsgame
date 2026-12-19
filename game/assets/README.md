@@ -101,7 +101,7 @@ The rigs use authored pivots at scale 1 and yaw 0. Keep them when replacing the 
 | Source | Placement in metres | Runtime checks |
 | --- | --- | --- |
 | `combine.blend` | Front axle centre projected onto the ground. Rear axle 3.57 m behind. Knife 3.94 m ahead and 10 m wide. The guards extend to 10.132 m. | The front and rear tyre radii are 1.043 m and 0.838 m. At the starting pose the tread is within 1 mm of the soil. The extended outlet sits 6.8 m to the left and 0.33 m behind the front axle. |
-| `truck.blend` | Trailer centre at (−26, −52). Place the visual 5 mm below the pivot to seat the tyres. | The sides enclose the grain. The cab points along −Z to the gate. |
+| `truck.blend` | Trailer centre at (−26, −52). Rules 8 and 9 recordings start the truck at (−26, −9). Place the visual 5 mm below the pivot to seat the tyres. | Three axles per section rotate about local X. The height of each axle pivot gives its rolling radius. |
 | `ducatij.blend` | On the road under the rear axle, 1.45 m behind the front axle. | Rear and front radii are 318 and 302 mm. The bike and rider have 62,219 triangles. |
 | `bus.blend` | On the road under the hinge. The front and rear axles are 7.50 m ahead and 4.65 m behind it. | The bus is 18 m long, 2.55 m wide and 3.32 m high. The centre axle is 1.65 m ahead of the hinge. Door centres are 9 m ahead and 3 m behind it. |
 

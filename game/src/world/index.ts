@@ -8,8 +8,7 @@ import {
   TONEMAP_NEUTRAL,
 } from 'playcanvas'
 import type { BusView } from '../simulation/bus.ts'
-import { cut } from '../simulation/field.ts'
-import { Harvest, headerTime, hz, type View } from '../simulation/harvest.ts'
+import { Harvest, hz, type View } from '../simulation/harvest.ts'
 import { assets, type SceneAtlas } from './assets.ts'
 import { cameras, type Shot } from './cameras.ts'
 import { chaff } from './chaff.ts'
@@ -43,7 +42,7 @@ export async function landscape(app: AppBase) {
   const light = lighting(app, camera, sky, maps, horizon, clouds, detail.id)
   if (light.sun.light) light.sun.light.layers = [LAYERID_WORLD, detail.id, rear.id]
   terrain(app, light, detail.id, rear.id)
-  fence(app, light, detail.id)
+  const boundary = fence(app, light, detail.id)
   woodland(app, light, detail.id, rear.id)
   village(app, light, detail.id)
   verge(app, light, detail.id)
@@ -87,16 +86,13 @@ export async function landscape(app: AppBase) {
   app.root.addChild(farm)
   const opening = new Harvest()
   opening.x = 8
-  opening.z = 17
-  opening.header = headerTime
-  opening.phase = 'driving'
   opening.seatWheels()
-  for (let z = 49; z >= opening.z; z -= 0.065) opening.cutCells += cut(opening.mask, opening.x, z, 0, 1)
   let inMenu = false
   function update(state: View, mode: Shot, dt: number, look = 0) {
     const run = mode === 'menu' ? opening : state
-    if (mode === 'menu' && !inMenu) tracks.opening(run.x, run.z)
+    if (mode === 'menu' && !inMenu) tracks.clear()
     inMenu = mode === 'menu'
+    boundary(run.curved)
     tracks.upload()
     elapsed += dt
     const eye = machinery(run, mode === 'cab', dt)

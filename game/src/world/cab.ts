@@ -1,6 +1,5 @@
 import { type AppBase, Color, Entity, PIXELFORMAT_SRGBA8, StandardMaterial, Texture } from 'playcanvas'
-import { cells } from '../simulation/field.ts'
-import type { View } from '../simulation/harvest.ts'
+import { dischargeTime, type View } from '../simulation/harvest.ts'
 
 function permit(c: CanvasRenderingContext2D) {
   c.save()
@@ -73,8 +72,9 @@ export function instrument(app: AppBase, vehicle: Entity, layer: number) {
   return (run: View, cab: boolean) => {
     panel.enabled = cab
     const speed = Math.round(Math.abs(run.speed) * 3.6)
-    const percent = Math.floor((100 * run.cutCells) / cells)
-    const reading = run.phase === 'ready' ? -2 : speed * 101 + percent
+    const percent = Math.floor(100 * (run.unloaded ? run.unloaded / dischargeTime : run.cutCells / run.area))
+    const boost = run.boosting
+    const reading = run.phase === 'ready' ? -2 : speed * 101 + percent + (boost ? 10000 : 0)
     if (!cab || reading === previous) return
     previous = reading
     screen.fillStyle = '#14191b'
@@ -84,7 +84,7 @@ export function instrument(app: AppBase, vehicle: Entity, layer: number) {
       texture.upload()
       return
     }
-    screen.fillStyle = '#263633'
+    screen.fillStyle = boost ? '#114374' : '#263633'
     screen.fillRect(16, 16, 480, 288)
     screen.fillStyle = '#fff9db'
     screen.font = 'bold 72px sans-serif'
@@ -100,10 +100,20 @@ export function instrument(app: AppBase, vehicle: Entity, layer: number) {
     screen.fillRect(38, 134, (436 * percent) / 100, 10)
     screen.fillStyle = '#bfd6c3'
     screen.font = 'bold 33px sans-serif'
-    screen.fillText(run.targetTick ? 'GRAIN   →   BAKERY' : 'LUX    10 °C    ☂', 39, 202)
+    screen.fillText(boost ? 'NITROS' : run.targetTick ? 'GRAIN   →   BAKERY' : 'LUX    10 °C    ☂', 39, 202)
     screen.fillStyle = '#fff5cf'
     screen.font = 'bold 40px monospace'
-    screen.fillText(run.targetTick ? 'when truck' : 'pls remove rain', 39, 264)
+    screen.fillText(
+      boost
+        ? 'upgrade installed'
+        : run.unloaded
+          ? 'GRAIN OUT'
+          : run.targetTick
+            ? 'when truck'
+            : 'pls remove rain',
+      39,
+      264,
+    )
     texture.upload()
   }
 }

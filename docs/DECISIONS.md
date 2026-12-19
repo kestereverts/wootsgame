@@ -19,11 +19,19 @@
 - **Make retries comparable.** For a given game version and seed, the same tick-by-tick inputs must reproduce the same run in the live game. Follow the [replay conventions](CONVENTIONS.md#deterministic-runs) so players can tell whether a different line or braking point saved time. Use splits to show where time changed. The individual split triggers are still being worked out.
 - **Use dreamlike realism throughout.** Treat the ordinary tasks seriously. The setting, lighting and palette change with the job. The [art guide](../ART-DIRECTION.md) records the chosen look, the five-level colour script and the two in-engine references.
 
-## First playable harvest
+## Gutland harvest
 
 The speedrun opens on the Gutland field. Practice starts the same job with its own records. Time starts with the first driving or harvesting command. Looking around, changing the camera and reading the controls are free. Record the field split when the last grain reaches the trailer. In harvest practice and original rules 1 recordings, this is the finish. Connected speedruns continue on the same clock through the bus shift.
 
 Give the combine rear-wheel steering, automatic forward and reverse, a header the player can lower and raise, a working reel and an unloading pipe. Reward clean passes and finishing near the truck. Start with one tank large enough for the field. The initial coverage threshold, machine speeds and field dimensions are tuning decisions. A rules change that affects comparisons needs a new version. See [the game guide](../game/README.md) for the playable rules.
+
+Use rules 13 for harvest practice and connected runs. Both long fences follow the planted edges, with extra grass for turning at the ends. Start with all the wheat standing. The grassy margin never counts towards the 95% target. Keep the tapered field with its cleared headlands for rules 8 replays.
+
+The governor smooths fresh crop intake over distance. Taller, denser wheat and a wider cut slow the machine. Keep the truck lane level while the crop and wheel contacts follow the rolling ground.
+
+Give the combine 840 ticks (seven seconds) of NITROS per attempt. Consume a tick only while the driver holds boost under forward power with the header down and the brake released. The cutting speed limit rises to 6.6 m/s during boost. Release to save the remaining charge. Keep the three-second charge for rules 11 and 12, with an uninterrupted burst in rules 11. Keep normal acceleration, braking and steering grip. Recovery keeps the clock running and does not restore the charge.
+
+Park the truck at the gate throughout the harvest. At 95%, guide the player to the red trailer. Start unloading when the combine has stopped with the fully extended pipe over the trailer. Only rules 8 and 9 recordings use the moving truck and allow unloading while driving.
 
 The [combine suspension](../game/src/simulation/suspension.ts) follows four wheel contacts on the same relief used to draw the field. Apply load transfer on acceleration, braking and turns. Let the body settle as the grain tank fills. Keep the header on its own ground-following linkage and keep the chase camera independent of body roll. This response adds visual feedback at 120 Hz. The version 1 path, braking distance, cut mask and finish remain comparable.
 
@@ -33,7 +41,7 @@ Keep editable models, generation code and texture sources separate from deployab
 
 ## Main game Line 10
 
-Play [the Saturday service](LEVEL-3.md) in the speedrun or in **Practice**. Use **Watch** on Line 10 to ride along. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Store old harvest speedruns under their original version and keep harvest practice on rules 1.
+Play [the Saturday service](LEVEL-3.md) in the speedrun or in **Practice**. Use **Watch** on Line 10 to ride along. Traffic, the street signal and passenger events use bus ticks so a better harvest cannot change the city at departure. The [built-in recording](../game/src/city/line-10-v2.json) drives the production code and cannot set a personal best. Keep the original harvest practice recordings playable under rules 1.
 
 Fleet 317 runs on a fictional network inspired by Luxembourg City. The bend, cathedral and viaduct share the space the player drives through. Choose a street after Ville Haute, serve the remaining stops in order and record the split on the last alighting step at Gare Centrale. This remains the finish in bus practice and speedruns using rules 2 and 3. The [bus guide](../game/README.md#line-10) documents the playable tolerances and timings.
 
@@ -41,7 +49,7 @@ Rules 3 use the amber bay for alignment. Allow one door to serve a wide arrival 
 
 ## Main game Bangkok
 
-[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 7 for new speedruns and individual rides. Keep the original recovery positions for rules 6 and earlier. Preserve the forward-only handling for rules 5. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
+[Bangkok](LEVEL-4.md) is the Level 4 finale. Jump straight from the bus to the Ducatij on the same clock. Reset the traffic timetable to local tick zero and clear held controls. Offer practice and a built-in demonstration. Use rules 7 for individual rides and the motorcycle leg of rules 8 through 13 speedruns. Keep the original recovery positions for rules 6 and earlier. Preserve the forward-only handling for rules 5. Run the first Bangkok recordings with the [rules 4 motorcycle](../game/src/simulation/motorcycle-v4.ts), preserving their original scores and traffic interactions. Older speedrun, field and bus records keep their own rules.
 
 From rules 5 onward the [bike](../game/src/simulation/motorcycle.ts) integrates the two contact patches in two half steps per 120 Hz tick. The rider controls lean and balances the bars. Tyre force, slip and yaw determine the path. On release the rider aims down the avenue from the current position. Never pick a destination lane. Read the same [drainage field](../game/src/simulation/water.ts) for adhesion and the visible water film. Spray, short-lived tracks and reflections are visual effects and cannot change a replay.
 

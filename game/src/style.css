@@ -548,6 +548,67 @@
     width: 100%;
     transform-origin: left;
   }
+  #nitros {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    margin-top: 9px;
+    min-height: 36px;
+    padding: 5px 8px 7px;
+    gap: 7px;
+    border-radius: 6px;
+    color: var(--wheat);
+    font-size: 13px;
+    background: #ffcf6a18;
+    touch-action: none;
+  }
+  #nitros strong {
+    font-style: italic;
+    letter-spacing: 0.045em;
+  }
+  #nitros kbd {
+    font-size: 11px;
+    padding: 1px 5px;
+  }
+  #nitrosTime {
+    margin-left: auto;
+  }
+  #nitrosFill {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    background: currentColor;
+    transform-origin: left;
+  }
+  #nitros:disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+  #nitros.firing {
+    color: #efffff;
+    background: #1359ad;
+  }
+  #nitros.firing i {
+    height: 5px;
+    background: #76efff;
+  }
+  #nitros.spent {
+    opacity: 0.55;
+    background: #ffffff10;
+  }
+  @media (pointer: coarse) {
+    #nitros {
+      min-height: 44px;
+    }
+  }
+  @media (max-width: 720px), (max-height: 540px) {
+    #nitros {
+      padding: 4px 5px 6px;
+      margin-top: 4px;
+      font-size: 11px;
+      gap: 4px;
+    }
+  }
   #dash .readout {
     justify-content: space-between;
     font-size: 14px;

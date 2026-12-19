@@ -7,7 +7,7 @@ import recording from '../src/city/line-10-v2.json'
 import { planting } from '../src/city/valley.ts'
 import { recordKey, time } from '../src/records.ts'
 import { Brake, Header } from '../src/simulation/commands.ts'
-import { hz } from '../src/simulation/harvest.ts'
+import { harvestRules, hz } from '../src/simulation/harvest.ts'
 import { type Replay, readReplay } from '../src/simulation/replay.ts'
 import { elevation } from '../src/simulation/streets.ts'
 import { fullSpeedrun, night } from './bangkok-route.ts'
@@ -19,7 +19,9 @@ import { fieldRun } from './route.ts'
 import { checkFreeLook, checkPanelDepth } from './visibility.ts'
 
 const firstTwo = speedrunReplay(),
-  speedrun = fullSpeedrun(firstTwo),
+  speedrun = fullSpeedrun(),
+  field = fieldRun(true, harvestRules),
+  seventh = fullSpeedrun(firstTwo),
   savedSpeedrun = { ...speedrun, mode: 'campaign' },
   earlier = fullSpeedrun(firstTwo, readReplay(oldNight)),
   fifth = fullSpeedrun(firstTwo, readReplay(forward)),
@@ -107,9 +109,9 @@ await inspect(
       await page.evaluate(() => window.landscape.root.findByName('Luxembourg City')?.enabled),
       false,
     )
-    await drive(old)
+    await drive(field)
     await waitForCity()
-    assert.equal(await text('clock'), time(old.ticks))
+    assert.equal(await text('clock'), time(field.ticks))
     assert.equal(await text('nextStop'), 'Boulangerie')
     assert.ok(await page.locator('#cityLoad').isHidden())
     assert.ok(await page.locator('#results').isHidden())
@@ -126,7 +128,7 @@ await inspect(
     await capture('handover')
     await drive(bus)
     await page.waitForFunction(() => window.landscape.root.findByName('Bangkok')?.enabled)
-    assert.equal(await text('clock'), time(firstTwo.ticks))
+    assert.equal(await text('clock'), time(field.ticks + bus.ticks))
     assert.ok(await page.locator('#results').isHidden())
     assert.equal(await stored(speedrun), null)
     assert.equal(await text('district'), 'Nana')
@@ -143,7 +145,7 @@ await inspect(
     await capture('speedrun-splits')
     await page.locator('#splitSheet summary').click()
     assert.equal(await text('resultTime'), time(speedrun.ticks))
-    assert.equal(await text('cutTime'), time(old.ticks))
+    assert.equal(await text('cutTime'), time(field.ticks))
     assert.equal(await text('finishTime'), time(bus.ticks))
     assert.equal(await text('rideTime'), time(night.ticks))
     assert.equal(await stored(night), null)
@@ -171,7 +173,7 @@ await inspect(
       "woot's game · Speedrun · " +
         time(speedrun.ticks) +
         '\nWheat harvest ' +
-        time(old.ticks) +
+        time(field.ticks) +
         ' · Line 10 ' +
         time(bus.ticks) +
         ' · Bangkok ' +
@@ -384,6 +386,10 @@ await inspect(
       r: recording,
     })
     await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
+      k: key(seventh),
+      r: { ...seventh, mode: 'campaign' },
+    })
+    await page.evaluate(({ k, r }) => localStorage.setItem(k, JSON.stringify(r)), {
       k: key(firstTwo),
       r: firstTwo,
     })
@@ -464,9 +470,14 @@ await inspect(
     assert.deepEqual(JSON.parse((await stored(sixth)) ?? 'null'), { ...sixth, mode: 'campaign' })
     await click('home')
     await click('records')
+    await click('watchSpeedrun7')
+    await page.evaluate((dt) => window.landscape.fire('update', dt), seventh.ticks / hz)
+    assert.equal(await text('resultTime'), time(seventh.ticks))
+    await click('home')
+    await click('records')
     await click('watchSpeedrun')
     await page.waitForFunction(() => !!window.landscape.root.findByName('Shop and stop signs'))
-    await advance(old.ticks)
+    await advance(field.ticks)
     await waitForCity()
     await press('q')
     await advance(20 * hz)
@@ -512,7 +523,7 @@ await inspect(
     await client.detach()
     await page.evaluate(() => window.landscape.destroy())
     console.log(
-      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v7, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
+      'Keyboard speedrun, Bangkok handover, Line 10, panel depth, v1 through v8, Q/E interlocks, three mirrors, five views, gamepad, touch and teardown checked.',
       { speedrun: time(speedrun.ticks), line: time(bus.ticks), memory, drop: start.front - low.front },
     )
   },

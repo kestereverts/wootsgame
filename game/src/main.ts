@@ -10,9 +10,16 @@ import { controls, type Shortcut } from './input.ts'
 import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
 import { channels, personalBests, preferences, recordPrefix, savePreferences, time } from './records.ts'
-import { firstNightRules, forwardOnlyRules, reverseRules } from './simulation/bangkok.ts'
+import { firstNightRules, forwardOnlyRules, nightRules, reverseRules } from './simulation/bangkok.ts'
 import { originalRouteRules, routeRules } from './simulation/bus.ts'
-import { hz } from './simulation/harvest.ts'
+import {
+  burstRules,
+  curvedRules,
+  hz,
+  parkedRules,
+  shortBoostRules,
+  taperedRules,
+} from './simulation/harvest.ts'
 import { speedrunSeed } from './simulation/random.ts'
 import { Journey, type Mode, Playback, Recorder, type Replay, readReplay } from './simulation/replay.ts'
 import { text } from './text.ts'
@@ -280,6 +287,18 @@ function game(
   }
   function refreshRecords() {
     earlier = new Map([
+      ['watchPractice12', best('practice', shortBoostRules)],
+      ['watchSpeedrun12', best('speedrun', shortBoostRules)],
+      ['watchPractice11', best('practice', burstRules)],
+      ['watchSpeedrun11', best('speedrun', burstRules)],
+      ['watchPractice10', best('practice', parkedRules)],
+      ['watchSpeedrun10', best('speedrun', parkedRules)],
+      ['watchPractice9', best('practice', curvedRules)],
+      ['watchSpeedrun9', best('speedrun', curvedRules)],
+      ['watchPractice8', best('practice', taperedRules)],
+      ['watchSpeedrun8', best('speedrun', taperedRules)],
+      ['watchPractice1', best('practice', 1)],
+      ['watchSpeedrun7', best('speedrun', nightRules)],
       ['watchSpeedrun6', best('speedrun', reverseRules)],
       ['watchBangkok6', best('bangkok', reverseRules)],
       ['watchSpeedrun5', best('speedrun', forwardOnlyRules)],
