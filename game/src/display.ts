@@ -253,6 +253,7 @@ export function display(settings: Settings, compatibility = false) {
     write(element('prepareStatus'), status[step])
     write(element('prepareHint'), step === 'error' ? name : t.clockHint)
     write(element('prepareError'), error)
+    element('prepareCompatibility').hidden = compatibility || step !== 'error'
     const retry = button('retryPrepare')
     button('startMuted').hidden = step !== 'soundFailed'
     retry.hidden = !failed

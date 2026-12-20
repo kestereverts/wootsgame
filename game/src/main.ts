@@ -91,6 +91,7 @@ function game(
   const loader = element('cityLoad')
   const cityStatus = element('cityStatus')
   const cityError = element('cityError')
+  const jobCompatibility = element('jobCompatibility')
   function loadFailure(error: unknown, attached: boolean) {
     // Partially built scenes already own app-level cameras, layers and listeners.
     if (attached) failure(text(settings.language).sceneError, error)
@@ -141,7 +142,10 @@ function game(
       element('loadJob').textContent = ride ? t.bangkok : bus ? t.bus : t.harvest
     }
     const error = ride ? nightFailed : bus ? failed : ''
-    if (cityError.textContent !== error) cityError.textContent = error
+    if (cityError.textContent !== error) {
+      cityError.textContent = error
+      jobCompatibility.hidden = !error || compatibility
+    }
     const status = error
       ? t.levelFailed
       : practiceStart?.state === 'drawing'
@@ -532,6 +536,8 @@ function game(
     const previous = earlier?.get(name)
     if (previous) return start(previous.mode, previous)
     switch (name) {
+      case 'webgl2':
+        return tryWebGL2()
       case 'cancelLoad':
       case 'cancelPrepare':
       case 'home':
@@ -1019,6 +1025,12 @@ function close() {
   current?.destroy()
 }
 import.meta.hot?.dispose(close)
+function tryWebGL2() {
+  const url = new URL(location.href)
+  url.searchParams.set('renderer', 'webgl2')
+  location.assign(url)
+}
+
 function failure(message: string, reason: unknown) {
   if (closed) return
   element('main').hidden = true
@@ -1033,11 +1045,7 @@ function failure(message: string, reason: unknown) {
     const fallback = element('compatibility')
     fallback.textContent = text(settings.language).compatibility
     fallback.hidden = false
-    fallback.onclick = () => {
-      const url = new URL(location.href)
-      url.searchParams.set('renderer', 'webgl2')
-      location.assign(url)
-    }
+    fallback.onclick = tryWebGL2
   }
   console.error(reason && typeof reason === 'object' && 'message' in reason ? reason.message : reason)
   try {

@@ -21,7 +21,7 @@
     "test:unsupported": "bun run tests/unsupported-browser.ts",
     "test:webgpu": "bun run tests/webgpu-smoke.ts && bun run tests/webgpu-browser.ts && bun run tests/loading-browser.ts",
     "test:webgl2": "bun run tests/webgl-browser.ts && bun run tests/replay-controls-browser.ts --webgl2",
-    "test:browser": "bun run test:webgpu && bun run test:webgl2 && bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts && bun run tests/practice-browser.ts && bun run tests/lighting-browser.ts && bun run tests/audio-browser.ts && bun run tests/community-browser.ts && bun run tests/replay-controls-browser.ts",
+    "test:browser": "bun run test:webgpu && bun run test:webgl2 && bun run tests/asset-recovery-browser.ts && bun run tests/browser.ts && bun run tests/line-browser.ts && bun run tests/bangkok-browser.ts && bun run tests/practice-browser.ts && bun run tests/lighting-browser.ts && bun run tests/audio-browser.ts && bun run tests/community-browser.ts && bun run tests/replay-controls-browser.ts",
     "assets": "python3 assets/scripts/build.py",
     "assets:audio": "python3 assets/scripts/build.py --audio",
     "listen": "bun tests/listen.ts",

@@ -90,7 +90,10 @@
         <span id="cityStatus" role="status"></span>
         <code id="cityError" class="load-error"></code>
       </div>
-      <button type="button" data-do="cancelLoad"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+      <div class="load-actions">
+        <button type="button" id="jobCompatibility" data-do="webgl2" data-i="compatibility" hidden></button>
+        <button type="button" data-do="cancelLoad"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>
+      </div>
     </div>
     <section id="playing" class="screen" hidden>
       <div class="night-job panel">
@@ -179,6 +182,7 @@
         </div>
         <div class="prepare-actions">
           <button type="button" data-do="retryPrepare" class="primary" hidden><svg aria-hidden="true"><use href="#restart"/></svg><span data-i="tryAgain"></span></button>
+          <button type="button" id="prepareCompatibility" data-do="webgl2" data-i="compatibility" hidden></button>
           <button type="button" data-do="startMuted" hidden><svg aria-hidden="true"><use href="#mute"/></svg><span data-i="startMuted"></span></button>
         </div>
         <button type="button" data-do="cancelPrepare" class="return"><svg aria-hidden="true"><use href="#back"/></svg><span data-i="menu"></span></button>

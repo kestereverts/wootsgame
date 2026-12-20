@@ -998,10 +998,16 @@
   color: var(--accent);
   font-size: 1.15rem;
 }
-#cityLoad button {
+#cityLoad .load-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 2 * var(--pad));
   position: absolute;
   bottom: var(--pad);
   left: var(--pad);
+}
+#cityLoad button {
   background: var(--glass);
 }
 #cityLoad:not([hidden]) ~ #playing {

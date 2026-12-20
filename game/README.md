@@ -8,7 +8,9 @@ From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run de
 
 For local frame pacing checks, run `bun run dev --mode play` and open [localhost:5174/?timings=1](http://localhost:5174/?timings=1). This selects the release engine while keeping hot reload and the timing readout. Plain `bun run dev` keeps PlayCanvas debug checks enabled. Use the production build for final benchmarks.
 
-**The game prefers WebGPU and falls back to WebGL2.** Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) tries WebGL2 automatically when WebGPU is unavailable or initialization fails, including on PowerVR devices blocked by PlayCanvas. If the device resets during a run, the game pauses until it renders successfully again. After a WebGPU rendering failure, **Try WebGL2** starts a fresh session. Add `?renderer=webgl2` to open that mode directly and remove the parameter to try WebGPU again.
+**The game prefers WebGPU and falls back to WebGL2.** iPhones start on WebGL2 because Safari’s GPU process can crash when Bangkok opens, even on Low. For a deliberate WebGPU test, use `?renderer=webgpu`. Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) tries WebGL2 automatically when WebGPU is unavailable or initialization fails, including on PowerVR devices blocked by PlayCanvas. If the device resets during a run, the game pauses until it renders successfully again. After a WebGPU rendering or job loading failure, **Try WebGL2** starts a fresh session. Add `?renderer=webgl2` to open that mode directly and remove the parameter to try WebGPU again.
+
+If PlayCanvas rejects a texture or model, the loading screen shows its filename and the underlying error.
 
 Touch devices with a coarse primary pointer default to Low. WebGL2 always uses Low and leaves the saved WebGPU preset intact. The game shares the simulation, commands, audio, scoring and recordings across renderers.
 

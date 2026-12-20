@@ -101,7 +101,11 @@ class Graphics extends WebgpuGraphicsDevice {
 }
 
 async function createDevice(canvas: HTMLCanvasElement, fail: Failure) {
-  const compatibility = new URLSearchParams(location.search).get('renderer') === 'webgl2'
+  const renderer = new URLSearchParams(location.search).get('renderer')
+  // iPhone WebKit can lose its GPU process in Bangkok after successful device creation,
+  // even on Low. Choose before the first frame so all jobs use the same device.
+  const compatibility =
+    renderer === 'webgl2' || (renderer !== 'webgpu' && /\biPhone\b/.test(navigator.userAgent))
   if (!compatibility && isSecureContext && navigator.gpu) {
     let device: Graphics | undefined
     try {

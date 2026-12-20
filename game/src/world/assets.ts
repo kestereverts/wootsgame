@@ -105,17 +105,30 @@ export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: Comp
 export async function load(app: AppBase, assets: Asset[], signal: AbortSignal) {
   await graphicsReady(app, signal)
   const loader = new AssetListLoader(assets, app.assets)
+  // The list callback only carries a generic failure. Capture the underlying registry
+  // error for this batch without picking up a concurrent practice load.
+  const details = new Map<Asset, string>()
+  const errors = app.assets.on('error', (error: unknown, asset: Asset) => {
+    if (assets.includes(asset)) details.set(asset, String(error))
+  })
   // Completion detaches this list's handlers. In PlayCanvas 2.24.4 destroy() also
   // detaches the handlers of other lists still loading from the same registry.
-  await new Promise<void>((resolve, reject) => {
-    const cancel = () => reject(signal.reason)
-    signal.addEventListener('abort', cancel, { once: true })
-    loader.load((error: unknown) => {
-      signal.removeEventListener('abort', cancel)
-      if (error) reject(error)
-      else resolve()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
+      loader.load((error: unknown, failed: Asset[] = []) => {
+        signal.removeEventListener('abort', cancel)
+        if (!error) return resolve()
+        const files = failed.map(
+          (asset) => `${asset.getFileUrl() ?? asset.name}: ${details.get(asset) ?? error}`,
+        )
+        reject(new Error(files.join('\n') || String(error)))
+      })
     })
-  })
+  } finally {
+    errors.off()
+  }
   await graphicsReady(app, signal)
 }
 
