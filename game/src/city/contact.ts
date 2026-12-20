@@ -18,6 +18,23 @@ export function contacts(app: AppBase, detail: number) {
   const material = new ShaderMaterial({
     uniqueName: 'KerbContact',
     attributes: { position: SEMANTIC_POSITION, footprint: SEMANTIC_TEXCOORD0 },
+    vertexGLSL: `
+   attribute vec3 position;
+   attribute vec3 footprint;
+   uniform mat4 matrix_viewProjection;
+   varying vec3 v;
+   void main(){
+    gl_Position=matrix_viewProjection * vec4(position,1.);
+    v=footprint;
+   }`,
+    fragmentGLSL: `
+   varying vec3 v;
+   void main(){
+    float distance=length(v.xy);
+    float wheel=length(max(abs(v.xy)-vec2(.31,.56),0.)*vec2(1.46,2.28));
+    float opacity=v.z>0.?v.z*(1.-smoothstep(.0,1.,distance)):-v.z*(1.-smoothstep(.0,1.,wheel));
+    gl_FragColor=vec4(.003,.004,.008,opacity);
+   }`,
     vertexWGSL: `
    attribute position: vec3f;
    attribute footprint: vec3f;

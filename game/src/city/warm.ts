@@ -41,8 +41,7 @@ export function warm(
   ),
   budget?: CompilationBudget,
 ) {
-  if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice))
-    throw new Error('WebGPU required for pipeline warm-up')
+  if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice)) return Promise.resolve(true)
   const device = app.graphicsDevice
   const queue = compilationQueue(device)
   const world = app.scene.layers.getLayerById(LAYERID_WORLD)
@@ -273,14 +272,15 @@ export function warm(
           ? undefined
           : (budget ?? (world?.meshInstances.length ? resumed : undefined))
         if (schedule && !schedule.ready(performance.now())) return
-        const batch = schedule ? 1 : 12
+        const limit = schedule ? 1 : 24
+        const stepsPerFrame = schedule ? 1 : 64
         // Use the engine's exact cache keys. Live draws never wait for this hook.
         const pipelines: typeof device.renderPipeline & { precompile?: typeof compile } =
           device.renderPipeline
         const previous = device.renderTarget
         pipelines.precompile = compile
         try {
-          for (let i = 0; i < batch && queue.pending < batch && !done; i++) done = !!steps.next().done
+          for (let i = 0; i < stepsPerFrame && queue.pending < limit && !done; i++) done = !!steps.next().done
         } finally {
           delete pipelines.precompile
           device.setRenderTarget(previous)

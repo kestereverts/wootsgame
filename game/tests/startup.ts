@@ -27,9 +27,12 @@ await inspect(
           const files = entries.filter(
             (e): e is PerformanceResourceTiming => e instanceof PerformanceResourceTiming,
           )
-          const context = document.querySelector('canvas')?.getContext('webgpu')
-          if (!(context instanceof GPUCanvasContext)) throw new Error('No WebGPU context')
-          const device = context.getConfiguration?.()?.device
+          let device: GPUDevice | undefined
+          if (app.graphicsDevice.isWebGPU) {
+            const context = app.graphicsDevice.canvas.getContext('webgpu')
+            if (!(context instanceof GPUCanvasContext)) throw new Error('No WebGPU context')
+            device = context.getConfiguration?.()?.device
+          }
           const info = device?.adapterInfo
           return {
             responsiveMs,
@@ -62,4 +65,6 @@ await inspect(
       ],
     })
   },
+  false,
+  process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
 )

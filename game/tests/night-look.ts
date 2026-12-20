@@ -58,4 +58,5 @@ await inspect(
     )
   },
   true,
+  process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
 )

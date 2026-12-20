@@ -61,7 +61,7 @@ function hint(run: View, t: Text, device: Device) {
   return ''
 }
 
-export function display(settings: Settings) {
+export function display(settings: Settings, compatibility = false) {
   const home = element('home'),
     playing = element('playing'),
     overlay = element('overlay')
@@ -160,7 +160,7 @@ export function display(settings: Settings) {
     locale.setAttribute('aria-label', switchTo)
     write(locale, settings.language.toUpperCase())
     write(element('language'), settings.language === 'en' ? 'English' : 'Lëtzebuergesch')
-    write(element('quality'), t[settings.quality])
+    write(element('quality'), compatibility ? `WebGL2 · ${t.low}` : t[settings.quality])
     write(element('effects'), settings.sound ? t.on : t.off)
     for (const name of channels) {
       const row = button(name)

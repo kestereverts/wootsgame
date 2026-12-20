@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import type { Page } from 'playwright-core'
 import { recordKey, time } from '../src/records.ts'
 import { Brake, Header, Horn, Pipe, Recover } from '../src/simulation/commands.ts'
 import { hz } from '../src/simulation/harvest.ts'
@@ -15,7 +16,7 @@ const bike = field + bus
 const opening = process.argv.includes('--opening')
 const full = opening || process.env.FULL === '1'
 
-await inspect(async (page) => {
+const drive = async (page: Page) => {
   const peak = await trackMemory(page)
   const begin = performance.now()
   await page.locator('#home [data-do=speedrun]').click()
@@ -28,13 +29,15 @@ await inspect(async (page) => {
       const held = new Set<string>()
       const loader = document.getElementById('cityLoad')
       if (!loader) throw new Error('Missing speedrun UI')
-      const gpu = GPUDevice.prototype
-      const compile = gpu.createRenderPipelineAsync
       let warmups = 0
-      gpu.createRenderPipelineAsync = function (descriptor) {
-        const target = app.graphicsDevice.renderTarget
-        if ((target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up') warmups++
-        return compile.call(this, descriptor)
+      if (app.graphicsDevice.isWebGPU) {
+        const gpu = GPUDevice.prototype
+        const compile = gpu.createRenderPipelineAsync
+        gpu.createRenderPipelineAsync = function (descriptor) {
+          const target = app.graphicsDevice.renderTarget
+          if ((target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up') warmups++
+          return compile.call(this, descriptor)
+        }
       }
       const samples: Record<string, number[]> = {}
       const hitches: number[] = []
@@ -169,4 +172,6 @@ await inspect(async (page) => {
   assert.ok(saved)
   assert.deepEqual(readReplay(JSON.parse(saved)), trace)
   assert.equal(Object.keys(samples).length, 5)
-})
+}
+
+await inspect(drive, undefined, false, process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu')

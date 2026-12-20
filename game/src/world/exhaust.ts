@@ -104,6 +104,7 @@ const fragment = `
 `
 
 export function exhaust(app: AppBase, stack: Entity) {
+  if (app.graphicsDevice.isWebGL2) return () => {}
   const half = new Vec3(1.5, 1.5, 3.2)
   const mesh = Mesh.fromGeometry(app.graphicsDevice, new BoxGeometry({ halfExtents: half }))
   const material = new ShaderMaterial({

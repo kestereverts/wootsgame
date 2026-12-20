@@ -75,6 +75,16 @@ describe('shader lint', () => {
     const findings = lintSource('ducatij.ts', 'varying paint: vec4f;\nlet v = 0.085 + 0.915 * sqrt(paint.a);')
     expect(findings.map((f) => f.rule)).toEqual(['unguarded-varying'])
   })
+
+  test('detects direct column indexing of mat3x3f uniforms, as in Bangkok lamps on iOS 26', () => {
+    const before = 'output.uv.w = dot(view, uniform.matrix_view3[1]);'
+    const after = 'output.uv.w = dot(view, uniform.matrix_view3 * vec3f(0.0, 1.0, 0.0));'
+    expect(lintSource('lamps.ts', before).map((f) => f.rule)).toEqual(['uniform-mat3-index'])
+    expect(lintSource('lamps.ts', after)).toEqual([])
+    expect(
+      lintSource('custom.ts', 'uniform basis: mat3x3f;\nlet up = uniform.basis[1];').map((f) => f.rule),
+    ).toEqual(['uniform-mat3-index'])
+  })
 })
 
 describe('gate parsers', () => {

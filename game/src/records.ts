@@ -41,7 +41,7 @@ function save(key: string, data: string) {
 export function preferences(): Settings {
   const settings: Settings = {
     language: 'en',
-    quality: matchMedia('(pointer:coarse)').matches ? 'medium' : 'high',
+    quality: matchMedia('(pointer:coarse)').matches ? 'low' : 'high',
     sound: true,
     vehicles: true,
     ambience: true,

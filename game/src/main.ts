@@ -1,4 +1,4 @@
-import type { AppBase } from 'playcanvas'
+import type { AppBase, WebgpuGraphicsDevice } from 'playcanvas'
 import { audio } from './audio.ts'
 import nightTrace from './bangkok/night-v5.json'
 import type { BusCamera, Direction } from './city/cameras.ts'
@@ -36,13 +36,25 @@ import { FrameCadence } from './world/cadence.ts'
 import { landscape } from './world/index.ts'
 
 const settings = preferences()
-const canvas = element('game')
 const loading = element('loading')
 document.documentElement.lang = settings.language
 element('loadingText').textContent = text(settings.language).graphicsStart
 
+function summarizeGpuError(text: string) {
+  // WebKit prints hundreds of lines of generated Metal boilerplate before the compiler diagnostic.
+  const metal = text.indexOf('generated metal:')
+  if (metal < 0) return text
+  const prefix = text.slice(0, metal).replace(/,\s*$/, '')
+  const tail = text.slice(metal)
+  const diagnostics = tail
+    .split('\n')
+    .filter((line) => /\berror:| - error\b/.test(line))
+    .map((line) => line.trim())
+  return diagnostics.length ? `${prefix}: ${diagnostics.join('\n')}` : text
+}
+
 function errorDetail(reason: unknown) {
-  if (typeof reason === 'string' && reason.trim()) return reason
+  if (typeof reason === 'string' && reason.trim()) return summarizeGpuError(reason)
   if (
     reason &&
     typeof reason === 'object' &&
@@ -51,7 +63,8 @@ function errorDetail(reason: unknown) {
     reason.message.trim()
   ) {
     const name = reason instanceof Error ? reason.name : reason.constructor?.name
-    return name && name !== 'Object' ? `${name}: ${reason.message}` : reason.message
+    const summary = summarizeGpuError(reason.message)
+    return name && name !== 'Object' ? `${name}: ${summary}` : summary
   }
   return 'Unknown error'
 }
@@ -63,7 +76,13 @@ function game(
 ) {
   const events = new AbortController()
   const { signal } = events
-  const ui = display(settings)
+  const compatibility = graphicsDevice.isWebGL2
+  const savedQuality = settings.quality
+  if (compatibility) {
+    settings.quality = 'low'
+    element('quality').closest('button')?.setAttribute('disabled', '')
+  }
+  const ui = display(settings, compatibility)
   const photo = photography(app, signal)
   let photoParent: 'pause' | 'playing' | 'results' = 'playing'
   const journey = new Journey()
@@ -190,7 +209,7 @@ function game(
     () => !!playback && screen === 'playing' && !!loader.hidden,
   )
   const mouse = freeLook(
-    canvas,
+    graphicsDevice.canvas,
     signal,
     () =>
       screen === 'photo' ||
@@ -423,6 +442,9 @@ function game(
     photo.start(input.glancing() ? 'kerb' : currentCamera(), direction(), viewAngle())
     show('photo')
   }
+  function persistSettings() {
+    savePreferences(compatibility ? { ...settings, quality: savedQuality } : settings)
+  }
   function toggle(setting: string) {
     if (setting === 'language') settings.language = settings.language === 'en' ? 'lb' : 'en'
     else if (setting === 'sound') {
@@ -431,13 +453,13 @@ function game(
       if (preparation) prepareSound(preparation)
     } else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
       settings[setting] = !settings[setting]
-    else if (setting === 'quality') {
+    else if (setting === 'quality' && !compatibility) {
       settings.quality =
         settings.quality === 'high' ? 'medium' : settings.quality === 'medium' ? 'low' : 'high'
       scene.quality(settings.quality)
     }
     ui.localize()
-    savePreferences(settings)
+    persistSettings()
   }
   async function share() {
     const t = text(settings.language)
@@ -659,7 +681,7 @@ function game(
         settings[key] = slider.valueAsNumber
         element(channel).textContent = `${slider.value}%`
         if (channel === 'vehicles') sound.preview()
-        savePreferences(settings)
+        persistSettings()
       },
       { signal },
     )
@@ -689,7 +711,21 @@ function game(
     },
     { signal },
   )
+  const pipelines:
+    | (WebgpuGraphicsDevice['renderPipeline'] & {
+        precompile?: (
+          gpu: GPUDevice,
+          descriptor: GPURenderPipelineDescriptor,
+        ) => Promise<GPURenderPipeline | null>
+      })
+    | undefined = 'renderPipeline' in graphicsDevice ? graphicsDevice.renderPipeline : undefined
+  let warming = true
   const lost = app.graphicsDevice.on('devicelost', () => {
+    delete pipelines?.precompile
+    if (warming) {
+      warming = false
+      app.autoRender = true
+    }
     app.off('frameend', validate)
     preparedQuality = undefined
     if (preparation) show('home')
@@ -716,7 +752,6 @@ function game(
     },
     { signal },
   )
-  let warming = true
   function activate(view: Preparation['view']) {
     scene.farm.enabled = view === 'field'
     if (city) city.root.enabled = view === 'city'
@@ -942,6 +977,7 @@ function game(
   })
   app.on('update', update)
   app.on('destroy', () => {
+    delete pipelines?.precompile
     app.tick = tick
     queueSample.off()
     pacing.off()
@@ -950,9 +986,26 @@ function game(
     events.abort()
     app.off('update', update)
   })
+  // Compile Gutland's opening pipelines concurrently instead of serialising ~55
+  // synchronous createRenderPipeline calls on the main thread (especially slow in WebKit).
+  const initialPipelines: Promise<GPURenderPipeline | null>[] = []
+  if (pipelines)
+    pipelines.precompile = (gpu, descriptor) => {
+      const job = gpu.createRenderPipelineAsync(descriptor).catch(() => null)
+      initialPipelines.push(job)
+      return job
+    }
   app.once('frameend', () => {
-    warming = false
-    app.once('frameend', validate)
+    delete pipelines?.precompile
+    if (!warming || signal.aborted) return
+    app.autoRender = false
+    void Promise.all(initialPipelines).then(() => {
+      initialPipelines.length = 0
+      if (signal.aborted || !warming) return
+      warming = false
+      app.autoRender = true
+      if (!graphicsDevice.isContextLost()) app.once('frameend', validate)
+    })
   })
   app.start()
 }
@@ -976,6 +1029,16 @@ function failure(message: string, reason: unknown) {
   retry.textContent = text(settings.language).reload
   retry.hidden = false
   retry.onclick = () => location.reload()
+  if (app?.graphicsDevice.isWebGPU) {
+    const fallback = element('compatibility')
+    fallback.textContent = text(settings.language).compatibility
+    fallback.hidden = false
+    fallback.onclick = () => {
+      const url = new URL(location.href)
+      url.searchParams.set('renderer', 'webgl2')
+      location.assign(url)
+    }
+  }
   console.error(reason && typeof reason === 'object' && 'message' in reason ? reason.message : reason)
   try {
     close()
@@ -985,6 +1048,7 @@ function failure(message: string, reason: unknown) {
 }
 const failedGraphics = (error: unknown) => failure(text(settings.language).graphicsError, error)
 async function startGame() {
+  const canvas = element('game')
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas not found')
   const graphics = await createApplication(canvas, failedGraphics)
   app = graphics.app

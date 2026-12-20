@@ -289,10 +289,38 @@ export function carriageway(
   root: Entity,
   camera: Entity,
   detail: number,
-  wiped: Texture,
-  waves: Awaited<ReturnType<typeof ripples>>,
+  wiped: Texture | null,
+  waves: Awaited<ReturnType<typeof ripples>> | null,
   reflected: number,
 ) {
+  const mat = lights.bind(
+    new ShaderMaterial({
+      uniqueName: 'Water film',
+      ...lights.glsl?.road,
+      attributes: { aPosition: SEMANTIC_POSITION },
+      vertexWGSL,
+      fragmentWGSL: withDepth(fragmentWGSL),
+    }),
+  )
+  const level = new Texture(lights.app.graphicsDevice, {
+    name: 'Surface drainage',
+    width: drainageSize,
+    height: drainageSize,
+    levels: [drainage],
+    format: PIXELFORMAT_R8,
+    addressU: ADDRESS_REPEAT,
+    addressV: ADDRESS_REPEAT,
+    minFilter: FILTER_LINEAR,
+    magFilter: FILTER_LINEAR,
+    mipmaps: false,
+  })
+  lights.app.on('destroy', () => level.destroy())
+  mat.setParameter('grading', level)
+  const b = new Batch()
+  b.face(0xffffff, [-140, 0, -580], [-140, 0, 580], [140, 0, 580], [140, 0, -580])
+  const road = instance(root, 'Wet avenue', b.mesh(lights.app, true), mat, detail)
+  mat.setParameter('worn', lights.maps.asphalt)
+  if (!waves || !wiped || !lights.maps.detail) return (s: number) => road.setLocalPosition(0, 0, -s)
   const mirror = new Entity('Rainwater reflection')
   mirror.addComponent('camera', { priority: -4, layers: [LAYERID_WORLD, reflected] })
   mirror.addComponent('script')
@@ -308,43 +336,17 @@ export function carriageway(
   })
   if (!planar) throw new Error('Missing road reflection')
   root.addChild(mirror)
-  const mat = lights.bind(
-    new ShaderMaterial({
-      uniqueName: 'Water film',
-      attributes: { aPosition: SEMANTIC_POSITION },
-      vertexWGSL,
-      fragmentWGSL: withDepth(fragmentWGSL),
-    }),
-  )
   mat.setParameter('wetView', lights.maps.sky)
   mat.setParameter('wetMatrix', planar.viewProjectionMatrix.data)
-  const level = new Texture(lights.app.graphicsDevice, {
-    name: 'Surface drainage',
-    width: drainageSize,
-    height: drainageSize,
-    levels: [drainage],
-    format: PIXELFORMAT_R8,
-    addressU: ADDRESS_REPEAT,
-    addressV: ADDRESS_REPEAT,
-    minFilter: FILTER_LINEAR,
-    magFilter: FILTER_LINEAR,
-    mipmaps: false,
-  })
-  lights.app.on('destroy', () => level.destroy())
-  mat.setParameter('grading', level)
   mat.setParameter('tyreWash', wiped)
   mat.setParameter('rippleOrigin', waves.origin)
   mat.setParameter('wakeSurface', waves.waves)
   mat.setParameter('drains', ironwork(lights.app))
-  mat.setParameter('fracture', lights.maps.fracture)
-  mat.setParameter('aggregate', lights.maps.aggregate)
-  mat.setParameter('asphaltNormal', lights.maps.aggregateNormal)
-  mat.setParameter('asphaltHeight', lights.maps.height)
-  mat.setParameter('worn', lights.maps.asphalt)
-  mat.setParameter('wearNormal', lights.maps.normal)
-  const b = new Batch()
-  b.face(0xffffff, [-140, 0, -580], [-140, 0, 580], [140, 0, 580], [140, 0, -580])
-  const road = instance(root, 'Wet avenue', b.mesh(lights.app, true), mat, detail)
+  mat.setParameter('fracture', lights.maps.detail.fracture)
+  mat.setParameter('aggregate', lights.maps.detail.aggregate)
+  mat.setParameter('asphaltNormal', lights.maps.detail.aggregateNormal)
+  mat.setParameter('asphaltHeight', lights.maps.detail.height)
+  mat.setParameter('wearNormal', lights.maps.detail.normal)
   return (s: number, q: Quality, scale: number) => {
     road.setLocalPosition(0, 0, -s)
     planar.scale = q === 'low' ? 0.24 : (q === 'medium' ? 0.31 : 0.4375) * scale

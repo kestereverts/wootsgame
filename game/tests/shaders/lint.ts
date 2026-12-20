@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 export interface LintFinding {
-  rule: 'fp64-literal-select' | 'painted-interpolant' | 'unguarded-varying'
+  rule: 'fp64-literal-select' | 'painted-interpolant' | 'unguarded-varying' | 'uniform-mat3-index'
   file: string
   line: number
   text: string
@@ -123,11 +123,39 @@ export function varyingFindings(file: string, text: string): LintFinding[] {
   return findings
 }
 
+/**
+ * WebKit's WGSL-to-Metal compiler packs uniform mat3x3f columns as PackedVec3 and omits
+ * __unpack on direct column indexing (`uniform.matrix_view3[1]`), breaking Metal template
+ * deduction in builtins such as dot(). Multiply by a basis vector instead.
+ */
+export function uniformMat3IndexFindings(file: string, text: string): LintFinding[] {
+  const masked = maskComments(text)
+  const mat3Uniforms = new Set(['matrix_view3', 'cubeMapRotationMatrix', 'matrix_normal'])
+  for (const match of masked.matchAll(/\buniform\s+(\w+)\s*:\s*mat3x3(?:<f32>|f)\b/g))
+    if (match[1]) mat3Uniforms.add(match[1])
+  const findings: LintFinding[] = []
+  const source = text.split('\n')
+  for (const match of masked.matchAll(/\buniform\.(\w+)\s*\[/g)) {
+    const name = match[1] ?? ''
+    if (!mat3Uniforms.has(name)) continue
+    const line = lineOf(masked, match.index)
+    findings.push({
+      rule: 'uniform-mat3-index',
+      file,
+      line,
+      text: source[line - 1]?.trim() ?? '',
+      message: `Direct column indexing on mat3x3f uniform ${name} fails Metal compilation on iOS 26 WebKit`,
+    })
+  }
+  return findings
+}
+
 export function lintSource(file: string, text: string) {
   return [
     ...literalSelectFindings(file, text),
     ...paintedFindings(file, text),
     ...varyingFindings(file, text),
+    ...uniformMat3IndexFindings(file, text),
   ]
 }
 

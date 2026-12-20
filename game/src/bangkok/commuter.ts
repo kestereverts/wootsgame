@@ -235,6 +235,7 @@ export function commuters(city: Streetscape, lights: Lights, head: Head) {
   const windows = lights.bind(
     new ShaderMaterial({
       uniqueName: 'Commuter glass',
+      ...lights.glsl?.train,
       attributes: { p: SEMANTIC_POSITION },
       vertexWGSL: `
       attribute p: vec3f;
@@ -283,7 +284,9 @@ ${projection}
   )
   windows.blendType = BLEND_NORMAL
   windows.depthWrite = false
-  windows.setParameter('streaks', lights.maps.cement)
+  if (lights.maps.detail) {
+    windows.setParameter('streaks', lights.maps.detail.cement)
+  }
   lights.street.bind(windows)
   windows.update()
   let serial = 0

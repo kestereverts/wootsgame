@@ -96,7 +96,7 @@ export async function graphicsReady(app: AppBase, signal: AbortSignal) {
 export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: CompilationBudget | undefined) {
   if (preheat?.continueLoading()) return graphicsReady(app, signal)
   await new Promise<void>((resolve) => {
-    if (preheat && !preheat.replayWaiting) requestAnimationFrame(() => resolve())
+    if (preheat && !preheat.replayWaiting && !preheat.foreground) requestAnimationFrame(() => resolve())
     else setTimeout(resolve, 0)
   })
   await graphicsReady(app, signal)
