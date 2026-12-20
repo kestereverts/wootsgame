@@ -49,7 +49,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
   if (info.z == 3.0) {
     // Test against all street geometry, including columns past the light anchors.
     output.position.z = output.position.w;
-    output.uv.w = dot(view, uniform.matrix_view3[1]);
+    // Multiply instead of indexing column 1: iOS 26 WebKit forgets __unpack on mat3x3f[i].
+    output.uv.w = dot(view, uniform.matrix_view3 * vec3f(0.0, 1.0, 0.0));
   }
   return output;
 }`
@@ -116,6 +117,7 @@ export function lightsInRain(
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: 'Bangkok mist and contacts',
+      ...lights.glsl?.halos,
       attributes: { p: SEMANTIC_POSITION, info: SEMANTIC_TEXCOORD0, color: SEMANTIC_COLOR },
       vertexWGSL,
       fragmentWGSL,
@@ -210,6 +212,7 @@ export function lightsInRain(
       for (let dir = -1; dir <= 1; dir += 2)
         place(1, dir * gateX + phase * lampOffset, lampY, z + 0.041, 0xff0307, 0.46, 1.09)
     }
+    if (lights.glsl) return draw()
     if (import.meta.env.DEV && tuning) {
       ;({ size, brightness, elevation, saturation, density, flicker, spread } = tuning)
     }

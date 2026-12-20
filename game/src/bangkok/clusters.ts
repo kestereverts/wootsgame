@@ -280,10 +280,18 @@ fn glowAt(p: vec3f) -> vec3f {
 `
 
 export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
+  const scene = new Emitters()
+  if (app.graphicsDevice.isWebGL2) {
+    return {
+      track: scene.railway,
+      shops: scene.shops,
+      bind: (mat: ShaderMaterial) => mat.setParameter('railway', scene.railway),
+      update: (run: RideView) => scene.crossing(run),
+    }
+  }
   const gather = await kernel('Street light clusters', build)
   const shade = await kernel('Street light volume', volume)
   const device = app.graphicsDevice
-  const scene = new Emitters()
   const records = new StorageBuffer(
     device,
     scene.data.byteLength,

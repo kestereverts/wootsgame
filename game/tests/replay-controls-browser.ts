@@ -121,4 +121,5 @@ await inspect(
     await page.setViewportSize({ width: 1280, height: 768 })
   },
   true,
+  process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
 )

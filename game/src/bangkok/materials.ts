@@ -407,6 +407,7 @@ export function cityPaint(lights: Lights, garden = false, signs = lights.maps.si
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: garden ? 'Median garden' : 'Neon on the avenue',
+      ...lights.glsl?.streets(garden),
       attributes: { ...attributes, aUv: SEMANTIC_TEXCOORD0 },
       vertexWGSL: vertex,
       fragmentWGSL: garden ? withDepth(`#define GARDEN\n${fragment}`, leaves) : withDepth(fragment),
@@ -415,9 +416,11 @@ export function cityPaint(lights: Lights, garden = false, signs = lights.maps.si
   if (garden) mat.setParameter('foliage', hedge(lights.app))
   mat.setParameter('printed', signs)
   mat.setParameter('billboards', lights.maps.posters)
-  mat.setParameter('formwork', lights.maps.cement)
-  mat.setParameter('cementSlope', lights.maps.cementNormal)
-  mat.setParameter('spalls', lights.maps.plaster)
+  if (lights.maps.detail) {
+    mat.setParameter('formwork', lights.maps.detail.cement)
+    mat.setParameter('cementSlope', lights.maps.detail.cementNormal)
+    mat.setParameter('spalls', lights.maps.detail.plaster)
+  }
   mat.setParameter('counters', lights.maps.shops)
   mat.setParameter('upstairs', lights.maps.flats)
   return mat

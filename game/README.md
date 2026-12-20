@@ -8,7 +8,11 @@ From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run de
 
 For local frame pacing checks, run `bun run dev --mode play` and open [localhost:5174/?timings=1](http://localhost:5174/?timings=1). This selects the release engine while keeping hot reload and the timing readout. Plain `bun run dev` keeps PlayCanvas debug checks enabled. Use the production build for final benchmarks.
 
-**WebGPU is required.** Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) starts with WebGPU and uses native WGSL on every preset. If the browser cannot provide a device, the game stops before loading the world and offers a retry. If the device resets during a run, the game pauses while it restores the scene. You can resume once the replacement device renders successfully.
+**The game prefers WebGPU and falls back to WebGL2.** iPhones start on WebGL2 because Safari’s GPU process can crash when Bangkok opens, even on Low. For a deliberate WebGPU test, use `?renderer=webgpu`. Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) tries WebGL2 automatically when WebGPU is unavailable or initialization fails, including on PowerVR devices blocked by PlayCanvas. If the device resets during a run, the game pauses until it renders successfully again. After a WebGPU rendering or job loading failure, **Try WebGL2** starts a fresh session. Add `?renderer=webgl2` to open that mode directly and remove the parameter to try WebGPU again.
+
+If PlayCanvas rejects a texture or model, the loading screen shows its filename and the underlying error.
+
+Touch devices with a coarse primary pointer default to Low. WebGL2 always uses Low and leaves the saved WebGPU preset intact. The game shares the simulation, commands, audio, scoring and recordings across renderers.
 
 ## Rules
 
@@ -139,7 +143,9 @@ The [meadow](src/world/grass.ts) combines close individual blades with moving tu
 
 ## Sunrise and mirrors
 
-High and Medium use a floating-point camera target with four samples per pixel when available. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target draw directly to the WebGPU canvas. All presets retain directional fill, material detail, the cut line, tyre marks and both live mirrors.
+On WebGPU, High and Medium use a floating-point camera target with four samples per pixel when available. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target draw directly to the canvas. All presets retain the cut line, tyre marks and both live mirrors.
+
+WebGL2 draws directly to the canvas with a 737,280-pixel ceiling. [Instanced wheat](src/world/webgl-field.ts) reads the simulation mask in each view. Line 10 retains live mirrors and cab indicators. [Bangkok GLSL](src/bangkok/webgl-night.ts) draws traffic, barriers and signals from the same game state and samples the drainage map for wet patches. It uses simple lighting and rain without compute, planar reflections or tyre wakes. Preparation draws real cab and chase frames for each job and waits on WebGL fences.
 
 High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and separate wheat and stubble lists. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
 
@@ -181,7 +187,9 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun run listen` | Render and check all three opening mixes in Chrome. Set `CAPTURES=/tmp/mixes` to write the full stereo WAVs. |
 | `bun test` | Command encoding, coverage, recovery, suspension, unloading conditions, saved records and deterministic playback |
 | `bun run build` | Static production files in `dist/` and the shared compressed download limits |
-| `bun run verify:base` | Asset manifest, lint, types, simulation, build and rejection checks for insecure origins, a missing API, unavailable adapter and refused device |
+| `bun run verify:base` | Asset manifest, lint, types, simulation, build and rejection checks when both renderers are unavailable |
+| `bun run test:webgl2` | Automatic fallback including PowerVR, frame readbacks, context loss, settings, replay seeking and retry |
+| `bun tests/first-speedrun.ts --webgl2` | Force WebGL2 for the live keyboard route with sound and compare the saved run with the reference |
 | `bun run test:webgpu` | Read back every job, reset devices, check recovery and retry, and overlap scene loads in both orders |
 | `WEBGPU_CORE=1 WEBGPU_HARDWARE=1 bun run test:browser` | Require a hardware adapter and request no optional WebGPU features or extra limits |
 | `WEBGPU_CORE=1 WEBGPU_SOFTWARE=1 bun run test:webgpu` | Isolated Chrome SwiftShader checks at 480 × 270 against the local production build for CI machines without GPUs |
@@ -219,7 +227,7 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 
 Build before running the browser, startup, benchmark or capture commands. Append `cab` to `bun run benchmark high` to use the mirrors throughout the driving section. Set `CAPTURES` to an output directory for browser-test frames. The tests use the engine inspector hook and a temporary loopback server. They supply frame intervals for the exact keyboard trace and use real frames for interaction checks. The benchmark uses normal frame pacing. `bun tests/route.ts` prints the per-pass telemetry for the [reference drive](tests/route.ts).
 
-The [browser harness](tests/preview.ts) rejects WebGL context requests on screen and offscreen canvases. It allows 10 s from navigation to the first drawn frame, 30 s on Windows hardware (Firefox on the UHD 770 took 10.6 s) and 120 s on SwiftShader. The [recovery test](tests/webgpu-browser.ts) destroys a real device with a simulated recoverable loss reason during each job. It compares GPU readbacks of the harvest, tracks, city signs and rain history before and after the reset, checks the frozen clock and tests retry after a failed frame or restoration. Software checks exercise rendering only. Use the hardware run for [performance measurements](../docs/PERFORMANCE.md#webgpu-migration).
+The [browser harness](tests/preview.ts) rejects WebGL context requests in WebGPU tests. Compatibility tests explicitly allow WebGL2. It allows 10 s from navigation to the first drawn frame, 30 s on Windows hardware (Firefox on the UHD 770 took 10.6 s) and 120 s on SwiftShader. The [recovery test](tests/webgpu-browser.ts) destroys a real device with a simulated recoverable loss reason during each job. It compares GPU readbacks of the harvest, tracks, city signs and rain history before and after the reset, checks the frozen clock and tests retry after a failed frame or restoration. Software checks exercise rendering only. Use the hardware run for [performance measurements](../docs/PERFORMANCE.md#webgpu-migration).
 
 The [film recorder](tests/line-film.ts) requests 30 WebGPU frames per second while the replay and audio run in real time. Set `SECONDS_TO_RECORD` for a short clip. When `ffprobe` is available, the command also reports the encoded video frame count, average rate and longest gap. The recorder’s draw rate is independent of normal gameplay.
 

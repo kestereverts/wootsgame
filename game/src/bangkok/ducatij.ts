@@ -268,15 +268,18 @@ function bikeMaterial(light: Lights, clear: boolean) {
   const mat = light.bind(
     new ShaderMaterial({
       uniqueName: 'Ducatij lacquer',
+      ...light.glsl?.bike,
       attributes: { ...attributes, panel: SEMANTIC_TEXCOORD0 },
       vertexWGSL,
       fragmentWGSL: withDepth(fragmentWGSL),
     }),
   )
   light.street.bind(mat)
-  mat.setParameter('leatherSlope', light.maps.leatherNormal)
-  mat.setParameter('leatherGrain', light.maps.leatherRoughness)
-  mat.setParameter('weathering', light.maps.normal)
+  if (light.maps.detail) {
+    mat.setParameter('leatherSlope', light.maps.detail.leatherNormal)
+    mat.setParameter('leatherGrain', light.maps.detail.leatherRoughness)
+    mat.setParameter('weathering', light.maps.detail.normal)
+  }
   if (clear) {
     mat.blendType = BLEND_NORMAL
     mat.depthWrite = false

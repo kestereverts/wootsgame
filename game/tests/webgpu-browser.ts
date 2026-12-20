@@ -226,7 +226,7 @@ await withBrowser(async (page, url) => {
       const canvas = HTMLCanvasElement.prototype
       canvas.getContext = new Proxy(canvas.getContext, {
         apply(target, self: HTMLCanvasElement, args: [string, ...unknown[]]) {
-          return args[0] === 'webgpu' ? null : Reflect.apply(target, self, args)
+          return args[0] === 'webgpu' || args[0] === 'webgl2' ? null : Reflect.apply(target, self, args)
         },
       })
     }
@@ -252,8 +252,11 @@ await withBrowser(async (page, url) => {
   }
   await page.goto(`${url}?test=canvas#canvas`)
   await stopped(text('lb').webgpu)
+  assert.ok(await page.locator('#compatibility').isHidden())
   await page.goto(`${url}?test=validation#validation`)
   await stopped(text('lb').graphicsError)
+  assert.equal(await page.locator('#compatibility').textContent(), text('lb').compatibility)
+  assert.ok(await page.locator('#compatibility').isVisible())
   await page.locator('#reload').click()
   await page.locator('#home').waitFor()
   await page.evaluate(() => {

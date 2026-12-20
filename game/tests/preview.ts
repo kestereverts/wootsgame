@@ -147,7 +147,10 @@ export async function sceneReady(page: Page, name = 'Bangkok') {
   )
 }
 
-export async function withBrowser(run: (page: Page, url: string) => Promise<void>) {
+export async function withBrowser(
+  run: (page: Page, url: string) => Promise<void>,
+  webgl2: 'forbid' | 'unavailable' | 'allow' = 'forbid',
+) {
   const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
   try {
     const url = server.resolvedUrls?.local[0]
@@ -189,13 +192,14 @@ export async function withBrowser(run: (page: Page, url: string) => Promise<void
       page.on('console', (entry) => {
         if (entry.text().startsWith('Unexpected WebGL')) webgl.push(entry.text())
       })
-      await page.addInitScript(() => {
+      await page.addInitScript((mode) => {
         for (const canvas of [HTMLCanvasElement, globalThis.OffscreenCanvas]) {
           if (!canvas) continue
           const prototype = canvas.prototype
           prototype.getContext = new Proxy(prototype.getContext, {
             apply(target, self: HTMLCanvasElement | OffscreenCanvas, args: [string, ...unknown[]]) {
-              if (args[0].includes('webgl')) {
+              if (args[0] === 'webgl2' && mode === 'unavailable') return null
+              if (args[0].includes('webgl') && !(mode === 'allow' && args[0] === 'webgl2')) {
                 console.error('Unexpected WebGL context', args[0])
                 return null
               }
@@ -203,7 +207,7 @@ export async function withBrowser(run: (page: Page, url: string) => Promise<void
             },
           })
         }
-      })
+      }, webgl2)
       await run(page, url)
       assert.deepEqual(webgl, [])
     } finally {
@@ -218,9 +222,10 @@ export async function inspect(
   run: (page: Page) => Promise<void>,
   configure?: (page: Page) => Promise<void>,
   freeze = false,
+  renderer: 'webgpu' | 'webgl2' = 'webgpu',
 ) {
-  await withBrowser(async (page, url) => {
-    if (process.env.WEBGPU_CORE === '1') {
+  async function visit(page: Page, url: string) {
+    if (renderer === 'webgpu' && process.env.WEBGPU_CORE === '1') {
       await page.addInitScript(() => {
         const request = GPUAdapter.prototype.requestDevice
         GPUAdapter.prototype.requestDevice = function () {
@@ -252,7 +257,9 @@ export async function inspect(
       })
     }, freeze)
     await configure?.(page)
-    await page.goto(url, { timeout: browserTimeout(30000) })
+    await page.goto(renderer === 'webgl2' ? `${url}?renderer=webgl2` : url, {
+      timeout: browserTimeout(30000),
+    })
     await page
       .waitForFunction(
         () =>
@@ -267,24 +274,26 @@ export async function inspect(
       })
     if (await page.locator('#reload').isVisible())
       throw new Error([await page.locator('#loadingText').textContent(), ...errors].join('\n'))
-    assert.equal(await page.evaluate(() => window.landscape.graphicsDevice.deviceType), 'webgpu')
+    assert.equal(await page.evaluate(() => window.landscape.graphicsDevice.deviceType), renderer)
     // The adapter PlayCanvas actually created its device from.
-    reportAdapter(
-      await page.evaluate(() => {
-        // Private in the PlayCanvas types; set by WebgpuGraphicsDevice.initFromGpuDevice.
-        const adapter: unknown = Reflect.get(window.landscape.graphicsDevice, 'gpuAdapter')
-        if (!(adapter instanceof GPUAdapter)) throw new Error('PlayCanvas exposes no WebGPU adapter')
-        const info = adapter.info
-        return {
-          vendor: info.vendor,
-          architecture: info.architecture,
-          description: info.description,
-          fallback: typeof info.isFallbackAdapter === 'boolean' ? info.isFallbackAdapter : null,
-        }
-      }),
-    )
+    if (renderer === 'webgpu')
+      reportAdapter(
+        await page.evaluate(() => {
+          // Private in the PlayCanvas types; set by WebgpuGraphicsDevice.initFromGpuDevice.
+          const adapter: unknown = Reflect.get(window.landscape.graphicsDevice, 'gpuAdapter')
+          if (!(adapter instanceof GPUAdapter)) throw new Error('PlayCanvas exposes no WebGPU adapter')
+          const info = adapter.info
+          return {
+            vendor: info.vendor,
+            architecture: info.architecture,
+            description: info.description,
+            fallback: typeof info.isFallbackAdapter === 'boolean' ? info.isFallbackAdapter : null,
+          }
+        }),
+      )
     if (evidenceHoldMs) await page.waitForTimeout(evidenceHoldMs)
     await run(page)
     if (errors.length) throw new Error(errors.join('\n'))
-  })
+  }
+  await withBrowser(visit, renderer === 'webgl2' ? 'allow' : 'forbid')
 }

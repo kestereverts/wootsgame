@@ -71,17 +71,21 @@ export async function buildBangkok(
       flats = image('bangkok-flats'),
       posters = image('bangkok-posters'),
       shops = image('bangkok-shops')
-    const normal = image('asphalt-normal'),
-      asphalt = image('asphalt'),
-      fracture = image('bangkok-fracture'),
-      aggregate = image('bangkok-aggregate'),
-      aggregateNormal = image('bangkok-aggregate-normal'),
-      height = image('bangkok-aggregate-height'),
-      cement = image('bangkok-concrete'),
-      cementNormal = image('bangkok-concrete-normal'),
-      plaster = image('bangkok-plaster'),
-      leatherNormal = image('bangkok-leather-normal'),
-      leatherRoughness = image('bangkok-leather-roughness')
+    const asphalt = image('asphalt')
+    const detailMaps = app.graphicsDevice.isWebGPU
+      ? {
+          normal: image('asphalt-normal'),
+          fracture: image('bangkok-fracture'),
+          aggregate: image('bangkok-aggregate'),
+          aggregateNormal: image('bangkok-aggregate-normal'),
+          height: image('bangkok-aggregate-height'),
+          cement: image('bangkok-concrete'),
+          cementNormal: image('bangkok-concrete-normal'),
+          plaster: image('bangkok-plaster'),
+          leatherNormal: image('bangkok-leather-normal'),
+          leatherRoughness: image('bangkok-leather-roughness'),
+        }
+      : null
     const paint = new Asset('Crossing paint', 'texture', { url: './textures/bangkok-crossing.webp' })
     const [vehicle, fleet, heads, signals, parts] = await Promise.all([
       model('ducatij', controller.signal),
@@ -91,24 +95,7 @@ export async function buildBangkok(
       compressed('./models/bangkok-street.bin', controller.signal),
       load(
         app,
-        [
-          sky,
-          shops,
-          flats,
-          posters,
-          normal,
-          asphalt,
-          fracture,
-          aggregate,
-          aggregateNormal,
-          height,
-          cement,
-          cementNormal,
-          plaster,
-          leatherNormal,
-          leatherRoughness,
-          paint,
-        ],
+        [sky, shops, flats, posters, asphalt, ...(detailMaps ? Object.values(detailMaps) : []), paint],
         controller.signal,
       ),
     ])
@@ -129,17 +116,21 @@ export async function buildBangkok(
         flats: texture(flats),
         posters: texture(posters),
         shops: texture(shops),
-        normal: texture(normal),
         asphalt: texture(asphalt),
-        fracture: texture(fracture),
-        aggregate: texture(aggregate),
-        aggregateNormal: texture(aggregateNormal),
-        height: texture(height),
-        cement: texture(cement),
-        cementNormal: texture(cementNormal),
-        plaster: texture(plaster),
-        leatherNormal: texture(leatherNormal),
-        leatherRoughness: texture(leatherRoughness),
+        detail: detailMaps
+          ? {
+              normal: texture(detailMaps.normal),
+              fracture: texture(detailMaps.fracture),
+              aggregate: texture(detailMaps.aggregate),
+              aggregateNormal: texture(detailMaps.aggregateNormal),
+              height: texture(detailMaps.height),
+              cement: texture(detailMaps.cement),
+              cementNormal: texture(detailMaps.cementNormal),
+              plaster: texture(detailMaps.plaster),
+              leatherNormal: texture(detailMaps.leatherNormal),
+              leatherRoughness: texture(detailMaps.leatherRoughness),
+            }
+          : null,
         signs: atlas.texture,
       },
       street,

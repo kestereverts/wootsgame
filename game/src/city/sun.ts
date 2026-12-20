@@ -9,6 +9,7 @@ import {
   Entity,
   LAYERID_WORLD,
   SEMANTIC_POSITION,
+  SHADERLANGUAGE_GLSL,
   SHADERLANGUAGE_WGSL,
   ShaderMaterial,
   StandardMaterial,
@@ -26,7 +27,7 @@ import { attenuateShadows } from '../world/extensions.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { motes } from '../world/motes.ts'
 import { projectFromEye } from '../world/projection.ts'
-import { declarations, skyFunctions, vertexWGSL } from '../world/sky.ts'
+import { dawnGLSL, declarations, morningGLSL, skyFunctions, vertexWGSL } from '../world/sky.ts'
 import { lanternFinish } from './architecture/lantern.ts'
 import { altitude, azimuth } from './daylight.ts'
 import { coachDeclarations, coachDetails, coachNormals, coachVarying, coachVertex } from './finishes.ts'
@@ -368,6 +369,7 @@ export function sunlight(
   const cloud = new ShaderMaterial({
     uniqueName: 'PetrusseDawn',
     attributes: { aPosition: SEMANTIC_POSITION },
+    ...dawnGLSL,
     vertexWGSL,
     fragmentWGSL: `
  varying ray: vec3f;
@@ -396,7 +398,7 @@ ${skyFunctions}
   dome.addComponent('render', { type: 'sphere', material: cloud, castShadows: false })
   dome.setLocalScale(1700, 1700, 1700)
   app.root.addChild(dome)
-  const specks = motes(app, sunVector, true, layer, output)
+  const specks = app.graphicsDevice.isWebGL2 ? null : motes(app, sunVector, true, layer, output)
   const pivot = new Float32Array(4),
     tail = new Float32Array(2)
   const bakery = new Float32Array(3)
@@ -422,6 +424,12 @@ ${skyFunctions}
     mat.cull = CULLFACE_NONE
     mat.twoSidedLighting = true
     mat.gloss = 0.25
+    if (app.graphicsDevice.isWebGL2) {
+      mat.shaderChunksVersion = '2.24'
+      mat.getShaderChunks(SHADERLANGUAGE_GLSL).set('endPS', morningGLSL)
+      materials.push(mat)
+      return mat
+    }
     projectFromEye(mat, `output.vLocal = vertex_position.xyz;${finish === body ? coachVertex : ''}`)
     const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
     chunks.set('litUserDeclarationVS', `varying vLocal: vec3f;\n${finish === body ? coachVarying : ''}`)
@@ -513,7 +521,7 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     textures: { tarmac: maps.asphalt, slopeMap: maps['asphalt-normal'] },
   })
   for (const m of [asphalt, sidewalk]) {
-    m.diffuseMap = m === asphalt ? maps.asphalt : maps.limestone
+    if (app.graphicsDevice.isWebGPU) m.diffuseMap = m === asphalt ? maps.asphalt : maps.limestone
     m.getShaderChunks(SHADERLANGUAGE_WGSL).set(
       'diffusePS',
       `${painted}fn getAlbedo() {dAlbedo=painted3(vVertexColor.rgb);}`,
@@ -553,6 +561,31 @@ ${interior && enabled('saloon') ? 'color=lightCabin(color,world,normal,litArgs_a
     interior: true,
     textures: { finishMap: shared.finishMap },
   })
+  if (app.graphicsDevice.isWebGL2) {
+    const chunks = bus.getShaderChunks(SHADERLANGUAGE_GLSL)
+    chunks.set('litUserDeclarationVS', 'varying vec3 vLocal;')
+    chunks.set('litUserMainEndVS', 'vLocal = vertex_position.xyz;')
+    chunks.set(
+      'emissivePS',
+      `
+      varying vec3 vLocal;
+      uniform float brakeLights;
+      uniform vec3 doorState;
+      void getEmission() {
+        dEmission = vec3(0.);
+        if (vVertexColor.a > 0.46 && vVertexColor.a < 0.62)
+          dEmission = dAlbedo * (0.51 + brakeLights * step(dAlbedo.g,0.08)*1.45);
+        if (vVertexColor.a > 0.63 && vVertexColor.a < 0.75) dEmission = dAlbedo*3.1;
+        if (abs(vVertexColor.a - 0.319) < 0.012) {
+          vec2 p = vec2(dot(vLocal,vec3(0.95,0.,0.313)),dot(vLocal,vec3(0.146,0.885,-0.441)));
+          float lamp = p.x < 0. ? doorState.y : doorState.x;
+          if (abs(abs(p.x)-0.013)<0.011 && abs(p.y)<0.018 && lamp>0.)
+            dEmission = lamp>1. ? vec3(0.107,1.67,0.689) : vec3(2.16,0.83,0.07);
+        }
+        if (abs(vVertexColor.a - 0.38)<0.012) dEmission = vec3(2.93,1.38,0.128)*doorState.z;
+      }`,
+    )
+  }
   bus.gloss = 0.58
   const panes = material('317 saloon windows', glass, { linear: true })
   const windshield = material('317 windscreen', glass, { linear: true })

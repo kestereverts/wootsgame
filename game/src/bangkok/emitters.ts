@@ -92,8 +92,8 @@ export class Emitters {
     return slot
   }
 
-  update(run: RideView) {
-    const { data, railway, grid, curve } = this
+  crossing(run: RideView) {
+    const { railway, grid, curve } = this
     grid[0] = -4 * Math.floor(run.s / 4)
     railway[0] = 3000
     railway[3] = grid[3] = curve[0] = curve[1] = 0
@@ -108,6 +108,11 @@ export class Emitters {
       curve[0] = 3 * armLength * k
       curve[1] = -k
     }
+  }
+
+  update(run: RideView) {
+    this.crossing(run)
+    const { data, grid } = this
     let count = 0
     for (const v of run.traffic) {
       const range = Math.abs(v.s - run.s - 12)

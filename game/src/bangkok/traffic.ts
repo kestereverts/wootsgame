@@ -258,6 +258,7 @@ export async function traffic(
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: 'Bangkok traffic',
+      ...lights.glsl?.traffic,
       attributes: { ...attributes, hub: SEMANTIC_TEXCOORD0, site: SEMANTIC_ATTR12, tint: SEMANTIC_ATTR13 },
       vertexWGSL,
       fragmentWGSL: withDepth(fragmentWGSL),
@@ -265,8 +266,10 @@ export async function traffic(
   )
   lights.street.bind(mat)
   mat.setParameter('graphics', fleetGraphics(lights.app))
-  mat.setParameter('spraySoil', lights.maps.cement)
-  mat.setParameter('trimSlope', lights.maps.leatherNormal)
+  if (lights.maps.detail) {
+    mat.setParameter('spraySoil', lights.maps.detail.cement)
+    mat.setParameter('trimSlope', lights.maps.detail.leatherNormal)
+  }
   const kit = {} as Record<
     BodyStyle,
     { close: ReturnType<typeof row>; mid: ReturnType<typeof row>; wet: ReturnType<typeof row> }

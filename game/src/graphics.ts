@@ -100,11 +100,35 @@ class Graphics extends WebgpuGraphicsDevice {
   }
 }
 
+async function createDevice(canvas: HTMLCanvasElement, fail: Failure) {
+  const renderer = new URLSearchParams(location.search).get('renderer')
+  // iPhone WebKit can lose its GPU process in Bangkok after successful device creation,
+  // even on Low. Choose before the first frame so all jobs use the same device.
+  const compatibility =
+    renderer === 'webgl2' || (renderer !== 'webgpu' && /\biPhone\b/.test(navigator.userAgent))
+  if (!compatibility && isSecureContext && navigator.gpu) {
+    let device: Graphics | undefined
+    try {
+      device = new Graphics(canvas, fail)
+      if (!(await device.initWebGpu(undefined, undefined))) throw new Error('No WebGPU device')
+      return device
+    } catch (error) {
+      device?.destroy()
+      console.warn('WebGPU initialization failed, trying WebGL2', error)
+      // A canvas that has already acquired a WebGPU context cannot switch to WebGL2.
+      const fresh = canvas.cloneNode(false)
+      if (!(fresh instanceof HTMLCanvasElement)) throw error
+      canvas.replaceWith(fresh)
+      canvas = fresh
+    }
+  }
+  const { CompatibilityGraphics } = await import('./webgl.ts')
+  return new CompatibilityGraphics(canvas, fail)
+}
+
 export async function createApplication(canvas: HTMLCanvasElement, fail: Failure) {
-  if (!isSecureContext || !navigator.gpu) throw new Error('WebGPU unavailable')
-  const graphicsDevice = new Graphics(canvas, fail)
+  const graphicsDevice = await createDevice(canvas, fail)
   try {
-    await graphicsDevice.initWebGpu(undefined, undefined)
     const options = new AppOptions()
     options.graphicsDevice = graphicsDevice
     options.componentSystems = [
@@ -114,7 +138,7 @@ export async function createApplication(canvas: HTMLCanvasElement, fail: Failure
       ScriptComponentSystem,
     ]
     options.resourceHandlers = [TextureHandler, ContainerHandler]
-    const app = new AppBase(canvas)
+    const app = new AppBase(graphicsDevice.canvas)
     app.init(options)
     return { app, graphicsDevice }
   } catch (error) {

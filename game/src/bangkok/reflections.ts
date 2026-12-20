@@ -23,6 +23,13 @@ const halfWidth = 36,
   height = 24,
   pixels = 672
 export function reflections(app: AppBase, root: Entity) {
+  if (app.graphicsDevice.isWebGL2) {
+    return {
+      collect: () => {},
+      bind: () => {},
+      update: (s: number, track: Float32Array) => Math.abs(s + (track[0] ?? 3000)) < 52,
+    }
+  }
   const layer = new Layer({ name: 'Street reflections' })
   app.scene.layers.insert(layer, 1)
   const carriage = new Layer({ name: 'Carriage reflections' })

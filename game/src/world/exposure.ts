@@ -35,6 +35,7 @@ export function createExposure(app: AppBase, camera: CameraComponent) {
   const device = app.graphicsDevice
   const samples = 4
   const hdr =
+    device.isWebGPU &&
     enabled('hdr') &&
     device.getRenderableHdrFormat([PIXELFORMAT_RGBA16F], true, samples) === PIXELFORMAT_RGBA16F &&
     device.maxSamples >= samples

@@ -77,12 +77,28 @@ diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipelin
 index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
 --- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-@@ -218,6 +218,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -198,6 +198,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 				}
+ 			}
+ 		}
++		if (this.precompile) {
++			const gpu = this.device.wgpu;
++			const pending = this._pending?.get(hash);
++			if (pending?.some((item) => item.gpu === gpu && WebgpuPipeline.keysEqual(item.hashes, lookupHashes))) return null;
++		}
+ 		const pipelineLayout = this.getPipelineLayout(bindGroupFormats);
+ 		const vertexBufferLayout = this.vertexBufferLayout.get(vertexFormat0, vertexFormat1);
+ 		const cacheEntry = new CacheEntry();
+@@ -218,6 +223,28 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
  			frontFace,
  			alphaToCoverageEnabled
  		);
 +		if (this.precompile) {
 +			const gpu = this.device.wgpu;
++			const pending = (this._pending ??= new Map()).get(hash) ?? [];
++			const item = { gpu, hashes: cacheEntry.hashes };
++			pending.push(item);
++			this._pending.set(hash, pending);
 +			cacheEntry.pipeline.then((pipeline) => {
 +				if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
 +				const entries = this.cache.get(hash) ?? [];
@@ -90,13 +106,19 @@ index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b
 +				cacheEntry.pipeline = pipeline;
 +				entries.push(cacheEntry);
 +				this.cache.set(hash, entries);
++			}).finally(() => {
++				const entries = this._pending?.get(hash);
++				if (!entries) return;
++				const idx = entries.indexOf(item);
++				if (idx >= 0) entries.splice(idx, 1);
++				if (!entries.length) this._pending.delete(hash);
 +			});
 +			return null;
 +		}
  		if (cacheEntries) {
  			cacheEntries.push(cacheEntry);
  		} else {
-@@ -331,6 +343,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -331,6 +358,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
  				blend: this.getBlend(attachmentState)
  			});
  		}
@@ -198,12 +220,28 @@ diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pip
 index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..b79c0117fdc3702aae1be66d92a1494da55a5975 100644
 --- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-@@ -272,6 +272,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -251,6 +251,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+         }
+       }
+     }
++    if (this.precompile) {
++      const gpu = this.device.wgpu;
++      const pending = this._pending?.get(hash);
++      if (pending?.some((item) => item.gpu === gpu && WebgpuPipeline.keysEqual(item.hashes, lookupHashes))) return null;
++    }
+     Debug.assert(primitiveTopology, "Unsupported primitive topology", primitive);
+     const pipelineLayout = this.getPipelineLayout(bindGroupFormats);
+     const vertexBufferLayout = this.vertexBufferLayout.get(vertexFormat0, vertexFormat1);
+@@ -272,6 +277,28 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
        frontFace,
        alphaToCoverageEnabled
      );
 +    if (this.precompile) {
 +      const gpu = this.device.wgpu;
++      const pending = (this._pending ??= new Map()).get(hash) ?? [];
++      const item = { gpu, hashes: cacheEntry.hashes };
++      pending.push(item);
++      this._pending.set(hash, pending);
 +      cacheEntry.pipeline.then((pipeline) => {
 +        if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
 +        const entries = this.cache.get(hash) ?? [];
@@ -211,13 +249,19 @@ index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..b79c0117fdc3702aae1be66d92a1494d
 +        cacheEntry.pipeline = pipeline;
 +        entries.push(cacheEntry);
 +        this.cache.set(hash, entries);
++      }).finally(() => {
++        const entries = this._pending?.get(hash);
++        if (!entries) return;
++        const idx = entries.indexOf(item);
++        if (idx >= 0) entries.splice(idx, 1);
++        if (!entries.length) this._pending.delete(hash);
 +      });
 +      return null;
 +    }
      if (cacheEntries) {
        cacheEntries.push(cacheEntry);
      } else {
-@@ -422,6 +434,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -422,6 +449,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
          blend: this.getBlend(attachmentState)
        });
      }
@@ -304,12 +348,28 @@ diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pip
 index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
 --- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-@@ -218,6 +218,18 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -198,6 +198,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+ 				}
+ 			}
+ 		}
++		if (this.precompile) {
++			const gpu = this.device.wgpu;
++			const pending = this._pending?.get(hash);
++			if (pending?.some((item) => item.gpu === gpu && WebgpuPipeline.keysEqual(item.hashes, lookupHashes))) return null;
++		}
+ 		const pipelineLayout = this.getPipelineLayout(bindGroupFormats);
+ 		const vertexBufferLayout = this.vertexBufferLayout.get(vertexFormat0, vertexFormat1);
+ 		const cacheEntry = new CacheEntry();
+@@ -218,6 +223,28 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
  			frontFace,
  			alphaToCoverageEnabled
  		);
 +		if (this.precompile) {
 +			const gpu = this.device.wgpu;
++			const pending = (this._pending ??= new Map()).get(hash) ?? [];
++			const item = { gpu, hashes: cacheEntry.hashes };
++			pending.push(item);
++			this._pending.set(hash, pending);
 +			cacheEntry.pipeline.then((pipeline) => {
 +				if (!pipeline || this.device.wgpu !== gpu || this.device.isContextLost()) return;
 +				const entries = this.cache.get(hash) ?? [];
@@ -317,13 +377,19 @@ index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b
 +				cacheEntry.pipeline = pipeline;
 +				entries.push(cacheEntry);
 +				this.cache.set(hash, entries);
++			}).finally(() => {
++				const entries = this._pending?.get(hash);
++				if (!entries) return;
++				const idx = entries.indexOf(item);
++				if (idx >= 0) entries.splice(idx, 1);
++				if (!entries.length) this._pending.delete(hash);
 +			});
 +			return null;
 +		}
  		if (cacheEntries) {
  			cacheEntries.push(cacheEntry);
  		} else {
-@@ -331,6 +343,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
+@@ -331,6 +358,7 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
  				blend: this.getBlend(attachmentState)
  			});
  		}
