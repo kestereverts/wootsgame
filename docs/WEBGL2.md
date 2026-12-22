@@ -1,10 +1,10 @@
 # WebGL2 for woot’s game
 
-**Second renderer · 21 December 2026 · based on `a95e48e`**
+**Second renderer · updated 22 December 2026**
 
 [WebGPU renderer](WEBGPU.md) · [Shader reliability](SHADERS.md) · [Performance targets](PERFORMANCE.md) · [Project decisions](DECISIONS.md)
 
-**One game, two renderers.** WebGPU is the flagship. WebGL2 draws the same scenes from the same shaders on Low, Medium and High. Linux players, a Pixel 10 and iPhones get the picture everyone else has.
+**One game, two renderers.** WebGPU is the flagship. WebGL2 draws the same scenes from the same shaders on Low, Medium and High. Linux players and iPhones get the picture everyone else has. **An Android phone, probably PowerVR, [still crashes](#android-crash).**
 
 ![Three rows for Gutland, Line 10 and Bangkok. Columns: WebGPU, WebGL2 and the simplified fallback it replaces.](art-direction/webgl2-parity.webp)
 
@@ -20,7 +20,7 @@
 | Chrome on Linux with AMD, older Intel, or NVIDIA on X11 | [Not enabled by default](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status) |
 | PowerVR, including the Pixel 10 | [PlayCanvas blocks WebGPU](https://github.com/playcanvas/engine/issues/8874) because of driver bugs |
 | iPhone and iPad | Safari can end its GPU process. iPads report themselves as Macs, so touch points tell them apart. |
-| A phone whose last WebGPU page vanished while visible | The page leaves a mark while it runs. A browser update or `?renderer=webgpu` clears it. |
+| A phone whose last WebGPU page vanished while visible | The page leaves a mark while it runs. A browser update or `?renderer=webgpu` clears it. WebGL2 pages leave no mark. |
 
 `?renderer=webgl2` and `?renderer=webgpu` override the choice.
 
@@ -72,7 +72,7 @@ Peak engine-tracked memory for a complete speedrun on Low at 844 × 390:
 | Line 10 | 411 MiB | 205 MiB |
 | Bangkok | 411 MiB | 169 MiB |
 
-“Before” is the full renderer without these measures. The test fails above 210 MiB. Tracked memory is not the process footprint, so a real iPhone still has to confirm the margin.
+“Before” is the full renderer without these measures. The test fails above 210 MiB. Tracked memory is not the process footprint. The game works on an iPhone 16 Pro, but older iPhones and the actual margin are unmeasured.
 
 ## Checks
 
@@ -88,7 +88,8 @@ Peak engine-tracked memory for a complete speedrun on Low at 844 × 390:
 
 Apple M5, Chrome 159, 1920 × 1080 High, sound on, shader cache disabled.
 
-- **Speedrun.** All 72,510 ticks match the reference. Median 16.7 ms and p99 16.8 ms in every section, one 33.4 ms frame in Bangkok, nothing over 50 ms. Preparation took 1.9–2.9 s.
+- **Speedrun.** All 72,510 ticks match the reference. Median 16.7 ms and p99 16.8 ms in every section, one 33.4 ms frame in Bangkok, nothing over 50 ms. Preparation took 1.9–2.9 s. This is the best run, see below.
+- **Bangkok has little headroom.** On 22 December the merged build, on a rested fanless MacBook Air, dropped about 28 of 3,170 Bangkok frames. After an hour of tests, with other apps using the GPU, runs dropped about 40–300. One of eight failed the stall check with three stalls over 50 ms within a second. WebGPU held 60 fps on the same machine.
 - **Picture.** Mean difference from WebGPU, averaged over 8 × 8 pixel blocks, is 0.3–0.9 of 255 on High and 0.03–0.18 on the phone profile.
 - **WebGPU is unchanged.** Captures from before and after are identical or differ by rounding (56 dB PSNR or better).
 - **Other browsers.** Firefox 162 on macOS drew Line 10 and Bangkok on High. Safari in the iOS 26.5 simulator ran all three jobs without errors. Chrome’s Vulkan backend with SwiftShader drew both cities.
@@ -109,11 +110,31 @@ One desktop with an RTX 5080 and an Intel UHD 770, Chrome 159 and Firefox 162.0.
 - **Picture.** All 19 comparisons and the CPU wheat lists pass in all four combinations. Mean difference from WebGPU is 0.2–1.1 of 255 on High and 0.03–0.24 on the phone profile. At most five blocks exceed the limit in any picture, from rounding in a raindrop or window.
 - **Not covered:** a full speedrun, both handovers and frame times on Medium or High.
 
-**Not tested on real hardware:** Linux, Android and iPhone. Simulator and emulated results do not show speed or memory on a phone.
+### Players’ devices, 22 December 2026
+
+These are players’ reports on the live build. No graphics reports, frame times or memory figures were collected.
+
+| Device | Result |
+| --- | --- |
+| iPhone 16 Pro | Works |
+| Linux desktop | Tried by a player, no problem reported. Graphics card and browser not recorded. |
+| Android phone, probably PowerVR | **The whole phone crashes.** Model, system build and the moment of the crash are unknown. |
+
+## Android crash
+
+**The cause is unconfirmed.** The best lead is a [PowerVR driver bug](https://issuetracker.google.com/issues/541322087) on the Pixel 10 family. It hangs or crashes the browser’s graphics when a scene combines a shadow map with vertex colours, as Gutland and Line 10 do. Those reports describe the browser’s GPU process, not the whole phone.
+
+- **Workaround elsewhere:** other developers stopped the crash by [turning shadow maps off](https://github.com/laanlabs/openPlan3D/pull/137) on this chip.
+- **System update:** one developer reports that Android build `CP4A.261205.008.B3` from December [fixed it](https://github.com/mrdoob/three.js/issues/34311) on the phones they tested.
+- **Every visit starts the same renderer again.** The game does not recognise the chip or remember a WebGL2 crash.
 
 ## Next
 
-1. Collect graphics reports from the Linux AMD desktop, the PowerVR phone and the iPhone 16 Pro.
-2. Shorten WebGL2 preparation in Firefox on Windows, then time a full speedrun there with `bun tests/first-speedrun.ts --webgl2`.
-3. Retest WebGPU on iPhone when the [WebKit memory fixes](https://bugs.webkit.org/show_bug.cgi?id=329399) reach a public release.
-4. If phones struggle on Low, try the engine’s temporal upscaling and check moving wheels for ghosting.
+1. Fix the [Android crash](#android-crash):
+   - Get the phone’s model and system build, and whether it crashed while loading or playing.
+   - Turn shadow maps off on PowerVR.
+   - Mark WebGL2 pages as well. After a crash, ask before starting again and use a mode without shadows. Save the last step reached, although a sudden reboot can lose it.
+2. Make Bangkok cheaper to draw on WebGL2.
+3. Shorten WebGL2 preparation in Firefox on Windows, then time a full speedrun there with `bun tests/first-speedrun.ts --webgl2`.
+4. Retest WebGPU on iPhone when the [WebKit memory fixes](https://bugs.webkit.org/show_bug.cgi?id=329399) reach a public release.
+5. If phones struggle on Low, try the engine’s temporal upscaling and check moving wheels for ghosting.
