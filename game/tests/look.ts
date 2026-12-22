@@ -73,6 +73,7 @@ await inspect(
   async (page) => {
     await page.addInitScript(
       ({ key, run }) => {
+        if (origin === 'null') return
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem(
           'woot.settings.1',
@@ -83,4 +84,5 @@ await inspect(
     )
   },
   true,
+  process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
 )

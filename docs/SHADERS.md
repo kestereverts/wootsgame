@@ -117,6 +117,8 @@ Each suite keeps the production helpers it tests as inputs, its own test-only re
 
 ## Authoring rules
 
+The same WGSL also runs on WebGL2 through a [translator](WEBGL2.md#one-shader-source). Follow its short list of extra rules.
+
 Use [the shared WGSL](../game/src/shaders/). Each module has an include guard, so several chunks can include it. The numerical helpers `painted`, `painted3`, `painted4`, `radiance` and `normalizeOr` are typed TypeGPU functions in [gpu/numerics.ts](../game/gpu/numerics.ts), generated into `src/shaders/numerics.generated.ts`. The line functions `lineIntegral`, `lineCoverage` and `gridCoverage` are typed in [gpu/filtering.ts](../game/gpu/filtering.ts), generated into `src/shaders/filtering.generated.ts` and wrapped in the `WOOT_LINES` guard by [filtering.ts](../game/src/shaders/filtering.ts). [numerics.ts](../game/src/shaders/numerics.ts) wraps each group in its include guard as a plain template literal, so the bundler drops helpers no shader uses. `radiance` and `normalizeOr` have no production consumer yet and stay out of the production bundle.
 
 - **Painted attributes.** Vertex colour, painted occlusion and masks live in [0, 1]. With MSAA a pixel centre can lie outside its triangle, so the interpolant extrapolates. Read them through `painted`, `painted3` or `painted4`. Comparing a categorical code is allowed. PlayCanvas's own diffuse chunk already saturates vertex colour; custom chunks do not.
@@ -196,7 +198,7 @@ A non-interactive SSH session gets no hardware WebGPU. [matrix-windows.ts](../ga
 - Exits 0 only when the batch finished before `--timeout`, the install and every cell exited 0, and every cell's `matrix.json` passed, is internally consistent and names the requested browser, GPU, suites, presets and sessions. A missing or garbled status, a missing or malformed report, or a failed cleanup also exits 1.
 - Afterwards, [cleanup.ps1](../game/tests/shaders/windows/cleanup.ps1) removes the task, the preference values it recorded, the processes running from the work directory and the directory itself, then reports what remains. It refuses names outside the `woots-matrix-*` pattern. `--keep` skips cleanup. Cleanup also runs after a failure.
 
-[tooling.test.ts](../game/tests/shaders/tooling.test.ts) checks the selection validation, the batch file and every verdict path above without SSH. The batch file itself has not run on Windows since this change.
+[tooling.test.ts](../game/tests/shaders/tooling.test.ts) checks the selection validation, the batch file and every verdict path above without SSH. Its last hardware runs were the [WebGL2 checks](WEBGL2.md#windows-22-december-2026) on 22 December 2026.
 
 A full four-cell run with capture on all presets takes hours. Use `--cells`, `--suites` and `--presets` to keep runs short.
 

@@ -117,6 +117,14 @@
   .title-menu {
     margin-top: -2vh;
   }
+  #software {
+    max-width: 34ch;
+    margin: 18px 0 0;
+    color: var(--wheat);
+    font-size: 0.96rem;
+    line-height: 1.45;
+    text-shadow: 0 1px 6px #000a;
+  }
   h1,
   h2 {
     font-family: Georgia, "Palatino Linotype", serif;
@@ -937,6 +945,24 @@
   gap: 14px;
   max-width: 90vw;
   text-align: center;
+}
+.load-copy .quiet {
+  background: none;
+  color: #fffae0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-text {
+  width: 100%;
+  min-height: 9em;
+  padding: 10px;
+  color: #fffae0;
+  background: #0d181c;
+  border: 1px solid #fff3;
+  border-radius: 8px;
+  font:
+    0.78rem / 1.45 ui-monospace,
+    monospace;
 }
 .load-track {
   overflow: hidden;

@@ -5,7 +5,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 export interface LintFinding {
-  rule: 'fp64-literal-select' | 'painted-interpolant' | 'unguarded-varying' | 'uniform-mat3-index'
+  rule:
+    | 'fp64-literal-select'
+    | 'painted-interpolant'
+    | 'unguarded-varying'
+    | 'uniform-mat3-index'
+    | 'compound-loop'
   file: string
   line: number
   text: string
@@ -150,12 +155,31 @@ export function uniformMat3IndexFindings(file: string, text: string): LintFindin
   return findings
 }
 
+/**
+ * Direct3D's FXC compiler drops iterations when a for condition also tests another value and a
+ * nested loop uses continue. Bangkok's WebGL2 light volume lost most of its shop light that way.
+ */
+export function compoundLoopFindings(file: string, text: string): LintFinding[] {
+  const source = text.split('\n')
+  return [...maskComments(text).matchAll(/\bfor\s*\(\s*var\b[^;]*;[^;]*(?:&&|\|\|)[^;]*;/g)].map((match) => {
+    const line = lineOf(text, match.index)
+    return {
+      rule: 'compound-loop' as const,
+      file,
+      line,
+      text: source[line - 1]?.trim() ?? '',
+      message: 'Test only the loop variable. Put other conditions in an if around the loop',
+    }
+  })
+}
+
 export function lintSource(file: string, text: string) {
   return [
     ...literalSelectFindings(file, text),
     ...paintedFindings(file, text),
     ...varyingFindings(file, text),
     ...uniformMat3IndexFindings(file, text),
+    ...compoundLoopFindings(file, text),
   ]
 }
 
@@ -165,7 +189,8 @@ export function lintTree(root: string) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) walk(path)
-      else if (entry.name.endsWith('.ts')) {
+      // The GLSL translator lists engine symbols by name but holds no shader code.
+      else if (entry.name.endsWith('.ts') && entry.name !== 'glsl.ts') {
         const text = readFileSync(path, 'utf8')
         // Only files that embed WGSL.
         if (/\bfn\s+\w+\s*\(|\bvarying\s+\w+\s*:|vVertexColor/.test(text))

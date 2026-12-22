@@ -442,8 +442,8 @@ export async function fleet(
     material.setParameter('rearSpace', rearSpace.data)
   }
   const exhaust = vapour(app, back, detail, [[-0.86, 0.1, 7.66]], [0.12, 0.24, 1.52], [0.63, 0.58, 0.54])
-  m.specks?.setParameter('frontFrame', front.getWorldTransform().data)
-  m.specks?.setParameter('tailFrame', back.getWorldTransform().data)
+  m.specks.setParameter('frontFrame', front.getWorldTransform().data)
+  m.specks.setParameter('tailFrame', back.getWorldTransform().data)
   const gallery = new Vec3(0.039, 1.733, 4.015),
     saloonEye = new Vec3()
   const operator = driver(app, front, m.operator, detail)

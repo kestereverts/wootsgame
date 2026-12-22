@@ -21,18 +21,16 @@ import type { reflections } from './reflections.ts'
 export type Maps = {
   sky: Texture
   asphalt: Texture
-  detail: {
-    normal: Texture
-    fracture: Texture
-    aggregate: Texture
-    aggregateNormal: Texture
-    height: Texture
-    cement: Texture
-    cementNormal: Texture
-    plaster: Texture
-    leatherNormal: Texture
-    leatherRoughness: Texture
-  } | null
+  normal: Texture
+  fracture: Texture
+  aggregate: Texture
+  aggregateNormal: Texture
+  height: Texture
+  cement: Texture
+  cementNormal: Texture
+  plaster: Texture
+  leatherNormal: Texture
+  leatherRoughness: Texture
   shops: Texture
   flats: Texture
   posters: Texture
@@ -194,7 +192,6 @@ export async function lights(
     weather = new Float32Array(4)
   const roof = new Float32Array(3)
   const materials: ShaderMaterial[] = []
-  const glsl = app.graphicsDevice.isWebGL2 ? await import('./webgl-night.ts') : undefined
   const field = await clusters(app, root, kernel)
   const beam = projector(app)
   function bind(mat: ShaderMaterial) {
@@ -241,7 +238,7 @@ export async function lights(
     weather[2] = Number(run.bike.braking)
     weather[3] = run.ticks
   }
-  return { glsl, bind, update, setLow, app, maps, street, beam, shops: field.shops, track: field.track }
+  return { bind, update, setLow, app, maps, street, beam, shops: field.shops, track: field.track }
 }
 export type Lights = Awaited<ReturnType<typeof lights>>
 
@@ -249,7 +246,6 @@ export function backdrop(light: Lights, root: Entity) {
   const mat = light.bind(
     new ShaderMaterial({
       uniqueName: 'Chao Phraya night sky',
-      ...light.glsl?.sky,
       attributes: { aPosition: SEMANTIC_POSITION },
       vertexWGSL: `
       attribute aPosition: vec3f;

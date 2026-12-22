@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import type { AppBase } from 'playcanvas'
 import type { Page } from 'playwright-core'
 import { refuseWebGPU } from './graphics-failure.ts'
-import { sceneReady, withBrowser } from './preview.ts'
+import { emulatePhone, sceneReady, withBrowser } from './preview.ts'
 
 async function frame(page: Page) {
   const result = await page.evaluate(async () => {
@@ -31,7 +31,7 @@ async function frame(page: Page) {
   })
   assert.equal(result.type, 'webgl2')
   assert.equal(result.error, 0)
-  assert.ok(result.pixels <= 737280 && result.draws > 0 && result.colors > 100, JSON.stringify(result))
+  assert.ok(result.draws > 0 && result.colors > 100, JSON.stringify(result))
 }
 
 await withBrowser(async (page, url) => {
@@ -66,7 +66,6 @@ await withBrowser(async (page, url) => {
   }
   await page.locator('#locale').click()
   assert.match((await page.evaluate(() => localStorage.getItem('woot.settings.1'))) ?? '', /"quality":"high"/)
-  assert.ok(await page.locator('[data-do=quality]').isDisabled())
   const click = (key: string) => page.locator(`[data-do="${key}"]:visible`).click()
   for (const [mode, root] of [
     ['harvest', 'Gutland'],
@@ -97,7 +96,36 @@ await withBrowser(async (page, url) => {
   await page.locator('#loading').waitFor()
   await page.locator('#home').waitFor()
   await frame(page)
+
+  // On phones the other jobs are parked. Losing the context must not bring them all back.
+  await emulatePhone(page)
+  await page.goto(`${url}#adapter`)
+  await page.locator('#home').waitFor()
+  for (const [mode, root] of [
+    ['bus', 'Luxembourg City'],
+    ['bangkok', 'Bangkok'],
+  ] as const) {
+    await click('practice')
+    await click(mode)
+    await sceneReady(page, root)
+    await page.evaluate(() => {
+      const gl = window.landscape.graphicsDevice.canvas.getContext('webgl2')
+      const loss = gl?.getExtension('WEBGL_lose_context')
+      if (!loss) throw new Error('No context loss extension')
+      gl?.canvas.addEventListener('webglcontextlost', () => setTimeout(() => loss.restoreContext(), 250), {
+        once: true,
+      })
+      loss.loseContext()
+    })
+    await page.locator('#loading').waitFor()
+    await page.locator('#loading').waitFor({ state: 'hidden' })
+    await frame(page)
+    const tracked = await page.evaluate(() => window.landscape.stats.vramTotalBytes / 1048576)
+    assert.ok(tracked < 210, `${mode} tracks ${tracked} MiB after recovery`)
+    await click('home')
+    await frame(page)
+  }
   assert.deepEqual(errors, [])
-  assert.deepEqual(detailMaps, [])
+  assert.ok(detailMaps.length > 0, 'WebGL2 must load the same surfaces as WebGPU')
   console.log('WebGL2 startup, PowerVR refusal, three live jobs, cab views and context recovery passed')
 }, 'allow')

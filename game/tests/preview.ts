@@ -101,6 +101,8 @@ export interface AdapterEvidence extends AdapterInfo {
 }
 /** matrix.ts sets this on Windows so its memory sampler sees each suite's device alive. */
 export const evidenceHoldMs = Math.max(0, Number(process.env.WEBGPU_EVIDENCE_HOLD_MS) || 0)
+/** One hold per renderer is enough for the sampler; a suite can open many browsers. */
+const held = new Set<string>()
 let launched = { browser: 'none', version: '' }
 
 /**
@@ -139,11 +141,12 @@ export async function speedrunReady(page: Page) {
   assert.deepEqual(ready, { field: true, city: false, night: false, warming: false })
 }
 
+/** Windows hardware gets a minute: Firefox on the UHD 770 prepares all three jobs in about 36 s. */
 export async function sceneReady(page: Page, name = 'Bangkok') {
   await page.waitForFunction(
     (root) => window.landscape.root.findByName(root)?.enabled && document.getElementById('cityLoad')?.hidden,
     name,
-    { timeout: browserTimeout(15000) },
+    { timeout: browserTimeout(process.platform === 'win32' ? 60000 : 15000) },
   )
 }
 
@@ -291,9 +294,34 @@ export async function inspect(
           }
         }),
       )
-    if (evidenceHoldMs) await page.waitForTimeout(evidenceHoldMs)
+    else {
+      const card = await page.evaluate(() => {
+        const gl = window.landscape.graphicsDevice.canvas.getContext('webgl2')
+        const info = gl?.getExtension('WEBGL_debug_renderer_info')
+        return String(gl?.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+      })
+      reportAdapter({
+        vendor: card,
+        architecture: 'webgl2',
+        description: '',
+        fallback: /swiftshader|llvmpipe|basic render/i.test(card),
+      })
+    }
+    if (evidenceHoldMs && !held.has(renderer)) {
+      await page.waitForTimeout(evidenceHoldMs)
+      held.add(renderer)
+    }
     await run(page)
     if (errors.length) throw new Error(errors.join('\n'))
   }
   await withBrowser(visit, renderer === 'webgl2' ? 'allow' : 'forbid')
+}
+
+/** A landscape phone, as far as the page can tell. Settings start on the touch default. */
+export async function emulatePhone(page: Page) {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.addInitScript(() => {
+    const match = window.matchMedia.bind(window)
+    window.matchMedia = (query) => match(query.replace('(pointer: coarse)', 'all'))
+  })
 }

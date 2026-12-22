@@ -8,11 +8,11 @@ From `game/` with Bun 1.4.5, run `bun install --frozen-lockfile` and `bun run de
 
 For local frame pacing checks, run `bun run dev --mode play` and open [localhost:5174/?timings=1](http://localhost:5174/?timings=1). This selects the release engine while keeping hot reload and the timing readout. Plain `bun run dev` keeps PlayCanvas debug checks enabled. Use the production build for final benchmarks.
 
-**The game prefers WebGPU and falls back to WebGL2.** iPhones start on WebGL2 because Safari’s GPU process can crash when Bangkok opens, even on Low. For a deliberate WebGPU test, use `?renderer=webgpu`. Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) tries WebGL2 automatically when WebGPU is unavailable or initialization fails, including on PowerVR devices blocked by PlayCanvas. If the device resets during a run, the game pauses until it renders successfully again. After a WebGPU rendering or job loading failure, **Try WebGL2** starts a fresh session. Add `?renderer=webgl2` to open that mode directly and remove the parameter to try WebGPU again.
+**The game prefers WebGPU and falls back to WebGL2.** iPhones and iPads start on WebGL2 because Safari’s GPU process can crash when Bangkok opens, even on Low. For a deliberate WebGPU test, use `?renderer=webgpu`. Use HTTPS for a deployed build or another device on the network. The [renderer](src/graphics.ts) tries WebGL2 automatically when WebGPU is unavailable or initialization fails, including on PowerVR devices blocked by PlayCanvas. If the device resets during a run, the game pauses until it renders successfully again. After a WebGPU rendering or job loading failure, **Try WebGL2** starts a fresh session. Add `?renderer=webgl2` to open that mode directly and remove the parameter to try WebGPU again.
 
 If PlayCanvas rejects a texture or model, the loading screen shows its filename and the underlying error.
 
-Touch devices with a coarse primary pointer default to Low. WebGL2 always uses Low and leaves the saved WebGPU preset intact. The game shares the simulation, commands, audio, scoring and recordings across renderers.
+Touch devices with a coarse primary pointer default to Low. Both renderers offer the same presets and share the simulation, commands, audio, scoring and recordings. If someone cannot play, ask them for **Settings → Copy graphics report**. See [how WebGL2 works](../docs/WEBGL2.md).
 
 ## Rules
 
@@ -145,7 +145,7 @@ The [meadow](src/world/grass.ts) combines close individual blades with moving tu
 
 On WebGPU, High and Medium use a floating-point camera target with four samples per pixel when available. A fixed exposure keeps turns consistent. Bloom and colour grading run before the final display transform. The HUD stays outside it. Low and devices without that target draw directly to the canvas. All presets retain the cut line, tyre marks and both live mirrors.
 
-WebGL2 draws directly to the canvas with a 737,280-pixel ceiling. [Instanced wheat](src/world/webgl-field.ts) reads the simulation mask in each view. Line 10 retains live mirrors and cab indicators. [Bangkok GLSL](src/bangkok/webgl-night.ts) draws traffic, barriers and signals from the same game state and samples the drainage map for wet patches. It uses simple lighting and rain without compute, planar reflections or tyre wakes. Preparation draws real cab and chase frames for each job and waits on WebGL fences.
+WebGL2 uses the same materials, lighting, reflections, rain and presets. It selects wheat on the CPU and draws Bangkok’s light volume and tyre ripples in fragment passes. See [WebGL2](../docs/WEBGL2.md).
 
 High samples the shared sun shadow map along sightlines through the mist. The ground and the air see the same cloud gaps. The two rear cameras share simpler terrain, trunks and separate wheat and stubble lists. They keep the live machine, trailer, fence and actual wheel positions. [The visual plan](../docs/VISUAL-PLAN.md) explains the experiments and tradeoffs.
 
@@ -188,7 +188,7 @@ Run `bun run verify` here and at the repository root. Game checks include the as
 | `bun test` | Command encoding, coverage, recovery, suspension, unloading conditions, saved records and deterministic playback |
 | `bun run build` | Static production files in `dist/` and the shared compressed download limits |
 | `bun run verify:base` | Asset manifest, lint, types, simulation, build and rejection checks when both renderers are unavailable |
-| `bun run test:webgl2` | Automatic fallback including PowerVR, frame readbacks, context loss, settings, replay seeking and retry |
+| `bun run test:webgl2` | Automatic fallback including PowerVR, renderer choice, pixel comparison with WebGPU, context loss, the desktop and phone speedruns, replay seeking and retry |
 | `bun tests/first-speedrun.ts --webgl2` | Force WebGL2 for the live keyboard route with sound and compare the saved run with the reference |
 | `bun run test:webgpu` | Read back every job, reset devices, check recovery and retry, and overlap scene loads in both orders |
 | `WEBGPU_CORE=1 WEBGPU_HARDWARE=1 bun run test:browser` | Require a hardware adapter and request no optional WebGPU features or extra limits |

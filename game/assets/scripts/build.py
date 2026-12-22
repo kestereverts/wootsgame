@@ -409,6 +409,12 @@ def main():
     mode.add_argument("--street", action="store_true")
     mode.add_argument("--generate", action="store_true")
     options = parser.parse_args()
+    if not options.check:
+        # Each Bun release can bundle a different gzip library, which changes the exported bytes.
+        pinned = json.loads((GAME / "package.json").read_text())["packageManager"].removeprefix("bun@")
+        installed = subprocess.run(["bun", "--version"], check=True, capture_output=True, text=True).stdout.strip()
+        if installed != pinned:
+            raise SystemExit(f"Rebuild assets with Bun {pinned}, not {installed}: bunx bun@{pinned} run assets")
     index = ASSETS / "manifest.json"
     blender = (os.getenv("BLENDER") or shutil.which("blender")
                or "/Applications/Blender.app/Contents/MacOS/Blender")

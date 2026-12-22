@@ -6,7 +6,7 @@ import { hz } from '../src/simulation/harvest.ts'
 import { readReplay } from '../src/simulation/replay.ts'
 import { currentSpeedrun } from './bangkok-route.ts'
 import { checkStalls } from './pace.ts'
-import { inspect, speedrunReady, trackMemory } from './preview.ts'
+import { emulatePhone, inspect, speedrunReady, trackMemory } from './preview.ts'
 
 const trace = currentSpeedrun()
 const field = trace.fieldTicks
@@ -15,15 +15,35 @@ if (!field || !bus) throw new Error('Missing speedrun splits')
 const bike = field + bus
 const opening = process.argv.includes('--opening')
 const full = opening || process.env.FULL === '1'
+// A phone-sized page with a coarse pointer, so only the current job stays on the GPU.
+const phone = process.argv.includes('--phone')
+const phoneMemory = 210
+const quality = process.argv[process.argv.indexOf('--quality') + 1]
+const preset = process.argv.includes('--quality') ? quality : undefined
 
 const drive = async (page: Page) => {
   const peak = await trackMemory(page)
+  const memory = await page.evaluateHandle(() => {
+    const app = window.landscape
+    const peaks: Record<string, number> = {}
+    app.on('frameend', () => {
+      const root = ['Luxembourg City', 'Bangkok'].find((name) => app.root.findByName(name)?.enabled)
+      const job = root ?? 'Gutland'
+      peaks[job] = Math.max(peaks[job] ?? 0, Math.round(app.stats.vramTotalBytes / 1048576))
+    })
+    return () => {
+      const seen = { ...peaks }
+      for (const job of Object.keys(peaks)) delete peaks[job]
+      return seen
+    }
+  })
   const begin = performance.now()
   await page.locator('#home [data-do=speedrun]').click()
   await speedrunReady(page)
   console.log('Preparation time (ms)', Math.round(performance.now() - begin))
+  const prepared = await memory.evaluate((read) => read())
   const monitor = await page.evaluateHandle(
-    ({ commands, ticks, field, bike, hz, flags, full }) => {
+    ({ commands, ticks, field, bike, hz, flags, full, phone }) => {
       const app = window.landscape
       const update = app.update.bind(app)
       const held = new Set<string>()
@@ -38,6 +58,12 @@ const drive = async (page: Page) => {
           if ((target?.colorBuffer ?? target?.depthBuffer)?.name === 'Pipeline warm-up') warmups++
           return compile.call(this, descriptor)
         }
+      }
+      const link = WebGL2RenderingContext.prototype.linkProgram
+      let links = 0
+      WebGL2RenderingContext.prototype.linkProgram = function (program) {
+        links++
+        return link.call(this, program)
       }
       const samples: Record<string, number[]> = {}
       const hitches: number[] = []
@@ -78,7 +104,7 @@ const drive = async (page: Page) => {
         if (tick >= ticks) return update(dt)
         const cut = tick < field ? field : tick < bike ? bike : ticks
         const elapsed = (tick - (tick < field ? 0 : tick < bike ? field : bike)) / hz
-        const opening = tick < bike ? 22 : 50
+        const opening = phone ? 5 : tick < bike ? 22 : 50
         const fast = !full && elapsed >= opening && tick < cut - 4 * hz
         if (!loader.hidden) waits++
         if (!fast && tick > 0) {
@@ -128,6 +154,7 @@ const drive = async (page: Page) => {
         waits,
         tick,
         warmups,
+        links,
         clock: document.getElementById('clock')?.textContent,
       })
     },
@@ -138,6 +165,7 @@ const drive = async (page: Page) => {
       bike,
       hz,
       full,
+      phone,
       flags: { Brake, Header, Pipe, Recover, Horn },
     },
   )
@@ -148,7 +176,9 @@ const drive = async (page: Page) => {
       { timeout: 90000 },
     )
   else await page.locator('#results').waitFor({ timeout: (full ? trace.ticks / hz + 90 : 300) * 1000 })
-  const { samples, hitches, times, waits, tick, warmups, clock } = await monitor.evaluate((read) => read())
+  const { samples, hitches, times, waits, tick, warmups, links, clock } = await monitor.evaluate((read) =>
+    read(),
+  )
   await monitor.dispose()
   for (const [name, values] of Object.entries(samples)) {
     values.sort((a, b) => a - b)
@@ -158,9 +188,15 @@ const drive = async (page: Page) => {
       [0.5, 0.95, 0.99, 1].map((q) => values[Math.ceil(values.length * q) - 1]?.toFixed(2)),
     )
   }
-  console.log({ opening, full, tick, waits, warmups, hitches, peak: await peak() })
+  console.log({ opening, full, tick, waits, warmups, links, hitches, peak: await peak() })
+  const running = await memory.evaluate((read) => read())
+  console.log('Tracked MiB', { prepared, running })
+  if (phone)
+    for (const [job, used] of [...Object.entries(prepared), ...Object.entries(running)])
+      assert.ok(used <= phoneMemory, `${job} tracks ${used} MiB`)
   assert.equal(warmups, 0, 'Background render pipeline preparation after the start')
   assert.equal(waits, 0)
+  assert.equal(links, 0, 'WebGL2 programs linked after the start')
   checkStalls(times)
   if (opening) {
     assert.ok(tick >= 38 * hz)
@@ -174,4 +210,15 @@ const drive = async (page: Page) => {
   assert.equal(Object.keys(samples).length, 5)
 }
 
-await inspect(drive, undefined, false, process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu')
+await inspect(
+  drive,
+  async (page) => {
+    if (phone) await emulatePhone(page)
+    if (preset)
+      await page.addInitScript((quality) => {
+        if (origin !== 'null') localStorage.setItem('woot.settings.1', JSON.stringify({ quality }))
+      }, preset)
+  },
+  false,
+  phone || process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
+)

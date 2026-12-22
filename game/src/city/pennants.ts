@@ -1,7 +1,7 @@
 import type { BusView } from '../simulation/bus.ts'
 import { hz } from '../simulation/harvest.ts'
 import { elevation } from '../simulation/streets.ts'
-import { Batch, draw, only, shade } from '../world/mesh.ts'
+import { Batch, draw, only, setNormals, shade } from '../world/mesh.ts'
 import type { District } from './district.ts'
 
 const sites = [
@@ -78,7 +78,7 @@ export function pennants(city: District, run: BusView) {
       normals[j + 2] = dz * rim + dx * 0.291
     }
     mesh.setPositions(positions)
-    mesh.setNormals(normals)
+    setNormals(mesh, normals)
     mesh.update(undefined, false)
   }
   return wave

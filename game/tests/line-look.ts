@@ -76,6 +76,7 @@ await inspect(
     if (process.env.WIDE) await page.setViewportSize({ width: 1920, height: 960 })
     await page.addInitScript(
       ({ key, run, quality }) => {
+        if (origin === 'null') return
         localStorage.setItem(key, JSON.stringify(run))
         localStorage.setItem('woot.settings.1', JSON.stringify({ quality, sound: false, music: false }))
       },
@@ -87,4 +88,5 @@ await inspect(
     )
   },
   true,
+  process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',
 )

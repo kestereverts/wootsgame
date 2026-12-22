@@ -127,11 +127,11 @@ fn crossingVisibility(p: vec3f, lightX: f32) -> f32 {
 
 // Four height slices at 25 cm horizontal pitch. Each slice packs three
 // adjacent images for signs, rail light with transmittance, and airborne light.
-const volume =
+export const fluxWGSL =
   gridWGSL +
   visibility +
   `
-var lightVolume: texture_storage_2d<rgba16float, write>;
+struct Flux { spill: vec4f, rail: vec4f, fog: vec4f }
 fn trafficShade(p: vec3f, sourcePoint: vec3f, cars: vec2u) -> f32 {
   var shade = 1.0;
   let path = sourcePoint - p;
@@ -159,49 +159,52 @@ fn trafficShade(p: vec3f, sourcePoint: vec3f, cars: vec2u) -> f32 {
   }
   return shade;
 }
-@compute @workgroup_size(8,8,1)
-fn main(@builtin(global_invocation_id) id: vec3u) {
+// A fragment pass fills one image at a time and skips the light the others need.
+fn fluxAt(id: vec3u, image: u32) -> Flux {
   let p = vec3f(f32(id.x)*0.25-20.0,f32(id.z)*1.3,uniform.lightGrid.x + 28.0 - f32(id.y)*0.25);
   let masks = cellLights(p);
+  var result = Flux(vec4f(0.0),vec4f(0.0),vec4f(0.0));
   var spill = vec3f(0);
   var weight = 0.0;
   var rain = 1.0;
-  for (var k = 0u; k < 2u; k++) {
-    var bits = masks[k+2u];
-    while(bits != 0u) {
-      let j = ${sign.start}u + ${sign.stride}u * (32u*k + firstTrailingBit(bits));
-      bits &= bits - 1u;
-      let a = emitters[j+${sign.panel}u];
-      let b = emitters[j+${sign.glow}u];
-      let delta = p - a.${sign.panelPosition};
-      // A suspended row has no wall normal. Evaluate the nearest paper globe on the sagging cable.
-      if(a.${sign.panelPositionX}==0.0) {
-        let x=clamp(round(p.x/2.56)*2.56,-a.${sign.panelHalfWidth},a.${sign.panelHalfWidth});
-        let d=delta-vec3f(x,2.245*x*x/196.0,0);
-        spill+=b.${sign.glowRadiance}*(12.4/(8.0+dot(d,d)))*(1.0-smoothstep(0.0,7.0,abs(d.z)));
-        continue;
+  if (image != 1u) {
+    for (var k = 0u; k < 2u; k++) {
+      var bits = masks[k+2u];
+      while(bits != 0u) {
+        let j = ${sign.start}u + ${sign.stride}u * (32u*k + firstTrailingBit(bits));
+        bits &= bits - 1u;
+        let a = emitters[j+${sign.panel}u];
+        let b = emitters[j+${sign.glow}u];
+        let delta = p - a.${sign.panelPosition};
+        // A suspended row has no wall normal. Evaluate the nearest paper globe on the sagging cable.
+        if(a.${sign.panelPositionX}==0.0) {
+          let x=clamp(round(p.x/2.56)*2.56,-a.${sign.panelHalfWidth},a.${sign.panelHalfWidth});
+          let d=delta-vec3f(x,2.245*x*x/196.0,0);
+          spill+=b.${sign.glowRadiance}*(12.4/(8.0+dot(d,d)))*(1.0-smoothstep(0.0,7.0,abs(d.z)));
+          continue;
+        }
+        let edge = emitters[j+${sign.source}u];
+        let across = -sign(a.${sign.panelPositionX})*delta.x;
+        let outside = max(0.0,abs(delta.z)-a.${sign.panelHalfWidth});
+        let radius = dot(delta.xy,delta.xy) + outside * outside;
+        var power = smoothstep(-0.62,1.1,across)*(1.0-smoothstep(121.0,225.0,radius));
+        if(edge.${sign.sourceReach}>0.0) {
+          let covered = max(across-edge.${sign.sourceReach},abs(delta.z)-edge.${sign.sourceHalfSpan});
+          rain=min(rain,smoothstep(-0.13,0.13,max(covered,p.y-edge.${sign.sourceHem})));
+          power*=underAwning(p,a.${sign.panelPosition},edge);
+        }
+        if(power<=0.0 || b.${sign.glowHalfHeight}==0.0){continue;}
+        if(p.y<1.6 && outside<5.0 && across>1.0) {
+          power*=mix(1.0,trafficShade(p,a.${sign.panelPosition},masks.xy),1.0-smoothstep(3.0,5.0,outside));
+        }
+        let energy = power * (4.8 * b.${sign.glowHalfHeight} * a.${sign.panelHalfWidth}) / (5.0 + radius);
+        spill += b.${sign.glowRadiance} * energy;
+        weight += energy * sign(a.${sign.panelPositionX});
       }
-      let edge = emitters[j+${sign.source}u];
-      let across = -sign(a.${sign.panelPositionX})*delta.x;
-      let outside = max(0.0,abs(delta.z)-a.${sign.panelHalfWidth});
-      let radius = dot(delta.xy,delta.xy) + outside * outside;
-      var power = smoothstep(-0.62,1.1,across)*(1.0-smoothstep(121.0,225.0,radius));
-      if(edge.${sign.sourceReach}>0.0) {
-        let covered = max(across-edge.${sign.sourceReach},abs(delta.z)-edge.${sign.sourceHalfSpan});
-        rain=min(rain,smoothstep(-0.13,0.13,max(covered,p.y-edge.${sign.sourceHem})));
-        power*=underAwning(p,a.${sign.panelPosition},edge);
-      }
-      if(power<=0.0 || b.${sign.glowHalfHeight}==0.0){continue;}
-      if(p.y<1.6 && outside<5.0 && across>1.0) {
-        power*=mix(1.0,trafficShade(p,a.${sign.panelPosition},masks.xy),1.0-smoothstep(3.0,5.0,outside));
-      }
-      let energy = power * (4.8 * b.${sign.glowHalfHeight} * a.${sign.panelHalfWidth}) / (5.0 + radius);
-      spill += b.${sign.glowRadiance} * energy;
-      weight += energy * sign(a.${sign.panelPositionX});
     }
   }
-  let texel = vec2i(i32(id.x), i32(id.y + 320u*id.z));
-  textureStore(lightVolume, texel, vec4f(spill,weight));
+  result.spill = vec4f(spill,weight);
+  if (image == 0u) { return result; }
   var light = vec3f(0);
   var exposed = 1.0;
   let along = p.z - uniform.railway.x;
@@ -225,8 +228,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     exposed = trafficShade(p,sourcePoint,masks.xy);
     light *= 18.0 * fade * exposed;
   }
-  textureStore(lightVolume,texel+vec2i(160,0),vec4f(light,exposed));
-
+  result.rail = vec4f(light,exposed);
+  if (image == 1u) { return result; }
   var fog = spill*1.14+light;
   var wake=0.0;
   let beacon = toBeacon(p);
@@ -252,7 +255,22 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   fog*=1.0+0.38*wake*(1.0-smoothstep(0.35,2.0,p.y));
-  textureStore(lightVolume,texel+vec2i(320,0),vec4f(fog,rain));
+  result.fog = vec4f(fog,rain);
+  return result;
+}
+`
+
+const volume =
+  fluxWGSL +
+  `
+var lightVolume: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8,8,1)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let flux = fluxAt(id, 3u);
+  let texel = vec2i(i32(id.x), i32(id.y + 320u*id.z));
+  textureStore(lightVolume, texel, flux.spill);
+  textureStore(lightVolume,texel+vec2i(160,0),flux.rail);
+  textureStore(lightVolume,texel+vec2i(320,0),flux.fog);
 }
 `
 
@@ -279,16 +297,15 @@ fn glowAt(p: vec3f) -> vec3f {
 }
 `
 
-export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
-  const scene = new Emitters()
-  if (app.graphicsDevice.isWebGL2) {
-    return {
-      track: scene.railway,
-      shops: scene.shops,
-      bind: (mat: ShaderMaterial) => mat.setParameter('railway', scene.railway),
-      update: (run: RideView) => scene.crossing(run),
-    }
-  }
+export interface LightVolume {
+  emitters: StorageBuffer | Texture
+  cells: StorageBuffer | Texture
+  flux: Texture
+  draw: () => void
+  destroy: () => void
+}
+
+async function computeVolume(app: AppBase, scene: Emitters, kernel: Kernel): Promise<LightVolume> {
   const gather = await kernel('Street light clusters', build)
   const shade = await kernel('Street light volume', volume)
   const device = app.graphicsDevice
@@ -319,13 +336,34 @@ export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
   shade.setParameter('armCurve', scene.curve)
   shade.setParameter('lightVolume', flux)
   shade.setupDispatch(20, 40, 4)
+  return {
+    emitters: records,
+    cells,
+    flux,
+    draw() {
+      records.write(0, scene.data)
+      device.computeDispatch(passes, 'Bangkok lighting')
+    },
+    destroy() {
+      records.destroy()
+      cells.destroy()
+      flux.destroy()
+    },
+  }
+}
+
+export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
+  const scene = new Emitters()
+  const volume = app.graphicsDevice.supportsCompute
+    ? await computeVolume(app, scene, kernel)
+    : (await import('./clusters-raster.ts')).drawVolume(app, scene)
   function bind(mat: ShaderMaterial) {
     mat.setParameter('lightGrid', scene.grid)
     mat.setParameter('railway', scene.railway)
     mat.setParameter('armCurve', scene.curve)
-    mat.setParameter('emitters', records)
-    mat.setParameter('lightCells', cells)
-    mat.setParameter('streetFlux', flux)
+    mat.setParameter('emitters', volume.emitters)
+    mat.setParameter('lightCells', volume.cells)
+    mat.setParameter('streetFlux', volume.flux)
   }
   let dirty = false
   function update(run: RideView) {
@@ -334,15 +372,12 @@ export async function clusters(app: AppBase, root: Entity, kernel: Kernel) {
   }
   const render = app.on('prerender', () => {
     if (!dirty || !root.enabled) return
-    records.write(0, scene.data)
-    device.computeDispatch(passes, 'Bangkok lighting')
+    volume.draw()
     dirty = false
   })
   app.on('destroy', () => {
     render.off()
-    records.destroy()
-    cells.destroy()
-    flux.destroy()
+    volume.destroy()
   })
   return { bind, update, shops: scene.shops, track: scene.railway }
 }

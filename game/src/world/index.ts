@@ -7,6 +7,7 @@ import {
   RESOLUTION_AUTO,
   TONEMAP_NEUTRAL,
 } from 'playcanvas'
+import { limitedMemory } from '../compatibility.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { Harvest, hz, type View } from '../simulation/harvest.ts'
 import { assets, type SceneAtlas } from './assets.ts'
@@ -19,6 +20,7 @@ import { fence } from './fence.ts'
 import { meadow } from './grass.ts'
 import { terrain, woodland } from './land.ts'
 import { lighting, profiles, type Quality } from './light.ts'
+import { Residency } from './residency.ts'
 import { wheelMarks } from './tracks.ts'
 import { vehicles } from './vehicles.ts'
 import { village } from './village.ts'
@@ -84,6 +86,8 @@ export async function landscape(app: AppBase) {
   const farm = new Entity('Gutland')
   for (const node of [...app.root.children]) if (node !== camera) node.reparent(farm)
   app.root.addChild(farm)
+  const residency = limitedMemory(app.graphicsDevice) ? new Residency(app.graphicsDevice) : undefined
+  residency?.add('field', farm)
   const opening = new Harvest()
   opening.x = 8
   opening.seatWheels()
@@ -101,7 +105,7 @@ export async function landscape(app: AppBase) {
     particles.update(run, weatherTime, inMenu)
     const p = camera.getPosition()
     grass(p.x, p.z, profiles[q].grass)
-    wheat.update(profiles[q].detail)
+    wheat.update(profiles[q].detail, run.mask)
     light.update(run, elapsed, q, weatherTime)
   }
   let citySun: Entity | undefined
@@ -125,6 +129,7 @@ export async function landscape(app: AppBase) {
     )
     citySun = city.sun
     atlases.city.push(city.atlas)
+    residency?.add('city', city.root)
     return city
   }
   const avenue = new Entity('Bangkok')
@@ -135,6 +140,7 @@ export async function landscape(app: AppBase) {
     const { buildBangkok } = await import('../bangkok/index.ts')
     const night = await buildBangkok(app, camera, avenue, detail.id, rear.id, schedule, q, frame)
     atlases.night.push(night.atlas)
+    residency?.add('night', avenue)
     return night
   }
   let currentLighting: Lighting | null = 'field'
@@ -147,10 +153,13 @@ export async function landscape(app: AppBase) {
     if (citySun?.light && (currentLighting === 'city' || value === 'city'))
       citySun.light.castShadows = value === 'city'
     currentLighting = value
+    residency?.show(value)
     if (!value) return
     for (const atlas of atlases[value]) atlas.show()
     film(q, value)
   }
+  const restored = app.graphicsDevice.on('devicerestored', () => residency?.reset(currentLighting))
+  app.on('destroy', () => restored.off())
   return {
     camera,
     quality,
@@ -169,9 +178,11 @@ export async function landscape(app: AppBase) {
     prepareNight,
     primeField: machinery.prime,
     warmCity(city: Awaited<ReturnType<typeof prepare>>) {
+      residency?.restore('city')
       return city.warm(!!frame && q !== 'low')
     },
     warmNight(night: Awaited<ReturnType<typeof prepareNight>>) {
+      residency?.restore('night')
       return night.warm(q, budget)
     },
     foreground(active: boolean) {

@@ -12,7 +12,8 @@ import {
 import type { Quality } from './light.ts'
 import { type FrameQueue, SceneResolution } from './resolution.ts'
 
-const options = import.meta.env.DEV ? new URLSearchParams(location.search) : null
+// Bun 1.5 also sets DEV in unit tests, which have no address.
+const options = import.meta.env.DEV && 'location' in globalThis ? new URLSearchParams(location.search) : null
 export const enabled = (name: string) => options?.get(name) !== '0'
 
 export const output = `
@@ -35,7 +36,6 @@ export function createExposure(app: AppBase, camera: CameraComponent) {
   const device = app.graphicsDevice
   const samples = 4
   const hdr =
-    device.isWebGPU &&
     enabled('hdr') &&
     device.getRenderableHdrFormat([PIXELFORMAT_RGBA16F], true, samples) === PIXELFORMAT_RGBA16F &&
     device.maxSamples >= samples
@@ -44,12 +44,18 @@ export function createExposure(app: AppBase, camera: CameraComponent) {
   const adaptive = enabled('adaptive')
   // Keep the built-in contrast-adaptive filter in the same compose pipeline
   // so the first reduction in resolution cannot trigger shader compilation.
-  const cas = frame?.getEffect('cas')?.wgsl
+  const cas = frame?.getEffect('cas')
   const sharpen = cas
     ? new CameraFrameEffect(device, 'upscale', {
         slot: COMPOSESLOT_SCENE,
+        glsl:
+          cas.glsl +
+          `
+        vec4 applyUpscale(vec4 c, vec2 uv) {
+          return sharpness == 0.0 ? c : applyCas(c, uv);
+        }`,
         wgsl:
-          cas +
+          cas.wgsl +
           `
         fn applyUpscale(c: vec4f, uv: vec2f) -> vec4f {
           if (uniform.sharpness == 0.0) { return c; }

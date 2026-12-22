@@ -11,7 +11,7 @@ import type { BusCamera, Direction } from '../city/cameras.ts'
 import { warm } from '../city/warm.ts'
 import type { RideView } from '../simulation/bangkok.ts'
 import { hz } from '../simulation/harvest.ts'
-import { compressed, load, model, sceneStep } from '../world/assets.ts'
+import { compressed, load, model, sceneStep, shrinkTiles } from '../world/assets.ts'
 import type { CompilationBudget } from '../world/compilation.ts'
 import { readHead } from '../world/faces.ts'
 import type { Quality } from '../world/light.ts'
@@ -71,21 +71,17 @@ export async function buildBangkok(
       flats = image('bangkok-flats'),
       posters = image('bangkok-posters'),
       shops = image('bangkok-shops')
-    const asphalt = image('asphalt')
-    const detailMaps = app.graphicsDevice.isWebGPU
-      ? {
-          normal: image('asphalt-normal'),
-          fracture: image('bangkok-fracture'),
-          aggregate: image('bangkok-aggregate'),
-          aggregateNormal: image('bangkok-aggregate-normal'),
-          height: image('bangkok-aggregate-height'),
-          cement: image('bangkok-concrete'),
-          cementNormal: image('bangkok-concrete-normal'),
-          plaster: image('bangkok-plaster'),
-          leatherNormal: image('bangkok-leather-normal'),
-          leatherRoughness: image('bangkok-leather-roughness'),
-        }
-      : null
+    const normal = image('asphalt-normal'),
+      asphalt = image('asphalt'),
+      fracture = image('bangkok-fracture'),
+      aggregate = image('bangkok-aggregate'),
+      aggregateNormal = image('bangkok-aggregate-normal'),
+      height = image('bangkok-aggregate-height'),
+      cement = image('bangkok-concrete'),
+      cementNormal = image('bangkok-concrete-normal'),
+      plaster = image('bangkok-plaster'),
+      leatherNormal = image('bangkok-leather-normal'),
+      leatherRoughness = image('bangkok-leather-roughness')
     const paint = new Asset('Crossing paint', 'texture', { url: './textures/bangkok-crossing.webp' })
     const [vehicle, fleet, heads, signals, parts] = await Promise.all([
       model('ducatij', controller.signal),
@@ -95,12 +91,42 @@ export async function buildBangkok(
       compressed('./models/bangkok-street.bin', controller.signal),
       load(
         app,
-        [sky, shops, flats, posters, asphalt, ...(detailMaps ? Object.values(detailMaps) : []), paint],
+        [
+          sky,
+          shops,
+          flats,
+          posters,
+          normal,
+          asphalt,
+          fracture,
+          aggregate,
+          aggregateNormal,
+          height,
+          cement,
+          cementNormal,
+          plaster,
+          leatherNormal,
+          leatherRoughness,
+          paint,
+        ],
         controller.signal,
       ),
     ])
     const kit = streetKit(parts)
     const head = readHead(heads)
+    await shrinkTiles(app, [
+      normal,
+      asphalt,
+      fracture,
+      aggregate,
+      aggregateNormal,
+      height,
+      cement,
+      cementNormal,
+      plaster,
+      leatherNormal,
+      leatherRoughness,
+    ])
     await load(app, [vehicle, ...fleet, signals], controller.signal)
     if (!vehicle.resource) throw new Error('Ducatij unavailable')
     await next()
@@ -116,21 +142,17 @@ export async function buildBangkok(
         flats: texture(flats),
         posters: texture(posters),
         shops: texture(shops),
+        normal: texture(normal),
         asphalt: texture(asphalt),
-        detail: detailMaps
-          ? {
-              normal: texture(detailMaps.normal),
-              fracture: texture(detailMaps.fracture),
-              aggregate: texture(detailMaps.aggregate),
-              aggregateNormal: texture(detailMaps.aggregateNormal),
-              height: texture(detailMaps.height),
-              cement: texture(detailMaps.cement),
-              cementNormal: texture(detailMaps.cementNormal),
-              plaster: texture(detailMaps.plaster),
-              leatherNormal: texture(detailMaps.leatherNormal),
-              leatherRoughness: texture(detailMaps.leatherRoughness),
-            }
-          : null,
+        fracture: texture(fracture),
+        aggregate: texture(aggregate),
+        aggregateNormal: texture(aggregateNormal),
+        height: texture(height),
+        cement: texture(cement),
+        cementNormal: texture(cementNormal),
+        plaster: texture(plaster),
+        leatherNormal: texture(leatherNormal),
+        leatherRoughness: texture(leatherRoughness),
         signs: atlas.texture,
       },
       street,

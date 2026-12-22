@@ -57,7 +57,6 @@ export class DischargeTrail {
 }
 
 export function chaff(app: AppBase, layer: number, clouds: Texture, sun: Float32Array) {
-  if (app.graphicsDevice.isWebGL2) return { trail: new DischargeTrail(), update: () => {} }
   const mesh = new Mesh(app.graphicsDevice)
   const seeds: number[] = [],
     corners: number[] = [],

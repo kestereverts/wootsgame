@@ -117,7 +117,6 @@ export function lightsInRain(
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: 'Bangkok mist and contacts',
-      ...lights.glsl?.halos,
       attributes: { p: SEMANTIC_POSITION, info: SEMANTIC_TEXCOORD0, color: SEMANTIC_COLOR },
       vertexWGSL,
       fragmentWGSL,
@@ -212,7 +211,6 @@ export function lightsInRain(
       for (let dir = -1; dir <= 1; dir += 2)
         place(1, dir * gateX + phase * lampOffset, lampY, z + 0.041, 0xff0307, 0.46, 1.09)
     }
-    if (lights.glsl) return draw()
     if (import.meta.env.DEV && tuning) {
       ;({ size, brightness, elevation, saturation, density, flicker, spread } = tuning)
     }

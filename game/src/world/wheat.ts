@@ -126,7 +126,6 @@ function fieldTextures(app: AppBase, m: Surfaces) {
     }
     far.restore()
   }
-  if (app.graphicsDevice.isWebGL2) return [mask(app, m.cards, swath)]
   return [mask(app, m.grain, texture), mask(app, m.cards, swath)]
 }
 
@@ -205,11 +204,6 @@ export async function crops(
   maxDetail: number,
 ) {
   const atlases = fieldTextures(app, m)
-  if (app.graphicsDevice.isWebGL2) {
-    const { fieldCards } = await import('./webgl-field.ts')
-    fieldCards(app, m, sheaves(app), layer, rear)
-    return { atlases, update: () => {} }
-  }
   const meshes = [stalks(app, true), stalks(app, false), sheaves(app), stubble(app)] as const
   const update = await wheatVisibility(app, m, layer, rear, views, meshes, maxDetail)
   return { atlases, update }

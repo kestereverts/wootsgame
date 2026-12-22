@@ -1,3 +1,107 @@
+diff --git a/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
+index d967e6c53d7db97f20b0f761945bb56bbcaf83af..491b6d13dcdd0aa0a1670133a29fb75f0e50e1a6 100644
+--- a/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
++++ b/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
+@@ -190,7 +190,7 @@ class FramePassCameraFrame extends FramePass {
+ 			this.setupRenderPasses(this.options);
+ 		}
+ 	}
+-	createRenderTarget(name, depth, stencil, samples, sceneTextures) {
++	createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
+ 		const texture = new Texture(this.device, {
+ 			name,
+ 			width: 4,
+@@ -206,7 +206,9 @@ class FramePassCameraFrame extends FramePass {
+ 			colorBuffers: sceneTextures?.length ? [texture, ...sceneTextures] : [texture],
+ 			depth,
+ 			stencil,
+-			samples
++			samples,
++			transientDepth: transient,
++			transientColor: transient
+ 		});
+ 	}
+ 	setupRenderPasses(options) {
+@@ -232,13 +234,17 @@ class FramePassCameraFrame extends FramePass {
+ 			names.push(SCENETEXTURE_DEPTH);
+ 			this.sceneDepthSlot = sceneTextures.length;
+ 		}
+-		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
++		// Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
++		const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
++		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
+ 		this.sceneTexture = this.rt.colorBuffer;
+ 		if (this.sceneDepthTexture) {
+ 			const { shaderParams } = cameraComponent;
+ 			shaderParams.sceneDepthMapLinear = true;
+ 			shaderParams.sceneDepthMapPacked = false;
+ 			shaderParams.sceneDepthMapReciprocal = true;
++		}
++		if (this.sceneDepthTexture || this.rt.transientColor) {
+ 			this.rtSceneColor = new RenderTarget({
+ 				name: "SceneColorOnly",
+ 				colorBuffers: [this.sceneTexture],
+@@ -322,6 +328,10 @@ class FramePassCameraFrame extends FramePass {
+ 		this.setupScenePassSettings(this.scenePass);
+ 		this.scenePass.init(this.rt, this.sceneOptions);
+ 		const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
++		if (split) {
++			this.rt._transientDepth = false;
++			this.rt._transientColor = false;
++		}
+ 		const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
+ 		const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
+ 		const ret = {
+@@ -370,7 +380,7 @@ class FramePassCameraFrame extends FramePass {
+ 			});
+ 			this.scenePassHalf.name = "RenderPassSceneHalf";
+ 			this.scenePassHalf.init(this.rtHalf, {
+-				resizeSource: sourceTexture,
++				resizeSource: this.cameraComponent.renderTarget,
+ 				scaleX: 0.5,
+ 				scaleY: 0.5
+ 			});
+@@ -444,8 +454,8 @@ class FramePassCameraFrame extends FramePass {
+ 		const resizeSource = scenePass.resizeSource ?? this.device.backBuffer;
+ 		const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
+ 		const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
++		this.rtSceneColor?.resize(renderWidth, renderHeight);
+ 		if (this.sceneDepthTexture) {
+-			this.rtSceneColor.resize(renderWidth, renderHeight);
+ 			const clearValue = this._sceneDepthClearValue;
+ 			clearValue.r = 1 / this.cameraComponent.camera.farClip;
+ 			this.scenePass.setClearColor(clearValue, this.sceneDepthSlot);
+@@ -460,7 +470,9 @@ class FramePassCameraFrame extends FramePass {
+ 		}
+ 		const sceneTexture = scene.texture;
+ 		this.composePass.sceneTexture = sceneTexture;
+-		this.scenePassHalf?.setSourceTexture(sceneTexture);
++		if (this.scenePassHalf) {
++			this.scenePassHalf.sourceTexture = sceneTexture;
++		}
+ 		const context = this._effectContext;
+ 		context.sceneTexture = sceneTexture;
+ 		context.sceneWidth = scene.width;
+diff --git a/build/playcanvas/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
+index 404dbda5f53ac9160346abbabb651545060db4be..11ec939e9966a6f221aa95c28ac5d8252d9c7c6f 100644
+--- a/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
++++ b/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
+@@ -42,6 +42,7 @@ class RenderPassPrepass extends RenderPass {
+ 			colorBuffer: this.linearDepthTexture,
+ 			// use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
+ 			depth: true,
++			transientDepth: true,
+ 			// always single sampled
+ 			samples: 1
+ 		});
+@@ -86,6 +87,7 @@ class RenderPassPrepass extends RenderPass {
+ 		super.frameUpdate();
+ 		const { camera } = this;
+ 		this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
++		this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
+ 		let clearValue;
+ 		if (camera.clearDepthBuffer) {
+ 			const farClip = camera.farClip - Number.MIN_VALUE;
 diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-compute-pipeline.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
 index dce1aa89b22d6ed22eff9a353b1ffbc469660862..c221b964546c26cc11008a0bef0b1a3b92cde592 100644
 --- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
@@ -73,8 +177,100 @@ index ab1eb8be3c0575fbbd78cf9bbe0c85f85691cb9d..105554fd513691a8d4c032881bf1b91b
  					if (this.pipeline !== pipeline) {
  						this.pipeline = pipeline;
  						passEncoder.setPipeline(pipeline);
+diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 511917617e3f66eaa129a3e3b43bf7d94cdef099..23cfc3bcee5249a965b348d29e210e7ac6247334 100644
+--- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -17,9 +17,13 @@ class WebgpuMipmapRenderer {
+ 	linearSampler = null;
+ 	constructor(device) {
+ 		this.device = device;
++		this.mipChains = new WeakMap();
+ 		this.getShader("2d");
+ 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+ 	}
++	prepare(texture, filter, compile) {
++		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
++	}
+ 	destroy() {
+ 		this.shaders.forEach((shader) => shader.destroy());
+ 		this.shaders.clear();
+@@ -40,12 +44,12 @@ class WebgpuMipmapRenderer {
+ 		}
+ 		return shader;
+ 	}
+-	getPipeline(variant, format) {
++	getPipeline(variant, format, compile) {
+ 		const key = `${variant}:${format}`;
+ 		let pipeline = this.pipelineCache.get(key);
+ 		if (!pipeline) {
+ 			const webgpuShader = this.getShader(variant).impl;
+-			pipeline = this.device.wgpu.createRenderPipeline({
++			const desc = {
+ 				layout: "auto",
+ 				vertex: {
+ 					module: webgpuShader.getVertexShaderModule(),
+@@ -61,7 +65,16 @@ class WebgpuMipmapRenderer {
+ 				primitive: {
+ 					topology: "triangle-strip"
+ 				}
+-			});
++			};
++			const gpu = this.device.wgpu;
++			if (compile) {
++				compile(gpu, desc).then((prepared) => {
++					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++					this.pipelineCache.set(key, prepared);
++				});
++				return;
++			}
++			pipeline = gpu.createRenderPipeline(desc);
+ 			this.pipelineCache.set(key, pipeline);
+ 		}
+ 		return pipeline;
+@@ -105,9 +118,16 @@ class WebgpuMipmapRenderer {
+ 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
+ 		const firstFace = layer ?? 0;
+ 		const lastFace = layer === void 0 ? numFaces : layer + 1;
+-		const srcViews = [];
++		// Render targets regenerate the same chain every frame. A new native texture
++		// after resize or recovery must never reuse the old views or bindings.
++		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++			chain = { pipeline, sampler, views: [], groups: [] };
++			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++		}
++		const { views, groups } = chain;
+ 		for (let face = firstFace; face < lastFace; face++) {
+-			srcViews[face] = webgpuTexture.createView({
++			views[face] ??= webgpuTexture.createView({
+ 				dimension: "2d",
+ 				baseMipLevel: 0,
+ 				mipLevelCount: 1,
+@@ -117,7 +137,8 @@ class WebgpuMipmapRenderer {
+ 		const commandEncoder = device.getCommandEncoder();
+ 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+ 			for (let face = firstFace; face < lastFace; face++) {
+-				const dstView = webgpuTexture.createView({
++				const index = i * numFaces + face;
++				const dstView = views[index] ??= webgpuTexture.createView({
+ 					dimension: "2d",
+ 					baseMipLevel: i,
+ 					mipLevelCount: 1,
+@@ -131,10 +152,9 @@ class WebgpuMipmapRenderer {
+ 					}]
+ 				});
+ 				passEncoder.setPipeline(pipeline);
+-				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+ 				passEncoder.draw(4);
+ 				passEncoder.end();
+-				srcViews[face] = dstView;
+ 			}
+ 		}
+ 		device.pipeline = null;
 diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
+index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..a6de270e5782084c71d96c28557e74200f31060a 100644
 --- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 @@ -198,6 +198,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
@@ -126,21 +322,258 @@ index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b
  		_pipelineId++;
  		const pipeline = wgpu.createRenderPipeline(desc);
  		return pipeline;
+diff --git a/build/playcanvas/src/scene/graphics/quad-render.js b/build/playcanvas/src/scene/graphics/quad-render.js
+index f9d9126424c828de1dba211fa85216541fdf99c7..6315966de70f3d30037c978321fda62acf2956eb 100644
+--- a/build/playcanvas/src/scene/graphics/quad-render.js
++++ b/build/playcanvas/src/scene/graphics/quad-render.js
+@@ -30,6 +30,21 @@ class QuadRender {
+ 			this.bindGroup = new BindGroup(device, bindGroupFormat);
+ 		}
+ 	}
++	prepare(pass) {
++		const device = this.shader.device;
++		const empty = device.emptyBindGroup.format.impl;
++		const formats = [empty, empty, this.bindGroup.format.impl, empty];
++		if (this.uniformBuffer) {
++			this.uniformBuffer.startUpdate(_dynamicBindGroup);
++			this.uniformBuffer.endUpdate();
++			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
++		}
++		device.renderPipeline.get(
++			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++		);
++	}
+ 	destroy() {
+ 		this.uniformBuffer?.destroy();
+ 		this.uniformBuffer = null;
+diff --git a/build/playcanvas/src/scene/shader-lib/glsl/chunks/common/vert/transform.js b/build/playcanvas/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+index 30c49f39fd077d34e30061d5f68edde0b78c9417..39829cc796e753f8c196d93b48c6ff2491705ef1 100644
+--- a/build/playcanvas/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
++++ b/build/playcanvas/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+@@ -20,6 +20,7 @@ vec4 evalWorldPosition(vec3 vertexPosition, mat4 modelMatrix) {
+ 	#ifdef SCREENSPACE
+ 		posW.zw = vec2(0.0, 1.0);
+ 	#endif
++	#include "transformWorldPositionVS"
+ 	return posW;
+ }
+ vec4 getPosition() {
+diff --git a/build/playcanvas/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 41e3dfce8d198af687b86cf358f029fd55d464de..d3278d58f0bb6ff4a838b6773f265d0f3f420ad9 100644
+--- a/build/playcanvas/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -106,7 +106,9 @@ void evaluateLight{i}(
+ 			shadow = mix(shadow, 1.0, shadowFade);
+ 		#endif
+ 		shadow = mix(1.0, shadow, light{i}_shadowIntensity);
+-		dAtten *= shadow;
++		float shadowAttenuation = shadow;
++		#include "lightShadowAttenuationPS"
++		dAtten *= shadowAttenuation;
+ 		#ifdef LIT_DIFFUSE_TRANSMISSION
+ 			attenTransmission *= shadow;
+ 		#endif
+diff --git a/build/playcanvas/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js b/build/playcanvas/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+index e22c148d5edbd760338ecdc05298206efec009e6..d190303a7aef0f303a265d286198170dc32a731c 100644
+--- a/build/playcanvas/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
++++ b/build/playcanvas/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+@@ -234,6 +234,7 @@ const shaderChunksGLSL = {
+ 	lightDirPointPS,
+ 	lightEvaluationPS,
+ 	lightFunctionLightPS,
++	lightShadowAttenuationPS: "",
+ 	lightFunctionShadowPS,
+ 	lightingPS,
+ 	lightmapAddPS,
+@@ -339,6 +340,7 @@ const shaderChunksGLSL = {
+ 	tonemappingNeutralPS,
+ 	tonemappingNonePS,
+ 	transformVS,
++	transformWorldPositionVS: "",
+ 	transformCoreVS,
+ 	transformInstancingVS,
+ 	transmissionPS,
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+index 62130760a3ed01b689b72b27c11c1db1cf47ffc8..ced6c602d2c56d4da9cc374c252a8347e7c073c8 100644
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+@@ -21,6 +21,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+ 	#ifdef SCREENSPACE
+ 		posW = vec4f(posW.xy, 0.0, 1.0);
+ 	#endif
++	#include "transformWorldPositionVS"
+ 	return posW;
+ }
+ fn getPosition() -> vec4f {
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 38371cb0675200340641a9ec3ea3232d30563bc6..ad773b471ed6f834fe50343d4160fe395f1df3b7 100644
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -105,7 +105,9 @@ fn evaluateLight{i}(
+ 			shadow = mix(shadow, 1.0, shadowFade);
+ 		#endif
+ 		shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
+-		dAtten = dAtten * shadow;
++		var shadowAttenuation: f32 = shadow;
++		#include "lightShadowAttenuationPS"
++		dAtten = dAtten * shadowAttenuation;
+ 		#ifdef LIT_DIFFUSE_TRANSMISSION
+ 			attenTransmission = attenTransmission * shadow;
+ 		#endif
+diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+index 782aaa2b9646fac401e12d0ddcfc259e7705c666..386b04946d9f7ed03c860ef18f99323f899ed097 100644
+--- a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
++++ b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+ 	lightDirPointPS,
+ 	lightEvaluationPS,
+ 	lightFunctionLightPS,
++	lightShadowAttenuationPS: "",
+ 	lightFunctionShadowPS,
+ 	lightingPS,
+ 	lightmapAddPS,
+@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+ 	tonemappingNeutralPS,
+ 	tonemappingNonePS,
+ 	transformVS,
++	transformWorldPositionVS: "",
+ 	transformCoreVS,
+ 	transformInstancingVS,
+ 	transmissionPS,
 diff --git a/build/playcanvas.d.ts b/build/playcanvas.d.ts
+index b8c0b0d10659a7d41c1d0d7649b17a1606da2aef..8679346c98cc79f8d697aaa9a74f0c70949cd406 100644
 --- a/build/playcanvas.d.ts
 +++ b/build/playcanvas.d.ts
-@@ -25141,2 +25141,3 @@
+@@ -25139,6 +25139,7 @@ declare class GSplatFrustumCuller {
+  * @category Graphics
+  */
  declare class QuadRender {
 +    prepare(pass: RenderPassShaderQuad): void;
      /**
-@@ -82855,2 +82856,3 @@
+      * Create a new QuadRender instance.
+      *
+@@ -82853,6 +82854,7 @@ declare class CacheEntry$1 {
+ }
+ 
  declare class WebgpuComputePipeline extends WebgpuPipeline {
 +    prepare(shader: Shader): Promise<boolean>;
      lookupHashes: Uint32Array<ArrayBuffer>;
-@@ -83007,2 +83009,3 @@
+     /**
+      * The cache of compute pipelines
+@@ -83005,6 +83007,7 @@ declare class WebgpuTexture {
+  * @ignore
+  */
  declare class WebgpuMipmapRenderer {
 +    prepare(texture: Texture, filter: string, compile: (gpu: GPUDevice, descriptor: GPURenderPipelineDescriptor) => Promise<GPURenderPipeline | null>): void;
      constructor(device: any);
+     /** @type {WebgpuGraphicsDevice} */
+     device: WebgpuGraphicsDevice;
+diff --git a/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
+index c0a135e51ebbac83d935abd1624609ba9b71b64b..a0c5b66fd2ef3a1d0d3708b47f64e2a54c31376d 100644
+--- a/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
++++ b/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
+@@ -342,7 +342,7 @@ class FramePassCameraFrame extends FramePass {
+       this.setupRenderPasses(this.options);
+     }
+   }
+-  createRenderTarget(name, depth, stencil, samples, sceneTextures) {
++  createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
+     const texture = new Texture(this.device, {
+       name,
+       width: 4,
+@@ -358,7 +358,9 @@ class FramePassCameraFrame extends FramePass {
+       colorBuffers: sceneTextures?.length ? [texture, ...sceneTextures] : [texture],
+       depth,
+       stencil,
+-      samples
++      samples,
++      transientDepth: transient,
++      transientColor: transient
+     });
+   }
+   setupRenderPasses(options) {
+@@ -384,13 +386,17 @@ class FramePassCameraFrame extends FramePass {
+       names.push(SCENETEXTURE_DEPTH);
+       this.sceneDepthSlot = sceneTextures.length;
+     }
+-    this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
++    // Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
++    const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
++    this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
+     this.sceneTexture = this.rt.colorBuffer;
+     if (this.sceneDepthTexture) {
+       const { shaderParams } = cameraComponent;
+       shaderParams.sceneDepthMapLinear = true;
+       shaderParams.sceneDepthMapPacked = false;
+       shaderParams.sceneDepthMapReciprocal = true;
++    }
++    if (this.sceneDepthTexture || this.rt.transientColor) {
+       this.rtSceneColor = new RenderTarget({
+         name: "SceneColorOnly",
+         colorBuffers: [this.sceneTexture],
+@@ -488,6 +494,10 @@ class FramePassCameraFrame extends FramePass {
+     this.setupScenePassSettings(this.scenePass);
+     this.scenePass.init(this.rt, this.sceneOptions);
+     const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
++    if (split) {
++      this.rt._transientDepth = false;
++      this.rt._transientColor = false;
++    }
+     const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
+     const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
+     const ret = {
+@@ -536,7 +546,7 @@ class FramePassCameraFrame extends FramePass {
+       });
+       this.scenePassHalf.name = "RenderPassSceneHalf";
+       this.scenePassHalf.init(this.rtHalf, {
+-        resizeSource: sourceTexture,
++        resizeSource: this.cameraComponent.renderTarget,
+         scaleX: 0.5,
+         scaleY: 0.5
+       });
+@@ -654,8 +664,8 @@ class FramePassCameraFrame extends FramePass {
+     const resizeSource = scenePass.resizeSource ?? this.device.backBuffer;
+     const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
+     const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
++    this.rtSceneColor?.resize(renderWidth, renderHeight);
+     if (this.sceneDepthTexture) {
+-      this.rtSceneColor.resize(renderWidth, renderHeight);
+       const clearValue = this._sceneDepthClearValue;
+       clearValue.r = 1 / this.cameraComponent.camera.farClip;
+       this.scenePass.setClearColor(clearValue, this.sceneDepthSlot);
+@@ -670,7 +680,9 @@ class FramePassCameraFrame extends FramePass {
+     }
+     const sceneTexture = scene.texture;
+     this.composePass.sceneTexture = sceneTexture;
+-    this.scenePassHalf?.setSourceTexture(sceneTexture);
++    if (this.scenePassHalf) {
++      this.scenePassHalf.sourceTexture = sceneTexture;
++    }
+     const context = this._effectContext;
+     context.sceneTexture = sceneTexture;
+     context.sceneWidth = scene.width;
+diff --git a/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
+index 91753074aa444c7d6abe535fa4fba6be51bcd183..be2da5cb38a151bcd80cef3fe4950c2f917c5a58 100644
+--- a/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
++++ b/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
+@@ -54,6 +54,7 @@ class RenderPassPrepass extends RenderPass {
+       colorBuffer: this.linearDepthTexture,
+       // use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
+       depth: true,
++      transientDepth: true,
+       // always single sampled
+       samples: 1
+     });
+@@ -99,6 +100,7 @@ class RenderPassPrepass extends RenderPass {
+     super.frameUpdate();
+     const { camera } = this;
+     this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
++    this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
+     let clearValue;
+     if (camera.clearDepthBuffer) {
+       const farClip = camera.farClip - Number.MIN_VALUE;
 diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
 index d5c9dba27012b9615e1d0adde0f68462a5d9a07d..1037f898585d0f7ebd1cde82e86887b9341c529f 100644
 --- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
@@ -216,8 +649,100 @@ index 4e2e361702c845cdf42a10d7041d65e568259c57..88a848e76f5c8f4d0de0fdf5cefec875
            Debug.assert(pipeline);
            if (this.pipeline !== pipeline) {
              this.pipeline = pipeline;
+diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 481db06f57929ee57fa96a293b007d6ee3553617..efc5d1c56af798b14eb8d72dc4d9afe1d558b372 100644
+--- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -44,9 +44,13 @@ class WebgpuMipmapRenderer {
+      */
+     __publicField(this, "linearSampler", null);
+     this.device = device;
++    this.mipChains = new WeakMap();
+     this.getShader("2d");
+     this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+   }
++  prepare(texture, filter, compile) {
++    this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
++  }
+   destroy() {
+     this.shaders.forEach((shader) => shader.destroy());
+     this.shaders.clear();
+@@ -83,12 +87,12 @@ class WebgpuMipmapRenderer {
+    * @returns {GPURenderPipeline} The render pipeline.
+    * @private
+    */
+-  getPipeline(variant, format) {
++  getPipeline(variant, format, compile) {
+     const key = `${variant}:${format}`;
+     let pipeline = this.pipelineCache.get(key);
+     if (!pipeline) {
+       const webgpuShader = this.getShader(variant).impl;
+-      pipeline = this.device.wgpu.createRenderPipeline({
++      const desc = {
+         layout: "auto",
+         vertex: {
+           module: webgpuShader.getVertexShaderModule(),
+@@ -104,7 +108,16 @@ class WebgpuMipmapRenderer {
+         primitive: {
+           topology: "triangle-strip"
+         }
+-      });
++      };
++      const gpu = this.device.wgpu;
++      if (compile) {
++        compile(gpu, desc).then((prepared) => {
++          if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++          this.pipelineCache.set(key, prepared);
++        });
++        return;
++      }
++      pipeline = gpu.createRenderPipeline(desc);
+       DebugHelper.setLabel(pipeline, `RenderPipeline-MipmapRenderer-${key}`);
+       this.pipelineCache.set(key, pipeline);
+     }
+@@ -180,9 +193,16 @@ class WebgpuMipmapRenderer {
+     const firstFace = layer ?? 0;
+     const lastFace = layer === void 0 ? numFaces : layer + 1;
+     Debug.assert(firstFace >= 0 && lastFace <= numFaces, `MipmapRenderer: layer ${layer} is out of range for texture ${texture.name}`);
+-    const srcViews = [];
++    // Render targets regenerate the same chain every frame. A new native texture
++    // after resize or recovery must never reuse the old views or bindings.
++    let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++    if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++      chain = { pipeline, sampler, views: [], groups: [] };
++      if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++    }
++    const { views, groups } = chain;
+     for (let face = firstFace; face < lastFace; face++) {
+-      srcViews[face] = webgpuTexture.createView({
++      views[face] ??= webgpuTexture.createView({
+         dimension: "2d",
+         baseMipLevel: 0,
+         mipLevelCount: 1,
+@@ -193,7 +213,8 @@ class WebgpuMipmapRenderer {
+     DebugGraphics.pushGpuMarker(device, "MIPMAP-RENDERER");
+     for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+       for (let face = firstFace; face < lastFace; face++) {
+-        const dstView = webgpuTexture.createView({
++        const index = i * numFaces + face;
++        const dstView = views[index] ??= webgpuTexture.createView({
+           dimension: "2d",
+           baseMipLevel: i,
+           mipLevelCount: 1,
+@@ -208,10 +229,9 @@ class WebgpuMipmapRenderer {
+         });
+         DebugHelper.setLabel(passEncoder, `MipmapRenderer-PassEncoder_${i}`);
+         passEncoder.setPipeline(pipeline);
+-        passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++        passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+         passEncoder.draw(4);
+         passEncoder.end();
+-        srcViews[face] = dstView;
+       }
+     }
+     DebugGraphics.popGpuMarker(device);
 diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..b79c0117fdc3702aae1be66d92a1494da55a5975 100644
+index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..36d61869fa413b7c0ad5be6e8016944f86383bcd 100644
 --- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 @@ -251,6 +251,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
@@ -269,6 +794,230 @@ index e59f97c91fc5a11ee4ff0ca8500c20dc06e82493..b79c0117fdc3702aae1be66d92a1494d
      WebgpuDebug.validate(this.device);
      _pipelineId++;
      DebugHelper.setLabel(desc, `RenderPipelineDescr-${_pipelineId}`);
+diff --git a/build/playcanvas.dbg/src/scene/graphics/quad-render.js b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
+index 11fa2770dfe1d886cfe0dab5cecdddc182b28a39..6e6fd89c47c1bbe67fb72316daecaf9375ac5927 100644
+--- a/build/playcanvas.dbg/src/scene/graphics/quad-render.js
++++ b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
+@@ -51,6 +51,21 @@ class QuadRender {
+       DebugHelper.setName(this.bindGroup, `QuadRender-MeshBindGroup_${this.bindGroup.id}`);
+     }
+   }
++  prepare(pass) {
++    const device = this.shader.device;
++    const empty = device.emptyBindGroup.format.impl;
++    const formats = [empty, empty, this.bindGroup.format.impl, empty];
++    if (this.uniformBuffer) {
++      this.uniformBuffer.startUpdate(_dynamicBindGroup);
++      this.uniformBuffer.endUpdate();
++      formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
++    }
++    device.renderPipeline.get(
++      _quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++      this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++      !!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++    );
++  }
+   /**
+    * Destroys the resources associated with this instance.
+    */
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/common/vert/transform.js b/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+index 2862f57ce9f280c6015ce2d43be0dbfb51e5cd3c..10ba1eb46334f2a5982a612cd2c43d283771a4d4 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+@@ -35,6 +35,7 @@ vec4 evalWorldPosition(vec3 vertexPosition, mat4 modelMatrix) {
+         posW.zw = vec2(0.0, 1.0);
+     #endif
+ 
++    #include "transformWorldPositionVS"
+     return posW;
+ }
+ 
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 58b1b87332b91c911720ce6bf426b38091f3e2f0..1a39af62a9fbc69d137eb4b816c525da66b53c7a 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -151,7 +151,9 @@ void evaluateLight{i}(
+         // Apply shadow intensity to the shadow value
+         shadow = mix(1.0, shadow, light{i}_shadowIntensity);
+ 
+-        dAtten *= shadow;
++        float shadowAttenuation = shadow;
++        #include "lightShadowAttenuationPS"
++        dAtten *= shadowAttenuation;
+ 
+         #ifdef LIT_DIFFUSE_TRANSMISSION
+             attenTransmission *= shadow;
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js b/build/playcanvas.dbg/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+index ee1161a43f4ddabad3e2ce79364900e2170a14ce..20121243aac7b1ae6bf834523b6de128f6cdb9bd 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+@@ -234,6 +234,7 @@ const shaderChunksGLSL = {
+   lightDirPointPS,
+   lightEvaluationPS,
+   lightFunctionLightPS,
++  lightShadowAttenuationPS: "",
+   lightFunctionShadowPS,
+   lightingPS,
+   lightmapAddPS,
+@@ -339,6 +340,7 @@ const shaderChunksGLSL = {
+   tonemappingNeutralPS,
+   tonemappingNonePS,
+   transformVS,
++  transformWorldPositionVS: "",
+   transformCoreVS,
+   transformInstancingVS,
+   transmissionPS,
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+index 690d3b33cc8a84b9a73240a57f41cc8660c0eb02..0089a820b6c152dce9aa46e2164d18f02e361d73 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+@@ -36,6 +36,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+         posW = vec4f(posW.xy, 0.0, 1.0);
+     #endif
+ 
++    #include "transformWorldPositionVS"
+     return posW;
+ }
+ 
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 8d0b6d3d91ed67ad43afc01534ffea3ebc7ac803..7b8068eadc83411e55dac7f1a737a27cfcba1db4 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -150,7 +150,9 @@ fn evaluateLight{i}(
+         // Apply shadow intensity to the shadow value
+         shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
+ 
+-        dAtten = dAtten * shadow;
++        var shadowAttenuation: f32 = shadow;
++        #include "lightShadowAttenuationPS"
++        dAtten = dAtten * shadowAttenuation;
+ 
+         #ifdef LIT_DIFFUSE_TRANSMISSION
+             attenTransmission = attenTransmission * shadow;
+diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+index bd6512545e7de42e1bc7b8b010c8682c6a44e118..9fcfe88475486108448913d6840d6d574ff1b44e 100644
+--- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
++++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+   lightDirPointPS,
+   lightEvaluationPS,
+   lightFunctionLightPS,
++  lightShadowAttenuationPS: "",
+   lightFunctionShadowPS,
+   lightingPS,
+   lightmapAddPS,
+@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+   tonemappingNeutralPS,
+   tonemappingNonePS,
+   transformVS,
++  transformWorldPositionVS: "",
+   transformCoreVS,
+   transformInstancingVS,
+   transmissionPS,
+diff --git a/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
+index d967e6c53d7db97f20b0f761945bb56bbcaf83af..491b6d13dcdd0aa0a1670133a29fb75f0e50e1a6 100644
+--- a/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
++++ b/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
+@@ -190,7 +190,7 @@ class FramePassCameraFrame extends FramePass {
+ 			this.setupRenderPasses(this.options);
+ 		}
+ 	}
+-	createRenderTarget(name, depth, stencil, samples, sceneTextures) {
++	createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
+ 		const texture = new Texture(this.device, {
+ 			name,
+ 			width: 4,
+@@ -206,7 +206,9 @@ class FramePassCameraFrame extends FramePass {
+ 			colorBuffers: sceneTextures?.length ? [texture, ...sceneTextures] : [texture],
+ 			depth,
+ 			stencil,
+-			samples
++			samples,
++			transientDepth: transient,
++			transientColor: transient
+ 		});
+ 	}
+ 	setupRenderPasses(options) {
+@@ -232,13 +234,17 @@ class FramePassCameraFrame extends FramePass {
+ 			names.push(SCENETEXTURE_DEPTH);
+ 			this.sceneDepthSlot = sceneTextures.length;
+ 		}
+-		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
++		// Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
++		const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
++		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
+ 		this.sceneTexture = this.rt.colorBuffer;
+ 		if (this.sceneDepthTexture) {
+ 			const { shaderParams } = cameraComponent;
+ 			shaderParams.sceneDepthMapLinear = true;
+ 			shaderParams.sceneDepthMapPacked = false;
+ 			shaderParams.sceneDepthMapReciprocal = true;
++		}
++		if (this.sceneDepthTexture || this.rt.transientColor) {
+ 			this.rtSceneColor = new RenderTarget({
+ 				name: "SceneColorOnly",
+ 				colorBuffers: [this.sceneTexture],
+@@ -322,6 +328,10 @@ class FramePassCameraFrame extends FramePass {
+ 		this.setupScenePassSettings(this.scenePass);
+ 		this.scenePass.init(this.rt, this.sceneOptions);
+ 		const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
++		if (split) {
++			this.rt._transientDepth = false;
++			this.rt._transientColor = false;
++		}
+ 		const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
+ 		const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
+ 		const ret = {
+@@ -370,7 +380,7 @@ class FramePassCameraFrame extends FramePass {
+ 			});
+ 			this.scenePassHalf.name = "RenderPassSceneHalf";
+ 			this.scenePassHalf.init(this.rtHalf, {
+-				resizeSource: sourceTexture,
++				resizeSource: this.cameraComponent.renderTarget,
+ 				scaleX: 0.5,
+ 				scaleY: 0.5
+ 			});
+@@ -444,8 +454,8 @@ class FramePassCameraFrame extends FramePass {
+ 		const resizeSource = scenePass.resizeSource ?? this.device.backBuffer;
+ 		const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
+ 		const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
++		this.rtSceneColor?.resize(renderWidth, renderHeight);
+ 		if (this.sceneDepthTexture) {
+-			this.rtSceneColor.resize(renderWidth, renderHeight);
+ 			const clearValue = this._sceneDepthClearValue;
+ 			clearValue.r = 1 / this.cameraComponent.camera.farClip;
+ 			this.scenePass.setClearColor(clearValue, this.sceneDepthSlot);
+@@ -460,7 +470,9 @@ class FramePassCameraFrame extends FramePass {
+ 		}
+ 		const sceneTexture = scene.texture;
+ 		this.composePass.sceneTexture = sceneTexture;
+-		this.scenePassHalf?.setSourceTexture(sceneTexture);
++		if (this.scenePassHalf) {
++			this.scenePassHalf.sourceTexture = sceneTexture;
++		}
+ 		const context = this._effectContext;
+ 		context.sceneTexture = sceneTexture;
+ 		context.sceneWidth = scene.width;
+diff --git a/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
+index 404dbda5f53ac9160346abbabb651545060db4be..11ec939e9966a6f221aa95c28ac5d8252d9c7c6f 100644
+--- a/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
++++ b/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
+@@ -42,6 +42,7 @@ class RenderPassPrepass extends RenderPass {
+ 			colorBuffer: this.linearDepthTexture,
+ 			// use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
+ 			depth: true,
++			transientDepth: true,
+ 			// always single sampled
+ 			samples: 1
+ 		});
+@@ -86,6 +87,7 @@ class RenderPassPrepass extends RenderPass {
+ 		super.frameUpdate();
+ 		const { camera } = this;
+ 		this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
++		this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
+ 		let clearValue;
+ 		if (camera.clearDepthBuffer) {
+ 			const farClip = camera.farClip - Number.MIN_VALUE;
 diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-compute-pipeline.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
 index dce1aa89b22d6ed22eff9a353b1ffbc469660862..c221b964546c26cc11008a0bef0b1a3b92cde592 100644
 --- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-compute-pipeline.js
@@ -344,8 +1093,100 @@ index 8191a8e7ccf19cbebc109793bc84186d003c6764..40a9db5b11fd76840391730727782d20
  					if (this.pipeline !== pipeline) {
  						this.pipeline = pipeline;
  						passEncoder.setPipeline(pipeline);
+diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+index 511917617e3f66eaa129a3e3b43bf7d94cdef099..23cfc3bcee5249a965b348d29e210e7ac6247334 100644
+--- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
++++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
+@@ -17,9 +17,13 @@ class WebgpuMipmapRenderer {
+ 	linearSampler = null;
+ 	constructor(device) {
+ 		this.device = device;
++		this.mipChains = new WeakMap();
+ 		this.getShader("2d");
+ 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
+ 	}
++	prepare(texture, filter, compile) {
++		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
++	}
+ 	destroy() {
+ 		this.shaders.forEach((shader) => shader.destroy());
+ 		this.shaders.clear();
+@@ -40,12 +44,12 @@ class WebgpuMipmapRenderer {
+ 		}
+ 		return shader;
+ 	}
+-	getPipeline(variant, format) {
++	getPipeline(variant, format, compile) {
+ 		const key = `${variant}:${format}`;
+ 		let pipeline = this.pipelineCache.get(key);
+ 		if (!pipeline) {
+ 			const webgpuShader = this.getShader(variant).impl;
+-			pipeline = this.device.wgpu.createRenderPipeline({
++			const desc = {
+ 				layout: "auto",
+ 				vertex: {
+ 					module: webgpuShader.getVertexShaderModule(),
+@@ -61,7 +65,16 @@ class WebgpuMipmapRenderer {
+ 				primitive: {
+ 					topology: "triangle-strip"
+ 				}
+-			});
++			};
++			const gpu = this.device.wgpu;
++			if (compile) {
++				compile(gpu, desc).then((prepared) => {
++					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
++					this.pipelineCache.set(key, prepared);
++				});
++				return;
++			}
++			pipeline = gpu.createRenderPipeline(desc);
+ 			this.pipelineCache.set(key, pipeline);
+ 		}
+ 		return pipeline;
+@@ -105,9 +118,16 @@ class WebgpuMipmapRenderer {
+ 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
+ 		const firstFace = layer ?? 0;
+ 		const lastFace = layer === void 0 ? numFaces : layer + 1;
+-		const srcViews = [];
++		// Render targets regenerate the same chain every frame. A new native texture
++		// after resize or recovery must never reuse the old views or bindings.
++		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
++		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
++			chain = { pipeline, sampler, views: [], groups: [] };
++			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
++		}
++		const { views, groups } = chain;
+ 		for (let face = firstFace; face < lastFace; face++) {
+-			srcViews[face] = webgpuTexture.createView({
++			views[face] ??= webgpuTexture.createView({
+ 				dimension: "2d",
+ 				baseMipLevel: 0,
+ 				mipLevelCount: 1,
+@@ -117,7 +137,8 @@ class WebgpuMipmapRenderer {
+ 		const commandEncoder = device.getCommandEncoder();
+ 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
+ 			for (let face = firstFace; face < lastFace; face++) {
+-				const dstView = webgpuTexture.createView({
++				const index = i * numFaces + face;
++				const dstView = views[index] ??= webgpuTexture.createView({
+ 					dimension: "2d",
+ 					baseMipLevel: i,
+ 					mipLevelCount: 1,
+@@ -131,10 +152,9 @@ class WebgpuMipmapRenderer {
+ 					}]
+ 				});
+ 				passEncoder.setPipeline(pipeline);
+-				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
++				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
+ 				passEncoder.draw(4);
+ 				passEncoder.end();
+-				srcViews[face] = dstView;
+ 			}
+ 		}
+ 		device.pipeline = null;
 diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
-index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b63901fc6 100644
+index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..a6de270e5782084c71d96c28557e74200f31060a 100644
 --- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 +++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-render-pipeline.js
 @@ -198,6 +198,11 @@ class WebgpuRenderPipeline extends WebgpuPipeline {
@@ -397,571 +1238,64 @@ index 68e18dcc44e092f9e2e6944b4d732fcf29d0f612..6542b4f03ef65885aa88eaef3f80e33b
  		_pipelineId++;
  		const pipeline = wgpu.createRenderPipeline(desc);
  		return pipeline;
-diff --git a/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
-index d967e6c..491b6d1 100644
---- a/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
-+++ b/build/playcanvas/src/extras/render-passes/frame-pass-camera-frame.js
-@@ -191,5 +191,5 @@ class FramePassCameraFrame extends FramePass {
+diff --git a/build/playcanvas.prf/src/scene/graphics/quad-render.js b/build/playcanvas.prf/src/scene/graphics/quad-render.js
+index f9d9126424c828de1dba211fa85216541fdf99c7..6315966de70f3d30037c978321fda62acf2956eb 100644
+--- a/build/playcanvas.prf/src/scene/graphics/quad-render.js
++++ b/build/playcanvas.prf/src/scene/graphics/quad-render.js
+@@ -30,6 +30,21 @@ class QuadRender {
+ 			this.bindGroup = new BindGroup(device, bindGroupFormat);
  		}
  	}
--	createRenderTarget(name, depth, stencil, samples, sceneTextures) {
-+	createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
- 		const texture = new Texture(this.device, {
- 			name,
-@@ -207,5 +207,7 @@ class FramePassCameraFrame extends FramePass {
- 			depth,
- 			stencil,
--			samples
-+			samples,
-+			transientDepth: transient,
-+			transientColor: transient
- 		});
- 	}
-@@ -233,5 +235,7 @@ class FramePassCameraFrame extends FramePass {
- 			this.sceneDepthSlot = sceneTextures.length;
- 		}
--		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
-+		// Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
-+		const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
-+		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
- 		this.sceneTexture = this.rt.colorBuffer;
- 		if (this.sceneDepthTexture) {
-@@ -240,4 +244,6 @@ class FramePassCameraFrame extends FramePass {
- 			shaderParams.sceneDepthMapPacked = false;
- 			shaderParams.sceneDepthMapReciprocal = true;
++	prepare(pass) {
++		const device = this.shader.device;
++		const empty = device.emptyBindGroup.format.impl;
++		const formats = [empty, empty, this.bindGroup.format.impl, empty];
++		if (this.uniformBuffer) {
++			this.uniformBuffer.startUpdate(_dynamicBindGroup);
++			this.uniformBuffer.endUpdate();
++			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
 +		}
-+		if (this.sceneDepthTexture || this.rt.transientColor) {
- 			this.rtSceneColor = new RenderTarget({
- 				name: "SceneColorOnly",
-@@ -323,4 +329,8 @@ class FramePassCameraFrame extends FramePass {
- 		this.scenePass.init(this.rt, this.sceneOptions);
- 		const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
-+		if (split) {
-+			this.rt._transientDepth = false;
-+			this.rt._transientColor = false;
-+		}
- 		const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
- 		const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
-@@ -371,5 +381,5 @@ class FramePassCameraFrame extends FramePass {
- 			this.scenePassHalf.name = "RenderPassSceneHalf";
- 			this.scenePassHalf.init(this.rtHalf, {
--				resizeSource: sourceTexture,
-+				resizeSource: this.cameraComponent.renderTarget,
- 				scaleX: 0.5,
- 				scaleY: 0.5
-@@ -445,6 +455,6 @@ class FramePassCameraFrame extends FramePass {
- 		const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
- 		const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
-+		this.rtSceneColor?.resize(renderWidth, renderHeight);
- 		if (this.sceneDepthTexture) {
--			this.rtSceneColor.resize(renderWidth, renderHeight);
- 			const clearValue = this._sceneDepthClearValue;
- 			clearValue.r = 1 / this.cameraComponent.camera.farClip;
-@@ -461,5 +471,7 @@ class FramePassCameraFrame extends FramePass {
- 		const sceneTexture = scene.texture;
- 		this.composePass.sceneTexture = sceneTexture;
--		this.scenePassHalf?.setSourceTexture(sceneTexture);
-+		if (this.scenePassHalf) {
-+			this.scenePassHalf.sourceTexture = sceneTexture;
-+		}
- 		const context = this._effectContext;
- 		context.sceneTexture = sceneTexture;
-diff --git a/build/playcanvas/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
-index 404dbda..11ec939 100644
---- a/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
-+++ b/build/playcanvas/src/extras/render-passes/render-pass-prepass.js
-@@ -43,4 +43,5 @@ class RenderPassPrepass extends RenderPass {
- 			// use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
- 			depth: true,
-+			transientDepth: true,
- 			// always single sampled
- 			samples: 1
-@@ -87,4 +88,5 @@ class RenderPassPrepass extends RenderPass {
- 		const { camera } = this;
- 		this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
-+		this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
- 		let clearValue;
- 		if (camera.clearDepthBuffer) {
-diff --git a/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
-index c0a135e..a0c5b66 100644
---- a/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
-+++ b/build/playcanvas.dbg/src/extras/render-passes/frame-pass-camera-frame.js
-@@ -343,5 +343,5 @@ class FramePassCameraFrame extends FramePass {
-     }
-   }
--  createRenderTarget(name, depth, stencil, samples, sceneTextures) {
-+  createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
-     const texture = new Texture(this.device, {
-       name,
-@@ -359,5 +359,7 @@ class FramePassCameraFrame extends FramePass {
-       depth,
-       stencil,
--      samples
-+      samples,
-+      transientDepth: transient,
-+      transientColor: transient
-     });
-   }
-@@ -385,5 +387,7 @@ class FramePassCameraFrame extends FramePass {
-       this.sceneDepthSlot = sceneTextures.length;
-     }
--    this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
-+    // Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
-+    const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
-+    this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
-     this.sceneTexture = this.rt.colorBuffer;
-     if (this.sceneDepthTexture) {
-@@ -392,4 +396,6 @@ class FramePassCameraFrame extends FramePass {
-       shaderParams.sceneDepthMapPacked = false;
-       shaderParams.sceneDepthMapReciprocal = true;
-+    }
-+    if (this.sceneDepthTexture || this.rt.transientColor) {
-       this.rtSceneColor = new RenderTarget({
-         name: "SceneColorOnly",
-@@ -489,4 +495,8 @@ class FramePassCameraFrame extends FramePass {
-     this.scenePass.init(this.rt, this.sceneOptions);
-     const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
-+    if (split) {
-+      this.rt._transientDepth = false;
-+      this.rt._transientColor = false;
-+    }
-     const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
-     const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
-@@ -537,5 +547,5 @@ class FramePassCameraFrame extends FramePass {
-       this.scenePassHalf.name = "RenderPassSceneHalf";
-       this.scenePassHalf.init(this.rtHalf, {
--        resizeSource: sourceTexture,
-+        resizeSource: this.cameraComponent.renderTarget,
-         scaleX: 0.5,
-         scaleY: 0.5
-@@ -655,6 +665,6 @@ class FramePassCameraFrame extends FramePass {
-     const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
-     const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
-+    this.rtSceneColor?.resize(renderWidth, renderHeight);
-     if (this.sceneDepthTexture) {
--      this.rtSceneColor.resize(renderWidth, renderHeight);
-       const clearValue = this._sceneDepthClearValue;
-       clearValue.r = 1 / this.cameraComponent.camera.farClip;
-@@ -671,5 +681,7 @@ class FramePassCameraFrame extends FramePass {
-     const sceneTexture = scene.texture;
-     this.composePass.sceneTexture = sceneTexture;
--    this.scenePassHalf?.setSourceTexture(sceneTexture);
-+    if (this.scenePassHalf) {
-+      this.scenePassHalf.sourceTexture = sceneTexture;
-+    }
-     const context = this._effectContext;
-     context.sceneTexture = sceneTexture;
-diff --git a/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
-index 9175307..be2da5c 100644
---- a/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
-+++ b/build/playcanvas.dbg/src/extras/render-passes/render-pass-prepass.js
-@@ -55,4 +55,5 @@ class RenderPassPrepass extends RenderPass {
-       // use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
-       depth: true,
-+      transientDepth: true,
-       // always single sampled
-       samples: 1
-@@ -100,4 +101,5 @@ class RenderPassPrepass extends RenderPass {
-     const { camera } = this;
-     this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
-+    this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
-     let clearValue;
-     if (camera.clearDepthBuffer) {
-diff --git a/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js b/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
-index d967e6c..491b6d1 100644
---- a/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
-+++ b/build/playcanvas.prf/src/extras/render-passes/frame-pass-camera-frame.js
-@@ -191,5 +191,5 @@ class FramePassCameraFrame extends FramePass {
- 		}
- 	}
--	createRenderTarget(name, depth, stencil, samples, sceneTextures) {
-+	createRenderTarget(name, depth, stencil, samples, sceneTextures, transient = false) {
- 		const texture = new Texture(this.device, {
- 			name,
-@@ -207,5 +207,7 @@ class FramePassCameraFrame extends FramePass {
- 			depth,
- 			stencil,
--			samples
-+			samples,
-+			transientDepth: transient,
-+			transientColor: transient
- 		});
- 	}
-@@ -233,5 +235,7 @@ class FramePassCameraFrame extends FramePass {
- 			this.sceneDepthSlot = sceneTextures.length;
- 		}
--		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures);
-+		// Resolve the MSAA scene before fog so its multisample attachments can stay on tile.
-+		const transient = options.prepassEnabled && options.samples > 1 && !options.sceneColorMap;
-+		this.rt = this.createRenderTarget("SceneColor", true, options.stencil, options.samples, sceneTextures, transient);
- 		this.sceneTexture = this.rt.colorBuffer;
- 		if (this.sceneDepthTexture) {
-@@ -240,4 +244,6 @@ class FramePassCameraFrame extends FramePass {
- 			shaderParams.sceneDepthMapPacked = false;
- 			shaderParams.sceneDepthMapReciprocal = true;
-+		}
-+		if (this.sceneDepthTexture || this.rt.transientColor) {
- 			this.rtSceneColor = new RenderTarget({
- 				name: "SceneColorOnly",
-@@ -323,4 +329,8 @@ class FramePassCameraFrame extends FramePass {
- 		this.scenePass.init(this.rt, this.sceneOptions);
- 		const split = options.sceneColorMap || this._stagePasses.postOpaque.length > 0;
-+		if (split) {
-+			this.rt._transientDepth = false;
-+			this.rt._transientColor = false;
-+		}
- 		const lastLayerId = split ? options.lastGrabLayerId : options.lastSceneLayerId;
- 		const lastLayerIsTransparent = split ? options.lastGrabLayerIsTransparent : options.lastSceneLayerIsTransparent;
-@@ -371,5 +381,5 @@ class FramePassCameraFrame extends FramePass {
- 			this.scenePassHalf.name = "RenderPassSceneHalf";
- 			this.scenePassHalf.init(this.rtHalf, {
--				resizeSource: sourceTexture,
-+				resizeSource: this.cameraComponent.renderTarget,
- 				scaleX: 0.5,
- 				scaleY: 0.5
-@@ -445,6 +455,6 @@ class FramePassCameraFrame extends FramePass {
- 		const renderWidth = Math.floor(resizeSource.width * scenePass.scaleX);
- 		const renderHeight = Math.floor(resizeSource.height * scenePass.scaleY);
-+		this.rtSceneColor?.resize(renderWidth, renderHeight);
- 		if (this.sceneDepthTexture) {
--			this.rtSceneColor.resize(renderWidth, renderHeight);
- 			const clearValue = this._sceneDepthClearValue;
- 			clearValue.r = 1 / this.cameraComponent.camera.farClip;
-@@ -461,5 +471,7 @@ class FramePassCameraFrame extends FramePass {
- 		const sceneTexture = scene.texture;
- 		this.composePass.sceneTexture = sceneTexture;
--		this.scenePassHalf?.setSourceTexture(sceneTexture);
-+		if (this.scenePassHalf) {
-+			this.scenePassHalf.sourceTexture = sceneTexture;
-+		}
- 		const context = this._effectContext;
- 		context.sceneTexture = sceneTexture;
-diff --git a/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js b/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
-index 404dbda..11ec939 100644
---- a/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
-+++ b/build/playcanvas.prf/src/extras/render-passes/render-pass-prepass.js
-@@ -43,4 +43,5 @@ class RenderPassPrepass extends RenderPass {
- 			// use depth buffer, but this can be discarded after the prepass as the depth is stored in the linearDepthTexture
- 			depth: true,
-+			transientDepth: true,
- 			// always single sampled
- 			samples: 1
-@@ -87,4 +88,5 @@ class RenderPassPrepass extends RenderPass {
- 		const { camera } = this;
- 		this.setClearDepth(camera.clearDepthBuffer ? 1 : void 0);
-+		this.setClearStencil(camera.clearDepthBuffer ? 0 : void 0);
- 		let clearValue;
- 		if (camera.clearDepthBuffer) {
-diff --git a/scripts/esm/planar-renderer.mjs b/scripts/esm/planar-renderer.mjs
-index 369b35e..a9682a5 100644
---- a/scripts/esm/planar-renderer.mjs
-+++ b/scripts/esm/planar-renderer.mjs
-@@ -339,4 +339,5 @@ class PlanarRenderer extends Script {
-             planarCamera.renderTarget = new RenderTarget({
-                 colorBuffer: this._texture,
--                depth: this.depth
-+                depth: this.depth,
-+                transientDepth: this.depth
-             });
-diff --git a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
---- a/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-+++ b/build/playcanvas/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -17,8 +17,12 @@
- 	linearSampler = null;
- 	constructor(device) {
- 		this.device = device;
-+		this.mipChains = new WeakMap();
- 		this.getShader("2d");
- 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
++		device.renderPipeline.get(
++			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
++			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
++			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
++		);
 +	}
-+	prepare(texture, filter, compile) {
-+		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
- 	}
  	destroy() {
- 		this.shaders.forEach((shader) => shader.destroy());
-@@ -40,12 +44,12 @@
- 		}
- 		return shader;
- 	}
--	getPipeline(variant, format) {
-+	getPipeline(variant, format, compile) {
- 		const key = `${variant}:${format}`;
- 		let pipeline = this.pipelineCache.get(key);
- 		if (!pipeline) {
- 			const webgpuShader = this.getShader(variant).impl;
--			pipeline = this.device.wgpu.createRenderPipeline({
-+			const desc = {
- 				layout: "auto",
- 				vertex: {
- 					module: webgpuShader.getVertexShaderModule(),
-@@ -61,7 +65,16 @@
- 				primitive: {
- 					topology: "triangle-strip"
- 				}
--			});
-+			};
-+			const gpu = this.device.wgpu;
-+			if (compile) {
-+				compile(gpu, desc).then((prepared) => {
-+					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
-+					this.pipelineCache.set(key, prepared);
-+				});
-+				return;
-+			}
-+			pipeline = gpu.createRenderPipeline(desc);
- 			this.pipelineCache.set(key, pipeline);
- 		}
- 		return pipeline;
-@@ -105,9 +118,16 @@
- 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
- 		const firstFace = layer ?? 0;
- 		const lastFace = layer === void 0 ? numFaces : layer + 1;
--		const srcViews = [];
-+		// Render targets regenerate the same chain every frame. A new native texture
-+		// after resize or recovery must never reuse the old views or bindings.
-+		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
-+		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
-+			chain = { pipeline, sampler, views: [], groups: [] };
-+			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
-+		}
-+		const { views, groups } = chain;
- 		for (let face = firstFace; face < lastFace; face++) {
--			srcViews[face] = webgpuTexture.createView({
-+			views[face] ??= webgpuTexture.createView({
- 				dimension: "2d",
- 				baseMipLevel: 0,
- 				mipLevelCount: 1,
-@@ -117,7 +137,8 @@
- 		const commandEncoder = device.getCommandEncoder();
- 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
- 			for (let face = firstFace; face < lastFace; face++) {
--				const dstView = webgpuTexture.createView({
-+				const index = i * numFaces + face;
-+				const dstView = views[index] ??= webgpuTexture.createView({
- 					dimension: "2d",
- 					baseMipLevel: i,
- 					mipLevelCount: 1,
-@@ -131,10 +152,9 @@
- 					}]
- 				});
- 				passEncoder.setPipeline(pipeline);
--				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
-+				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
- 				passEncoder.draw(4);
- 				passEncoder.end();
--				srcViews[face] = dstView;
- 			}
- 		}
- 		device.pipeline = null;
-diff --git a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
---- a/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-+++ b/build/playcanvas.dbg/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -44,8 +44,12 @@
-      */
-     __publicField(this, "linearSampler", null);
-     this.device = device;
-+    this.mipChains = new WeakMap();
-     this.getShader("2d");
-     this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
-+  }
-+  prepare(texture, filter, compile) {
-+    this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
-   }
-   destroy() {
-     this.shaders.forEach((shader) => shader.destroy());
-@@ -83,12 +87,12 @@
-    * @returns {GPURenderPipeline} The render pipeline.
-    * @private
-    */
--  getPipeline(variant, format) {
-+  getPipeline(variant, format, compile) {
-     const key = `${variant}:${format}`;
-     let pipeline = this.pipelineCache.get(key);
-     if (!pipeline) {
-       const webgpuShader = this.getShader(variant).impl;
--      pipeline = this.device.wgpu.createRenderPipeline({
-+      const desc = {
-         layout: "auto",
-         vertex: {
-           module: webgpuShader.getVertexShaderModule(),
-@@ -104,7 +108,16 @@
-         primitive: {
-           topology: "triangle-strip"
-         }
--      });
-+      };
-+      const gpu = this.device.wgpu;
-+      if (compile) {
-+        compile(gpu, desc).then((prepared) => {
-+          if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
-+          this.pipelineCache.set(key, prepared);
-+        });
-+        return;
-+      }
-+      pipeline = gpu.createRenderPipeline(desc);
-       DebugHelper.setLabel(pipeline, `RenderPipeline-MipmapRenderer-${key}`);
-       this.pipelineCache.set(key, pipeline);
-     }
-@@ -180,9 +193,16 @@
-     const firstFace = layer ?? 0;
-     const lastFace = layer === void 0 ? numFaces : layer + 1;
-     Debug.assert(firstFace >= 0 && lastFace <= numFaces, `MipmapRenderer: layer ${layer} is out of range for texture ${texture.name}`);
--    const srcViews = [];
-+    // Render targets regenerate the same chain every frame. A new native texture
-+    // after resize or recovery must never reuse the old views or bindings.
-+    let chain = this.mipChains.get(webgpuTexture.gpuTexture);
-+    if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
-+      chain = { pipeline, sampler, views: [], groups: [] };
-+      if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
-+    }
-+    const { views, groups } = chain;
-     for (let face = firstFace; face < lastFace; face++) {
--      srcViews[face] = webgpuTexture.createView({
-+      views[face] ??= webgpuTexture.createView({
-         dimension: "2d",
-         baseMipLevel: 0,
-         mipLevelCount: 1,
-@@ -193,7 +213,8 @@
-     DebugGraphics.pushGpuMarker(device, "MIPMAP-RENDERER");
-     for (let i = 1; i < textureDescr.mipLevelCount; i++) {
-       for (let face = firstFace; face < lastFace; face++) {
--        const dstView = webgpuTexture.createView({
-+        const index = i * numFaces + face;
-+        const dstView = views[index] ??= webgpuTexture.createView({
-           dimension: "2d",
-           baseMipLevel: i,
-           mipLevelCount: 1,
-@@ -208,10 +229,9 @@
-         });
-         DebugHelper.setLabel(passEncoder, `MipmapRenderer-PassEncoder_${i}`);
-         passEncoder.setPipeline(pipeline);
--        passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
-+        passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
-         passEncoder.draw(4);
-         passEncoder.end();
--        srcViews[face] = dstView;
-       }
-     }
-     DebugGraphics.popGpuMarker(device);
-diff --git a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
---- a/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-+++ b/build/playcanvas.prf/src/platform/graphics/webgpu/webgpu-mipmap-renderer.js
-@@ -17,8 +17,12 @@
- 	linearSampler = null;
- 	constructor(device) {
- 		this.device = device;
-+		this.mipChains = new WeakMap();
- 		this.getShader("2d");
- 		this.minSampler = device.wgpu.createSampler({ minFilter: "linear" });
-+	}
-+	prepare(texture, filter, compile) {
-+		this.getPipeline(filter === MIPMAPFILTER_GAUSSIAN ? "2d-gaussian" : "2d", texture.impl.format, compile);
- 	}
- 	destroy() {
- 		this.shaders.forEach((shader) => shader.destroy());
-@@ -40,12 +44,12 @@
- 		}
- 		return shader;
- 	}
--	getPipeline(variant, format) {
-+	getPipeline(variant, format, compile) {
- 		const key = `${variant}:${format}`;
- 		let pipeline = this.pipelineCache.get(key);
- 		if (!pipeline) {
- 			const webgpuShader = this.getShader(variant).impl;
--			pipeline = this.device.wgpu.createRenderPipeline({
-+			const desc = {
- 				layout: "auto",
- 				vertex: {
- 					module: webgpuShader.getVertexShaderModule(),
-@@ -61,7 +65,16 @@
- 				primitive: {
- 					topology: "triangle-strip"
- 				}
--			});
-+			};
-+			const gpu = this.device.wgpu;
-+			if (compile) {
-+				compile(gpu, desc).then((prepared) => {
-+					if (!prepared || gpu !== this.device.wgpu || this.device.isContextLost() || this.pipelineCache.has(key)) return;
-+					this.pipelineCache.set(key, prepared);
-+				});
-+				return;
-+			}
-+			pipeline = gpu.createRenderPipeline(desc);
- 			this.pipelineCache.set(key, pipeline);
- 		}
- 		return pipeline;
-@@ -105,9 +118,16 @@
- 		const numFaces = texture.cubemap ? 6 : texture.array ? texture.arrayLength : 1;
- 		const firstFace = layer ?? 0;
- 		const lastFace = layer === void 0 ? numFaces : layer + 1;
--		const srcViews = [];
-+		// Render targets regenerate the same chain every frame. A new native texture
-+		// after resize or recovery must never reuse the old views or bindings.
-+		let chain = this.mipChains.get(webgpuTexture.gpuTexture);
-+		if (!chain || chain.pipeline !== pipeline || chain.sampler !== sampler) {
-+			chain = { pipeline, sampler, views: [], groups: [] };
-+			if (layer !== void 0) this.mipChains.set(webgpuTexture.gpuTexture, chain);
-+		}
-+		const { views, groups } = chain;
- 		for (let face = firstFace; face < lastFace; face++) {
--			srcViews[face] = webgpuTexture.createView({
-+			views[face] ??= webgpuTexture.createView({
- 				dimension: "2d",
- 				baseMipLevel: 0,
- 				mipLevelCount: 1,
-@@ -117,7 +137,8 @@
- 		const commandEncoder = device.getCommandEncoder();
- 		for (let i = 1; i < textureDescr.mipLevelCount; i++) {
- 			for (let face = firstFace; face < lastFace; face++) {
--				const dstView = webgpuTexture.createView({
-+				const index = i * numFaces + face;
-+				const dstView = views[index] ??= webgpuTexture.createView({
- 					dimension: "2d",
- 					baseMipLevel: i,
- 					mipLevelCount: 1,
-@@ -131,10 +152,9 @@
- 					}]
- 				});
- 				passEncoder.setPipeline(pipeline);
--				passEncoder.setBindGroup(0, this.createBindGroup(pipeline, srcViews[face], sampler));
-+				passEncoder.setBindGroup(0, groups[index] ??= this.createBindGroup(pipeline, views[index - numFaces], sampler));
- 				passEncoder.draw(4);
- 				passEncoder.end();
--				srcViews[face] = dstView;
- 			}
- 		}
- 		device.pipeline = null;
-diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
---- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
-+++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
-@@ -21,6 +21,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
+ 		this.uniformBuffer?.destroy();
+ 		this.uniformBuffer = null;
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/common/vert/transform.js b/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+index 30c49f39fd077d34e30061d5f68edde0b78c9417..39829cc796e753f8c196d93b48c6ff2491705ef1 100644
+--- a/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/common/vert/transform.js
+@@ -20,6 +20,7 @@ vec4 evalWorldPosition(vec3 vertexPosition, mat4 modelMatrix) {
  	#ifdef SCREENSPACE
- 		posW = vec4f(posW.xy, 0.0, 1.0);
+ 		posW.zw = vec2(0.0, 1.0);
  	#endif
 +	#include "transformWorldPositionVS"
  	return posW;
  }
- fn getPosition() -> vec4f {
-diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
---- a/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
-+++ b/build/playcanvas/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
-@@ -105,7 +105,9 @@ fn evaluateLight{i}(
+ vec4 getPosition() {
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 41e3dfce8d198af687b86cf358f029fd55d464de..d3278d58f0bb6ff4a838b6773f265d0f3f420ad9 100644
+--- a/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/glsl/chunks/lit/frag/lighting/lightFunctionLight.js
+@@ -106,7 +106,9 @@ void evaluateLight{i}(
  			shadow = mix(shadow, 1.0, shadowFade);
  		#endif
- 		shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
--		dAtten = dAtten * shadow;
-+		var shadowAttenuation: f32 = shadow;
+ 		shadow = mix(1.0, shadow, light{i}_shadowIntensity);
+-		dAtten *= shadow;
++		float shadowAttenuation = shadow;
 +		#include "lightShadowAttenuationPS"
-+		dAtten = dAtten * shadowAttenuation;
++		dAtten *= shadowAttenuation;
  		#ifdef LIT_DIFFUSE_TRANSMISSION
- 			attenTransmission = attenTransmission * shadow;
+ 			attenTransmission *= shadow;
  		#endif
-diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
---- a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
-+++ b/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
-@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
+diff --git a/build/playcanvas.prf/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js b/build/playcanvas.prf/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+index e22c148d5edbd760338ecdc05298206efec009e6..d190303a7aef0f303a265d286198170dc32a731c 100644
+--- a/build/playcanvas.prf/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
++++ b/build/playcanvas.prf/src/scene/shader-lib/glsl/collections/shader-chunks-glsl.js
+@@ -234,6 +234,7 @@ const shaderChunksGLSL = {
  	lightDirPointPS,
  	lightEvaluationPS,
  	lightFunctionLightPS,
@@ -969,7 +1303,7 @@ diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunk
  	lightFunctionShadowPS,
  	lightingPS,
  	lightmapAddPS,
-@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
+@@ -339,6 +340,7 @@ const shaderChunksGLSL = {
  	tonemappingNeutralPS,
  	tonemappingNonePS,
  	transformVS,
@@ -977,51 +1311,8 @@ diff --git a/build/playcanvas/src/scene/shader-lib/wgsl/collections/shader-chunk
  	transformCoreVS,
  	transformInstancingVS,
  	transmissionPS,
-diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
---- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
-+++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
-@@ -36,6 +36,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
-         posW = vec4f(posW.xy, 0.0, 1.0);
-     #endif
- 
-+    #include "transformWorldPositionVS"
-     return posW;
- }
- 
-diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
---- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
-+++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
-@@ -150,7 +150,9 @@ fn evaluateLight{i}(
-         // Apply shadow intensity to the shadow value
-         shadow = mix(1.0, shadow, uniform.light{i}_shadowIntensity);
- 
--        dAtten = dAtten * shadow;
-+        var shadowAttenuation: f32 = shadow;
-+        #include "lightShadowAttenuationPS"
-+        dAtten = dAtten * shadowAttenuation;
- 
-         #ifdef LIT_DIFFUSE_TRANSMISSION
-             attenTransmission = attenTransmission * shadow;
-diff --git a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
---- a/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
-+++ b/build/playcanvas.dbg/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
-@@ -234,6 +234,7 @@ const shaderChunksWGSL = {
-   lightDirPointPS,
-   lightEvaluationPS,
-   lightFunctionLightPS,
-+  lightShadowAttenuationPS: "",
-   lightFunctionShadowPS,
-   lightingPS,
-   lightmapAddPS,
-@@ -341,6 +342,7 @@ const shaderChunksWGSL = {
-   tonemappingNeutralPS,
-   tonemappingNonePS,
-   transformVS,
-+  transformWorldPositionVS: "",
-   transformCoreVS,
-   transformInstancingVS,
-   transmissionPS,
 diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
+index 62130760a3ed01b689b72b27c11c1db1cf47ffc8..ced6c602d2c56d4da9cc374c252a8347e7c073c8 100644
 --- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
 +++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/transform.js
 @@ -21,6 +21,7 @@ fn evalWorldPosition(vertexPosition: vec3f, modelMatrix: mat4x4f) -> vec4f {
@@ -1033,6 +1324,7 @@ diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/common/vert/t
  }
  fn getPosition() -> vec4f {
 diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
+index 38371cb0675200340641a9ec3ea3232d30563bc6..ad773b471ed6f834fe50343d4160fe395f1df3b7 100644
 --- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
 +++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/lighting/lightFunctionLight.js
 @@ -105,7 +105,9 @@ fn evaluateLight{i}(
@@ -1047,6 +1339,7 @@ diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/chunks/lit/frag/ligh
  			attenTransmission = attenTransmission * shadow;
  		#endif
 diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js b/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
+index 782aaa2b9646fac401e12d0ddcfc259e7705c666..386b04946d9f7ed03c860ef18f99323f899ed097 100644
 --- a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
 +++ b/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-chunks-wgsl.js
 @@ -234,6 +234,7 @@ const shaderChunksWGSL = {
@@ -1065,78 +1358,17 @@ diff --git a/build/playcanvas.prf/src/scene/shader-lib/wgsl/collections/shader-c
  	transformCoreVS,
  	transformInstancingVS,
  	transmissionPS,
-diff --git a/build/playcanvas/src/scene/graphics/quad-render.js b/build/playcanvas/src/scene/graphics/quad-render.js
---- a/build/playcanvas/src/scene/graphics/quad-render.js
-+++ b/build/playcanvas/src/scene/graphics/quad-render.js
-@@ -29,6 +29,21 @@
- 			const bindGroupFormat = this.shader.meshBindGroupFormat;
- 			this.bindGroup = new BindGroup(device, bindGroupFormat);
- 		}
-+	}
-+	prepare(pass) {
-+		const device = this.shader.device;
-+		const empty = device.emptyBindGroup.format.impl;
-+		const formats = [empty, empty, this.bindGroup.format.impl, empty];
-+		if (this.uniformBuffer) {
-+			this.uniformBuffer.startUpdate(_dynamicBindGroup);
-+			this.uniformBuffer.endUpdate();
-+			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
-+		}
-+		device.renderPipeline.get(
-+			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
-+			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
-+			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
-+		);
- 	}
- 	destroy() {
- 		this.uniformBuffer?.destroy();
-diff --git a/build/playcanvas.dbg/src/scene/graphics/quad-render.js b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
---- a/build/playcanvas.dbg/src/scene/graphics/quad-render.js
-+++ b/build/playcanvas.dbg/src/scene/graphics/quad-render.js
-@@ -50,6 +50,21 @@
-       this.bindGroup = new BindGroup(device, bindGroupFormat);
-       DebugHelper.setName(this.bindGroup, `QuadRender-MeshBindGroup_${this.bindGroup.id}`);
-     }
-+  }
-+  prepare(pass) {
-+    const device = this.shader.device;
-+    const empty = device.emptyBindGroup.format.impl;
-+    const formats = [empty, empty, this.bindGroup.format.impl, empty];
-+    if (this.uniformBuffer) {
-+      this.uniformBuffer.startUpdate(_dynamicBindGroup);
-+      this.uniformBuffer.endUpdate();
-+      formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
-+    }
-+    device.renderPipeline.get(
-+      _quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
-+      this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
-+      !!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
-+    );
-   }
-   /**
-    * Destroys the resources associated with this instance.
-diff --git a/build/playcanvas.prf/src/scene/graphics/quad-render.js b/build/playcanvas.prf/src/scene/graphics/quad-render.js
---- a/build/playcanvas.prf/src/scene/graphics/quad-render.js
-+++ b/build/playcanvas.prf/src/scene/graphics/quad-render.js
-@@ -29,6 +29,21 @@
- 			const bindGroupFormat = this.shader.meshBindGroupFormat;
- 			this.bindGroup = new BindGroup(device, bindGroupFormat);
- 		}
-+	}
-+	prepare(pass) {
-+		const device = this.shader.device;
-+		const empty = device.emptyBindGroup.format.impl;
-+		const formats = [empty, empty, this.bindGroup.format.impl, empty];
-+		if (this.uniformBuffer) {
-+			this.uniformBuffer.startUpdate(_dynamicBindGroup);
-+			this.uniformBuffer.endUpdate();
-+			formats[BINDGROUP_MESH_UB] = _dynamicBindGroup.bindGroup.format.impl;
-+		}
-+		device.renderPipeline.get(
-+			_quadPrimitive, device.quadVertexBuffer.format, void 0, device.quadIndexBuffer.format,
-+			this.shader, pass.renderTarget, formats, pass.blendState, pass.depthState, pass.cullMode,
-+			!!(pass.stencilFront || pass.stencilBack), pass.stencilFront, pass.stencilBack, pass.frontFace, false
-+		);
- 	}
- 	destroy() {
- 		this.uniformBuffer?.destroy();
+diff --git a/scripts/esm/planar-renderer.mjs b/scripts/esm/planar-renderer.mjs
+index 369b35e86217c6dd09eb86ea7f5214354df8497b..a9682a53d6ab704b843da64323a8bfaeff9bf705 100644
+--- a/scripts/esm/planar-renderer.mjs
++++ b/scripts/esm/planar-renderer.mjs
+@@ -338,7 +338,8 @@ class PlanarRenderer extends Script {
+ 
+             planarCamera.renderTarget = new RenderTarget({
+                 colorBuffer: this._texture,
+-                depth: this.depth
++                depth: this.depth,
++                transientDepth: this.depth
+             });
+ 
+             this._updateColorSettings(format === PIXELFORMAT_RGBA16F);

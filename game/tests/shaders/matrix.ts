@@ -1,7 +1,7 @@
 // Run the shader suites on this machine's real GPU with one browser and record which adapter
 // actually did the work. Build first.
 //   bun tests/shaders/matrix.ts --browser chrome|firefox [--exe path] [--expect apple|intel|nvidia|amd]
-//     [--suites capture,numerics,library] [--presets low,medium,high] [--sessions speedrun,practice]
+//     [--suites capture,numerics,library,webgl,webgl-start] [--presets low,medium,high] [--sessions speedrun,practice]
 //     [--label name] [--out dir]
 // Windows: the browser must run in the signed-in desktop session (see matrix-windows.ts).
 // A preference hint never counts as evidence. Every suite must print the adapter it used, which
@@ -66,6 +66,7 @@ const env: Record<string, string> = {
   SHADER_FLICKER_BASELINE: 'off',
   // Numerics may apply its NVIDIA allowance on Firefox, which hides the vendor; see determinism.ts.
   SHADER_MATRIX_VENDOR: expect ?? '',
+  PARITY_OUT: join(out, 'pictures'),
 }
 delete env.WEBGPU_SOFTWARE
 delete env.WEBGPU_CORE
@@ -131,8 +132,13 @@ function macGpus() {
 }
 
 async function runSuite(name: Suite) {
-  const script =
-    name === 'capture' ? 'capture.ts' : name === 'numerics' ? 'numerics-browser.ts' : 'library-browser.ts'
+  const script = {
+    capture: 'capture.ts',
+    numerics: 'numerics-browser.ts',
+    library: 'library-browser.ts',
+    webgl: '../webgl-parity.ts',
+    'webgl-start': '../first-speedrun.ts',
+  }[name]
   const args =
     name === 'capture'
       ? [
@@ -147,7 +153,9 @@ async function runSuite(name: Suite) {
         ]
       : name === 'numerics'
         ? [presets.join(',')]
-        : []
+        : name === 'webgl-start'
+          ? ['--webgl2', '--opening', ...(presets.length === 1 ? ['--quality', presets[0] ?? ''] : [])]
+          : []
   const log = join(out, `${name}.log`)
   const stream = createWriteStream(log)
   const started = performance.now()

@@ -22,7 +22,6 @@ export function vapour(
   tint: Point,
   steam = false,
 ) {
-  if (app.graphicsDevice.isWebGL2) return () => {}
   const mesh = new Mesh(app.graphicsDevice)
   const xyz: number[] = [],
     uv: number[] = [],

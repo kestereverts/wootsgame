@@ -1,6 +1,10 @@
-import { Shader, WebglGraphicsDevice } from 'playcanvas'
+import { PIXELFORMAT_R32U, Shader, type Texture, WebglGraphicsDevice } from 'playcanvas'
+import type { Compatibility } from './compatibility.ts'
+import { translateShaders } from './webgl-shaders.ts'
 
-export class CompatibilityGraphics extends WebglGraphicsDevice {
+translateShaders()
+
+export class CompatibilityGraphics extends WebglGraphicsDevice implements Compatibility {
   private failed = false
   private generation = 0
   private readonly fail: (error: unknown) => void
@@ -14,11 +18,49 @@ export class CompatibilityGraphics extends WebglGraphicsDevice {
 
   private invalidate() {
     this.generation++
+    this.linking.clear()
+  }
+
+  uploadRows(texture: Texture, data: Float32Array | Uint32Array, rows: number) {
+    if (this.contextLost) return
+    const { gl } = this
+    this.setTexture(texture, 0)
+    this.activeTexture(0)
+    this.bindTexture(texture)
+    this.setUnpackFlipY(false)
+    this.setUnpackPremultiplyAlpha(false)
+    this.setUnpackAlignment(4)
+    const { width } = texture
+    const [format, type] =
+      data instanceof Float32Array
+        ? [gl.RGBA, gl.FLOAT]
+        : [texture.format === PIXELFORMAT_R32U ? gl.RED_INTEGER : gl.RGBA_INTEGER, gl.UNSIGNED_INT]
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, rows, format, type, data)
+  }
+
+  preparing = false
+  private readonly linking = new Set<Shader>()
+
+  linked() {
+    const complete = this.gl.getExtension('KHR_parallel_shader_compile')
+    for (const shader of this.linking) {
+      const done =
+        shader.ready ||
+        shader.failed ||
+        !complete ||
+        this.gl.getProgramParameter(shader.impl.glProgram, complete.COMPLETION_STATUS_KHR)
+      if (done) this.linking.delete(shader)
+    }
+    return !this.linking.size
   }
 
   override activateShader() {
+    // PlayCanvas skips a draw with this flag until its program has linked.
+    if (this.preparing) this.shaderAsyncCompile = true
     super.activateShader()
     const shader: unknown = this.shader
+    if (this.preparing && shader instanceof Shader && !shader.ready && !shader.failed)
+      this.linking.add(shader)
     if (shader instanceof Shader && shader.failed && !this.failed && !this.contextLost) {
       this.failed = true
       // Let PlayCanvas leave the current draw before tearing down the scene.

@@ -8,6 +8,7 @@ import {
   Layer,
   Mat4,
   PIXELFORMAT_RGBA8,
+  RENDERTARGET_ORIGIN_TOP,
   type RenderComponent,
   RenderTarget,
   type ShaderMaterial,
@@ -20,17 +21,6 @@ import { rearRadius } from '../simulation/motorcycle.ts'
 export function projector(app: AppBase) {
   const layer = new Layer({ name: 'Dipped beam casters' })
   app.scene.layers.insert(layer, 1)
-  const node = new Entity('404 · projector')
-  if (app.graphicsDevice.isWebGL2) {
-    return {
-      node,
-      layer: layer.id,
-      pass: 0,
-      bind: () => {},
-      fit: (root: Entity) => root.addChild(node),
-      update: () => {},
-    }
-  }
   const map = new Texture(app.graphicsDevice, {
     name: 'Ducatij dipped beam',
     width: 512,
@@ -43,7 +33,13 @@ export function projector(app: AppBase) {
     addressV: ADDRESS_CLAMP_TO_EDGE,
   })
   const matrix = new Mat4()
-  const target = new RenderTarget({ colorBuffer: map, depth: true, transientDepth: true })
+  const target = new RenderTarget({
+    colorBuffer: map,
+    depth: true,
+    transientDepth: true,
+    origin: RENDERTARGET_ORIGIN_TOP,
+  })
+  const node = new Entity('404 · projector')
   node.addComponent('camera', {
     priority: -10,
     renderTarget: target,

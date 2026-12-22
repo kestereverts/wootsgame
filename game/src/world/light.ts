@@ -13,7 +13,6 @@ import {
   PIXELFORMAT_R8,
   type RenderComponent,
   SEMANTIC_POSITION,
-  SHADERLANGUAGE_GLSL,
   SHADERLANGUAGE_WGSL,
   ShaderMaterial,
   StandardMaterial,
@@ -34,7 +33,7 @@ import { finishes } from './finishes.ts'
 import { grassWind, plotBoundary } from './grass.ts'
 import { altitude, azimuth } from './layout.ts'
 import { motes } from './motes.ts'
-import { dawnGLSL, morningGLSL, skyFunctions, vertexWGSL } from './sky.ts'
+import { skyFunctions, vertexWGSL } from './sky.ts'
 import { foliageSwayWGSL, vergeSwayWGSL } from './sway.generated.ts'
 import { trackSampler } from './tracks.ts'
 import { cerealDeclarations, cerealVertex, grainLight, grainSurface } from './wheat.ts'
@@ -277,7 +276,6 @@ export function lighting(
   const skyMat = new ShaderMaterial({
     uniqueName: 'GoldenHour',
     attributes: { aPosition: SEMANTIC_POSITION },
-    ...dawnGLSL,
     vertexWGSL,
     fragmentWGSL: `
     varying ray: vec3f;
@@ -305,7 +303,7 @@ ${skyFunctions}
   sky.addComponent('render', { type: 'sphere', material: skyMat, castShadows: false })
   sky.setLocalScale(400, 400, 400)
   app.root.addChild(sky)
-  if (app.graphicsDevice.isWebGPU && enabled('air')) motes(app, sunVector, false, layer, output)
+  if (enabled('air')) motes(app, sunVector, false, layer, output)
   const simMap = new Texture(app.graphicsDevice, {
     name: 'Harvested area',
     format: PIXELFORMAT_R8,
@@ -430,11 +428,6 @@ ${skyFunctions}
         touched.add(mat)
         const chunks = mat.getShaderChunks(SHADERLANGUAGE_WGSL)
         mat.shaderChunksVersion = '2.24'
-        if (app.graphicsDevice.isWebGL2) {
-          mat.getShaderChunks(SHADERLANGUAGE_GLSL).set('endPS', morningGLSL)
-          mat.update()
-          continue
-        }
         chunks.set('litUserDeclarationPS', declarations)
         if (ambient) chunks.set('ambientPS', ambient)
         attenuateShadows(mat, cloudShadow)
