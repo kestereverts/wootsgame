@@ -11,6 +11,7 @@ import {
   Texture,
 } from 'playcanvas'
 import sky from '../../../prototypes/atmosphere/sunrise.webp?url'
+import { limitedMemory } from '../compatibility.ts'
 import type { CompilationBudget } from './compilation.ts'
 
 const names = [
@@ -102,6 +103,29 @@ export async function sceneStep(app: AppBase, signal: AbortSignal, preheat: Comp
   await graphicsReady(app, signal)
 }
 
+/** Phones sample repeating materials at half size. Pictures and lettering keep their resolution. */
+export async function shrinkTiles(app: AppBase, assets: Asset[]) {
+  if (!limitedMemory(app.graphicsDevice)) return
+  await Promise.all(
+    assets.map(async ({ resource }) => {
+      if (!(resource instanceof Texture)) return
+      const source: unknown = resource.getSource()
+      if (!(source instanceof ImageBitmap)) return
+      const width = source.width >> 1,
+        height = source.height >> 1
+      const half = await createImageBitmap(source, {
+        resizeWidth: width,
+        resizeHeight: height,
+        resizeQuality: 'high',
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      })
+      resource.resize(width, height)
+      resource.setSource(half)
+      source.close()
+    }),
+  )
+}
 export async function load(app: AppBase, assets: Asset[], signal: AbortSignal) {
   await graphicsReady(app, signal)
   const loader = new AssetListLoader(assets, app.assets)
@@ -147,6 +171,7 @@ export async function assets(app: AppBase) {
       compressed('./valley.bin', controller.signal),
       load(app, [panorama, ...surfaces], controller.signal),
     ])
+    await shrinkTiles(app, surfaces)
     await load(app, [combine, truck], controller.signal)
     if (!combine.resource || !truck.resource || !panorama.resource) throw new Error('Missing harvest assets')
     const maps = {} as Maps

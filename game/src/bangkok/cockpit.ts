@@ -163,7 +163,6 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
   const screen = light.bind(
     new ShaderMaterial({
       uniqueName: '404 instruments',
-      ...light.glsl?.instruments,
       attributes,
       vertexWGSL,
       fragmentWGSL: withDepth(panel),
@@ -234,7 +233,6 @@ export function cockpit(light: Lights, city: Streetscape, body: Entity, detail: 
   const view = light.bind(
     new ShaderMaterial({
       uniqueName: 'Iridium mirrors',
-      ...light.glsl?.mirrors,
       attributes,
       vertexWGSL,
       fragmentWGSL: withDepth(mirror),

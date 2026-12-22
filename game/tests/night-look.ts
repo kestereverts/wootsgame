@@ -51,11 +51,10 @@ await inspect(
     await page.evaluate(() => window.landscape.destroy())
   },
   async (page) => {
-    await page.addInitScript(
-      (q) =>
-        localStorage.setItem('woot.settings.1', JSON.stringify({ quality: q, music: false, sound: false })),
-      quality,
-    )
+    await page.addInitScript((q) => {
+      if (origin === 'null') return
+      localStorage.setItem('woot.settings.1', JSON.stringify({ quality: q, music: false, sound: false }))
+    }, quality)
   },
   true,
   process.argv.includes('--webgl2') ? 'webgl2' : 'webgpu',

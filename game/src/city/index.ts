@@ -2,7 +2,7 @@ import { ADDRESS_REPEAT, type AppBase, Asset, Entity, type RenderComponent, type
 import { recordWalls } from '../audio/streets.ts'
 import type { BusView } from '../simulation/bus.ts'
 import { streets } from '../simulation/streets.ts'
-import { compressed, load, model, sceneStep } from '../world/assets.ts'
+import { compressed, load, model, sceneStep, shrinkTiles } from '../world/assets.ts'
 import type { CompilationBudget } from '../world/compilation.ts'
 import type { Quality, Surfaces } from '../world/light.ts'
 import { infill } from './architecture/index.ts'
@@ -57,6 +57,7 @@ export async function buildCity(
       (name) => new Asset(name, 'texture', { url: `./textures/${name}.webp` }, { srgb: false }),
     )
     await load(app, [vehicle, ...surfaces], abort.signal)
+    await shrinkTiles(app, surfaces)
     if (!vehicle.resource) throw new Error('Fleet 317 is missing')
     const maps = {} as CityMaps
     for (const [i, name] of names.entries()) {

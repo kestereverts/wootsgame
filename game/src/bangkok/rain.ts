@@ -204,7 +204,6 @@ function particles(
   const mat = lights.bind(
     new ShaderMaterial({
       uniqueName: name,
-      ...lights.glsl?.rain,
       attributes: { corner: SEMANTIC_POSITION, seed: SEMANTIC_ATTR12 },
       vertexWGSL: define + vertexWGSL,
       fragmentWGSL: define + fragment,
@@ -228,8 +227,7 @@ function particles(
 }
 
 export async function rain(lights: Lights, root: Entity, detail: number, camera: Entity, kernel: Kernel) {
-  const shower = particles(lights, root, detail, 'Monsoon streaks', lights.glsl ? 1800 : 14500, drops, 'rain')
-  if (lights.glsl) return { wiped: null, waves: null, update: () => {}, trace: () => {} }
+  const shower = particles(lights, root, detail, 'Monsoon streaks', 14500, drops, 'rain')
   const spray = particles(lights, root, detail, 'Tyre spray', 27600, thrown, 'spray')
   // Halve the overlapping wisps. Each now uses the combined opacity of
   // two layers, 1 - (1 - a)², after the soft depth fade.

@@ -15,14 +15,15 @@ import { waterNormalWGSL } from './water-normal.generated.ts'
 const spacing = 6
 export const size = 512
 export const rows = 768
-const pitch = 16
+export const pitch = 16
 
 // Reconstruct from the last second of actual contact patches. A skipped render
 // changes neither the wave age nor the water left by another vehicle.
-const scatter = `
+export const segments = Math.floor((history - 1) / spacing)
+export const waveFronts = `
 var contacts: texture_2d<uff>;
-var<storage, read_write> crest: array<atomic<i32>>;
 uniform rippleOrigin: vec4f;
+struct Front { u: vec2f, along: vec2f, power: vec2f, age: f32, ticks: f32, margin: f32 }
 fn footprint(t: i32, slot: i32, wheel: i32) -> vec4f {
   let index = vec2i(t % ${history}, 3 * slot);
   let pose = textureLoad(contacts,index,0);
@@ -36,35 +37,49 @@ fn footprint(t: i32, slot: i32, wheel: i32) -> vec4f {
   let power = smoothstep(0.09,1.05,depth[wheel]) * smoothstep(0.7,14.0,speed);
   return vec4f(pose.xy + side * offset + f * axle, power, tyre.y);
 }
+// The front left by one wheel over one stretch of ticks. A zero margin marks an empty one.
+fn waveFront(job: vec3i) -> Front {
+  let none = Front(vec2f(0.0),vec2f(0.0),vec2f(0.0),0.0,0.0,0.0);
+  let now = i32(uniform.rippleOrigin.z);
+  let start = (now/${spacing} - job.x) * ${spacing};
+  if (start < 0 || start == now) { return none; }
+  let end = min(now, start + ${spacing});
+  let a = footprint(start,job.y,job.z);
+  let b = footprint(end,job.y,job.z);
+  if ((a.w == 0.0 && (job.z & 1) != 0) || a.z+b.z < 0.01) { return none; }
+  let u = a.xy - uniform.rippleOrigin.xy;
+  let along = b.xy - uniform.rippleOrigin.xy - u;
+  let d2 = dot(along,along);
+  if (d2 < 0.00001 || d2 > 12.25) { return none; }
+  let age = f32(now-start);
+  return Front(u,along,vec2f(a.z,b.z),age,f32(end-start),0.36 + age/${hz}.0);
+}
+fn crestHeight(front: Front, texel: vec2f) -> f32 {
+  let delta = texel/${pitch}.0-front.u;
+  let t = dot(delta,front.along) / dot(front.along,front.along);
+  if (t < 0.0 || t >= 1.0) { return 0.0; }
+  let age = (front.age - t*front.ticks)/${hz}.0;
+  let ring = length(delta-t*front.along) - (0.075 + 0.93*age);
+  let envelope = 1.0-smoothstep(0.0,0.232,abs(ring));
+  return cos(ring*23.0)*envelope*mix(front.power.x,front.power.y,t)*(1.0 - smoothstep(0.0,1.0,age));
+}
+`
+
+const scatter = `
+var<storage, read_write> crest: array<atomic<i32>>;
+${waveFronts}
 @compute @workgroup_size(8,8,1)
 fn main(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) lane: vec3u) {
-  let now = i32(uniform.rippleOrigin.z);
-  let start = (now/${spacing} - i32(job.x)) * ${spacing};
-  if (start < 0 || start == now) { return; }
-  let end = min(now, start + ${spacing});
-  let wheel = i32(job.z);
-  let a = footprint(start,i32(job.y),wheel);
-  let b = footprint(end,i32(job.y),wheel);
-  if ((a.w == 0.0 && (wheel & 1) != 0) || a.z+b.z < 0.01) { return; }
-  let u = a.xy - uniform.rippleOrigin.xy;
-  let v = b.xy - uniform.rippleOrigin.xy;
-  let segment = v-u;
-  let d2 = dot(segment,segment);
-  if (d2 < 0.00001 || d2 > 12.25) { return; }
-  let margin = 0.36 + f32(now-start)/${hz}.0;
-  let first = max(vec2i(0),vec2i(floor((min(u,v)-margin) * ${pitch}.0)));
-  let last = min(vec2i(${size},${rows}),vec2i(ceil((max(u,v)+margin) * ${pitch}.0)));
+  let front = waveFront(vec3i(job));
+  if (front.margin == 0.0) { return; }
+  let u = front.u;
+  let v = u + front.along;
+  let first = max(vec2i(0),vec2i(floor((min(u,v)-front.margin) * ${pitch}.0)));
+  let last = min(vec2i(${size},${rows}),vec2i(ceil((max(u,v)+front.margin) * ${pitch}.0)));
   for (var y = first.y+i32(lane.y); y < last.y; y+=8) {
     for (var x = first.x+i32(lane.x); x < last.x; x+=8) {
-      let delta = vec2f(f32(x),f32(y))/${pitch}.0-u;
-      let t = dot(delta,segment) / d2;
-      if (t < 0.0 || t >= 1.0) { continue; }
-      let age = (f32(now-start) - t*f32(end-start))/${hz}.0;
-      let radius = length(delta-t*segment);
-      let front = radius - (0.075 + 0.93*age);
-      let envelope = 1.0-smoothstep(0.0,0.232,abs(front));
-      let crestHeight = cos(front*23.0)*envelope*mix(a.z,b.z,t)*(1.0 - smoothstep(0.0,1.0,age));
-      atomicAdd(&crest[y*${size}+x], i32(crestHeight*4096.0));
+      let height = i32(crestHeight(front,vec2f(f32(x),f32(y)))*4096.0);
+      if (height != 0) { atomicAdd(&crest[y*${size}+x], height); }
     }
   }
 }
@@ -99,10 +114,25 @@ fn wheelWaves(p: vec2f) -> vec4f {
 }
 `
 
+function field(origin: Float32Array, waves: Texture) {
+  function update(s: number, ticks: number, enabled: boolean) {
+    origin[0] = -16
+    origin[1] = -Math.floor(s) - 32
+    origin[2] = ticks
+    origin[3] = Number(enabled && ticks > 0)
+  }
+  return { origin, waves, update }
+}
+
 export async function ripples(app: AppBase, root: Entity, contacts: Texture, kernel: Kernel) {
+  const device = app.graphicsDevice
+  if (!device.supportsCompute) {
+    const { drawRipples } = await import('./ripples-raster.ts')
+    const origin = new Float32Array(4)
+    return field(origin, drawRipples(app, root, contacts, origin))
+  }
   const scatterWaves = await kernel('Tyre wave fronts', scatter)
   const gradient = await kernel('Water normals', resolve)
-  const device = app.graphicsDevice
   const crest = new StorageBuffer(device, size * rows * 4, BUFFERUSAGE_COPY_DST)
   const waves = new Texture(device, {
     name: 'Tyre wave slopes',
@@ -119,7 +149,7 @@ export async function ripples(app: AppBase, root: Entity, contacts: Texture, ker
   gradient.setParameter('crest', crest)
   scatterWaves.setParameter('contacts', contacts)
   scatterWaves.setParameter('rippleOrigin', origin)
-  scatterWaves.setupDispatch(Math.floor((history - 1) / spacing), slots, 4)
+  scatterWaves.setupDispatch(segments, slots, 4)
   gradient.setParameter('waves', waves)
   gradient.setupDispatch(size / 8, rows / 8, 1)
   const passes = [scatterWaves, gradient]
@@ -133,11 +163,5 @@ export async function ripples(app: AppBase, root: Entity, contacts: Texture, ker
     crest.destroy()
     waves.destroy()
   })
-  function update(s: number, ticks: number, enabled: boolean) {
-    origin[0] = -16
-    origin[1] = -Math.floor(s) - 32
-    origin[2] = ticks
-    origin[3] = Number(enabled && ticks > 0)
-  }
-  return { origin, waves, update }
+  return field(origin, waves)
 }

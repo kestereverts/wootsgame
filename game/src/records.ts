@@ -70,6 +70,8 @@ export function preferences(): Settings {
   return settings
 }
 
+export const hasPreferences = () => read(prefix) !== null
+
 export function savePreferences(settings: Settings) {
   return save(prefix, JSON.stringify(settings))
 }

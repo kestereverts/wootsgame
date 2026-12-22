@@ -7,10 +7,20 @@ import { community } from './community.ts'
 import { display, type EarlierRuns, element, type Screen } from './display.ts'
 import { frameTimes } from './frame-times.ts'
 import { createApplication } from './graphics.ts'
+import { graphicsCard, graphicsReport } from './graphics-report.ts'
 import { controls, type Shortcut } from './input.ts'
 import { freeLook } from './look.ts'
 import { photography } from './photo.ts'
-import { channels, personalBests, preferences, recordPrefix, savePreferences, time } from './records.ts'
+import {
+  channels,
+  hasPreferences,
+  personalBests,
+  preferences,
+  recordPrefix,
+  savePreferences,
+  time,
+} from './records.ts'
+import { chooseRenderer, watchWebGPU } from './renderer-choice.ts'
 import { replayControls } from './replay-controls.ts'
 import {
   firstNightRules,
@@ -36,6 +46,9 @@ import { FrameCadence } from './world/cadence.ts'
 import { landscape } from './world/index.ts'
 
 const settings = preferences()
+const choice = chooseRenderer()
+let job = 'menu'
+let lastError = ''
 const loading = element('loading')
 document.documentElement.lang = settings.language
 element('loadingText').textContent = text(settings.language).graphicsStart
@@ -77,11 +90,6 @@ function game(
   const events = new AbortController()
   const { signal } = events
   const compatibility = graphicsDevice.isWebGL2
-  const savedQuality = settings.quality
-  if (compatibility) {
-    settings.quality = 'low'
-    element('quality').closest('button')?.setAttribute('disabled', '')
-  }
   const ui = display(settings, compatibility)
   const photo = photography(app, signal)
   let photoParent: 'pause' | 'playing' | 'results' = 'playing'
@@ -93,6 +101,7 @@ function game(
   const cityError = element('cityError')
   const jobCompatibility = element('jobCompatibility')
   function loadFailure(error: unknown, attached: boolean) {
+    lastError = errorDetail(error)
     // Partially built scenes already own app-level cameras, layers and listeners.
     if (attached) failure(text(settings.language).sceneError, error)
     else console.error(error)
@@ -447,7 +456,7 @@ function game(
     show('photo')
   }
   function persistSettings() {
-    savePreferences(compatibility ? { ...settings, quality: savedQuality } : settings)
+    savePreferences(settings)
   }
   function toggle(setting: string) {
     if (setting === 'language') settings.language = settings.language === 'en' ? 'lb' : 'en'
@@ -457,7 +466,7 @@ function game(
       if (preparation) prepareSound(preparation)
     } else if (setting === 'music' || setting === 'vehicles' || setting === 'ambience')
       settings[setting] = !settings[setting]
-    else if (setting === 'quality' && !compatibility) {
+    else if (setting === 'quality') {
       settings.quality =
         settings.quality === 'high' ? 'medium' : settings.quality === 'medium' ? 'low' : 'high'
       scene.quality(settings.quality)
@@ -538,6 +547,8 @@ function game(
     switch (name) {
       case 'webgl2':
         return tryWebGL2()
+      case 'graphicsReport':
+        return void copyReport(element('graphicsReport'))
       case 'cancelLoad':
       case 'cancelPrepare':
       case 'home':
@@ -759,6 +770,7 @@ function game(
     { signal },
   )
   function activate(view: Preparation['view']) {
+    job = view ?? 'preparing'
     scene.farm.enabled = view === 'field'
     if (city) city.root.enabled = view === 'city'
     if (night) night.root.enabled = view === 'bangkok'
@@ -1018,13 +1030,42 @@ function game(
 
 let app: AppBase | undefined
 let closed = false
+const running = new AbortController()
 function close() {
   closed = true
+  running.abort()
   const current = app
   app = undefined
   current?.destroy()
 }
 import.meta.hot?.dispose(close)
+const describeGraphics = () =>
+  graphicsReport({
+    device: app?.graphicsDevice,
+    reason: choice.reason,
+    quality: settings.quality,
+    job,
+    error: lastError,
+  })
+async function copyReport(label: HTMLElement, details = describeGraphics()) {
+  const t = text(settings.language)
+  try {
+    await navigator.clipboard.writeText(details)
+    label.textContent = t.copied
+  } catch {
+    // Without clipboard access, show the text ready to copy by hand.
+    const box = document.querySelector('.report-text') ?? document.createElement('textarea')
+    if (!(box instanceof HTMLTextAreaElement)) return
+    box.className = 'report-text'
+    box.readOnly = true
+    box.value = details
+    ;(label.closest('button') ?? label).after(box)
+    box.select()
+  }
+  setTimeout(() => {
+    label.textContent = t.graphicsReport
+  }, 1800)
+}
 function tryWebGL2() {
   const url = new URL(location.href)
   url.searchParams.set('renderer', 'webgl2')
@@ -1036,7 +1077,14 @@ function failure(message: string, reason: unknown) {
   element('main').hidden = true
   loading.hidden = false
   element('loadingText').textContent = message
-  element('loadingError').textContent = errorDetail(reason)
+  lastError = errorDetail(reason)
+  element('loadingError').textContent = lastError
+  const report = element('failureReport')
+  // The device is destroyed below. Describe it first.
+  const details = describeGraphics()
+  report.textContent = text(settings.language).graphicsReport
+  report.hidden = false
+  report.onclick = () => copyReport(report, details)
   const retry = element('reload')
   retry.textContent = text(settings.language).reload
   retry.hidden = false
@@ -1058,9 +1106,15 @@ const failedGraphics = (error: unknown) => failure(text(settings.language).graph
 async function startGame() {
   const canvas = element('game')
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas not found')
-  const graphics = await createApplication(canvas, failedGraphics)
+  const graphics = await createApplication(canvas, failedGraphics, choice.renderer)
   app = graphics.app
   if (closed) return close()
+  if (graphics.graphicsDevice.isWebGPU) watchWebGPU(running.signal)
+  if (graphicsCard(graphics.graphicsDevice).software) {
+    element('software').hidden = false
+    // A software renderer cannot reach the settings screen on High.
+    if (!hasPreferences()) settings.quality = 'low'
+  }
   element('loadingText').textContent = text(settings.language).loading
   const field = landscape(app)
   const sound = audio(settings.sound)

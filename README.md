@@ -23,7 +23,7 @@ The [WebGPU roadmap](docs/WEBGPU.md) covers the migration, the next shots to bui
 
 ## Play the game
 
-The main game prefers **WebGPU** on localhost or HTTPS and falls back to **WebGL2** on Low. iPhones use WebGL2 by default. Add `?renderer=webgl2` to try compatibility mode directly. Use Bun 1.4.5 from the repository root.
+The main game prefers **WebGPU** on localhost or HTTPS and draws the same scenes with [**WebGL2**](docs/WEBGL2.md) elsewhere. iPhones and iPads use WebGL2 by default. Add `?renderer=webgl2` to try it directly. Use Bun 1.4.5 from the repository root.
 
 ```sh
 cd game

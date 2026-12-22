@@ -27,10 +27,13 @@ import {
   TONEMAP_NONE,
   WebgpuGraphicsDevice,
 } from 'playcanvas'
+import { isCompatible } from '../compatibility.ts'
 import { CompilationBudget, compilationQueue } from '../world/compilation.ts'
 
 // PlayCanvas creates a WebGPU pipeline on the first draw. Compiling a shader
 // alone misses the vertex layout, depth, sample count and blend state.
+// WebGL2 runs the same offscreen draws twice. The first run only requests the programs. The second
+// draws with them once they have linked, because some drivers finish compiling on first use.
 export function warm(
   app: AppBase,
   root: Entity,
@@ -41,8 +44,9 @@ export function warm(
   ),
   budget?: CompilationBudget,
 ) {
-  if (!(app.graphicsDevice instanceof WebgpuGraphicsDevice)) return Promise.resolve(true)
   const device = app.graphicsDevice
+  const webgl = isCompatible(device) ? device : undefined
+  const webgpu = device instanceof WebgpuGraphicsDevice ? device : undefined
   const queue = compilationQueue(device)
   const world = app.scene.layers.getLayerById(LAYERID_WORLD)
   if (!world) return Promise.resolve(false)
@@ -98,6 +102,7 @@ export function warm(
     } else if (format === PIXELFORMAT_SRGBA8) eye.toneMapping = TONEMAP_NONE
     else if (shader === SHADER_FORWARD || shader === SHADER_PREPASS) eye.toneMapping = TONEMAP_NEUTRAL
     eye.sceneDepthMapLinear = !!depthInput || shader === SHADER_PREPASS
+    eye.sceneDepthMapPacked = eye.sceneDepthMapLinear && !device.textureFloatRenderable
     const sceneDepth = depthInput ? device.scope.resolve('uSceneDepthMap') : undefined
     const texture = new Texture(device, {
       name: 'Pipeline warm-up',
@@ -166,7 +171,7 @@ export function warm(
           visible.length = 0
           sceneDepth?.setValue(previousDepth)
           device.setDrawStates()
-          device.setAlphaToCoverage(false)
+          ;(webgl ?? webgpu)?.setAlphaToCoverage(false)
         }
         return true
       },
@@ -179,7 +184,10 @@ export function warm(
     }
   }
 
-  const depth = night && hdr ? stage(PIXELFORMAT_R32F, 1, unlit, SHADER_PREPASS) : null
+  const depth =
+    night && hdr
+      ? stage(device.textureFloatRenderable ? PIXELFORMAT_R32F : PIXELFORMAT_RGBA8, 1, unlit, SHADER_PREPASS)
+      : null
   const main = stage(
     hdr ? PIXELFORMAT_RGBA16F : device.backBufferFormat,
     hdr ? 4 : device.samples,
@@ -227,9 +235,9 @@ export function warm(
   function* prepare() {
     for (const stage of stages) while (stage?.draw()) yield
     if (!night || !reflection) return
-    for (const filter of [MIPMAPFILTER_BOX, MIPMAPFILTER_GAUSSIAN]) {
+    for (const filter of webgpu ? [MIPMAPFILTER_BOX, MIPMAPFILTER_GAUSSIAN] : []) {
       device.setRenderTarget(reflection.target)
-      device.mipmapRenderer.prepare(reflection.texture, filter, compile)
+      webgpu?.mipmapRenderer.prepare(reflection.texture, filter, compile)
       yield
     }
     if (!hdr) return
@@ -237,20 +245,25 @@ export function warm(
       const target = pass.renderTarget
       if (!target?.colorBuffer) continue
       target.colorBuffer.name = 'Pipeline warm-up'
-      device.initRenderTarget(target)
-      device.setRenderTarget(target)
-      pass.quadRender?.prepare(pass)
+      if (webgl) pass.render()
+      else {
+        device.initRenderTarget(target)
+        device.setRenderTarget(target)
+        pass.quadRender?.prepare(pass)
+      }
       yield
     }
   }
   return new Promise<boolean>((resolve) => {
     let steps = prepare()
     let done = false
+    let requested = !webgl
     const restored = device.on('devicerestored', () => {
       steps.return()
       for (const stage of stages) stage?.rewind()
       steps = prepare()
       done = false
+      requested = !webgl
     })
     function stop() {
       restored.off()
@@ -275,9 +288,33 @@ export function warm(
         const limit = schedule ? 1 : 24
         const stepsPerFrame = schedule ? 1 : 64
         // Use the engine's exact cache keys. Live draws never wait for this hook.
-        const pipelines: typeof device.renderPipeline & { precompile?: typeof compile } =
-          device.renderPipeline
         const previous = device.renderTarget
+        if (webgl) {
+          if (!requested && done) {
+            if (!webgl.linked()) return
+            requested = true
+            for (const stage of stages) stage?.rewind()
+            steps = prepare()
+            done = false
+          }
+          const start = performance.now()
+          webgl.preparing = !requested
+          try {
+            // Requests are cheap but translate and submit source. Bound them by time.
+            do done = !!steps.next().done
+            while (!done && !schedule && performance.now() - start < 12)
+          } finally {
+            webgl.preparing = false
+            device.setRenderTarget(previous)
+          }
+          schedule?.completed(start, performance.now(), 0, night)
+          if (!done || !requested) return
+          stop()
+          return
+        }
+        if (!webgpu) return
+        const pipelines: typeof webgpu.renderPipeline & { precompile?: typeof compile } =
+          webgpu.renderPipeline
         pipelines.precompile = compile
         try {
           for (let i = 0; i < stepsPerFrame && queue.pending < limit && !done; i++) done = !!steps.next().done

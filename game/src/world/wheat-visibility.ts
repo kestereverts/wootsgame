@@ -21,7 +21,7 @@ import { draw, only } from './mesh.ts'
 import { cropSelectionWGSL } from './wheat.generated.ts'
 
 const tile = 8
-const patch = 4 / density
+export const patch = 4 / density
 export const sheafBit = 1 << Math.ceil(Math.log2(cells))
 export const blendingBit = sheafBit << 1
 export const quarterBit = sheafBit << 2
@@ -179,7 +179,7 @@ fn main(@builtin(workgroup_id) group: vec3u, @builtin(global_invocation_id) id: 
 `
 
 // One immutable word per mask cell: 12 bits of terrain elevation, 8 of growth and 12 of variation.
-function sites() {
+export function sites() {
   const values = new Uint32Array(cells)
   const random = stream(speedrunSeed, 'placement')
   for (let j = 0; j < rows; j++) {
@@ -196,11 +196,11 @@ function sites() {
 }
 
 // The distance test uses patch centres. Bound both axes by the diameter, including one end patch.
-function capacity(radius: number) {
+export function capacity(radius: number) {
   return 16 * (Math.ceil((2 * radius) / patch) + 1) ** 2
 }
 
-function ranges(out: Float32Array, detail: number) {
+export function ranges(out: Float32Array, detail: number) {
   out[0] = 0.7 * detail
   out[1] = detail + 4
   out[2] = detail + 4
@@ -217,7 +217,10 @@ export async function wheatVisibility(
   maxDetail: number,
 ) {
   const device = app.graphicsDevice
-  if (!(device instanceof WebgpuGraphicsDevice)) throw new Error('WebGPU required for crops')
+  if (!(device instanceof WebgpuGraphicsDevice)) {
+    const { selectWheat } = await import('./wheat-select.ts')
+    return selectWheat(app, light, layer, rear, views, meshes, maxDetail, sites())
+  }
   const cancel = new AbortController()
   const shaders = [reset, compact].map(
     (cshader, i) =>
@@ -336,5 +339,5 @@ export async function wheatVisibility(
     ids.destroy()
     for (const shader of shaders) shader.destroy()
   })
-  return (detail: number) => ranges(playerRange, detail)
+  return (detail: number, _mask: Readonly<Uint8Array>) => ranges(playerRange, detail)
 }

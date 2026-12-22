@@ -1,7 +1,7 @@
 import { type AppBase, CULLFACE_NONE, Texture, Vec3 } from 'playcanvas'
 import { speedrunSeed, stream } from '../simulation/random.ts'
 import type { Surfaces } from './light.ts'
-import { Batch, draw, only, type Site, shade } from './mesh.ts'
+import { Batch, draw, only, type Site, setNormals, shade } from './mesh.ts'
 
 function foliageAtlas(app: AppBase, m: Surfaces) {
   const canvas = document.createElement('canvas')
@@ -140,7 +140,7 @@ export class Branches {
   }
   crown(app: AppBase) {
     const mesh = this.leaves.mesh(app, true, this.uv)
-    mesh.setNormals(this.normals)
+    setNormals(mesh, this.normals)
     mesh.update()
     return mesh
   }

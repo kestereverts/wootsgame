@@ -1,7 +1,7 @@
 // Run the hardware matrix on a Windows desktop over SSH, inside the signed-in session.
 //   MATRIX_WINDOWS=user@host [MATRIX_SSH_KEY=~/.ssh/id_ed25519] [MATRIX_SSH_ARGS="-4"] \
 //     bun tests/shaders/matrix-windows.ts [--cells firefox:intel,firefox:nvidia,chrome:intel,chrome:nvidia]
-//     [--suites capture,numerics,library] [--presets low,medium,high] [--keep] [--timeout minutes]
+//     [--suites capture,numerics,library,webgl,webgl-start] [--presets low,medium,high] [--keep] [--timeout minutes]
 // Build first. A non-interactive SSH session has no hardware WebGPU, so each run goes through
 // a one-off limited scheduled task in the desktop session. Each cell gets its own browser copy
 // with a per-path GPU preference. The script removes the task, those preferences, the isolated
@@ -106,6 +106,8 @@ export function batchScript(options: {
     'if errorlevel 1 goto finish',
     `set SHADER_BUILD_COMMIT=${options.commit}`,
     `set SHADER_BUILD_DIRTY=${options.dirty ? 1 : 0}`,
+    // The preview server keeps shared replays in the home directory by default.
+    `set WOOT_DB=${work}\\runs.sqlite`,
     `"${bunExe}" install --frozen-lockfile >"${work}\\install.log" 2>&1`,
     status('install'),
     'if errorlevel 1 goto finish',
@@ -220,6 +222,7 @@ if (import.meta.main) {
         '-C',
         game,
         'dist',
+        'server',
         'src',
         'tests',
         'patches',
@@ -234,6 +237,12 @@ if (import.meta.main) {
       { stdio: 'inherit' },
     )
     scp(bundle, remote('game.tar'))
+    // The field imports its sunrise from the shared atmosphere, next to the game.
+    const shared = join(local, 'prototypes.tar')
+    execFileSync('tar', ['-cf', shared, '-C', resolve(game, '..'), 'prototypes/atmosphere'], {
+      stdio: 'inherit',
+    })
+    scp(shared, remote('prototypes.tar'))
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: game, encoding: 'utf8' }).trim()
     const dirty = execFileSync('git', ['status', '--porcelain', '--', '.'], {
       cwd: game,
@@ -244,6 +253,8 @@ if (import.meta.main) {
 Set-Location '${work}'
 New-Item -ItemType Directory -Path game | Out-Null
 tar -xf game.tar -C game
+if ($LASTEXITCODE -ne 0) { throw "tar exited $LASTEXITCODE" }
+tar -xf prototypes.tar
 if ($LASTEXITCODE -ne 0) { throw "tar exited $LASTEXITCODE" }
 Invoke-WebRequest -UseBasicParsing -Uri '${bun.url}' -OutFile bun.zip
 $hash = (Get-FileHash bun.zip -Algorithm SHA256).Hash.ToLower()

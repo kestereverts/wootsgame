@@ -44,6 +44,12 @@ describe('shader lint', () => {
     )
   })
 
+  test('detects the light volume loop that Direct3D miscompiled', () => {
+    const findings = lintSource('clusters.ts', '  for (var k = 0u; k < 2u && image != 1u; k++) {')
+    expect(findings.map((f) => f.rule)).toEqual(['compound-loop'])
+    expect(lintSource('clusters.ts', 'for (var k = 0u; k < 2u; k++) {}')).toEqual([])
+  })
+
   test('ignores selects inside comments', () => {
     const text =
       '// let r = select(select(0.2, 0.3, a), select(0.1, 0.4, b), c);\n/* select(1.0, 2.0, a) +\n select(3.0, 4.0, b) */ let ok = 1.0;'

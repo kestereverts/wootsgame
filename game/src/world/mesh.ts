@@ -3,6 +3,7 @@ import {
   BoundingBox,
   calculateNormals,
   Entity,
+  type GraphicsDevice,
   type Material,
   Mesh,
   MeshInstance,
@@ -11,11 +12,13 @@ import {
   SEMANTIC_POSITION,
   SEMANTIC_TEXCOORD0,
   TYPE_FLOAT32,
+  TYPE_INT8,
   TYPE_UINT8,
   Vec3,
   VertexBuffer,
   VertexFormat,
 } from 'playcanvas'
+import { limitedMemory } from '../compatibility.ts'
 export type Point = [number, number, number]
 function corner(ring: Point[], i: number) {
   const value = ring[i]
@@ -29,6 +32,24 @@ export function shade(rgb: number, k: number) {
     (Math.min(255, Math.round(((rgb >> 8) & 255) * k)) << 8) |
     Math.min(255, Math.round((rgb & 255) * k))
   )
+}
+/** Phones store normals in a third of the space. */
+export function normalElement(device: GraphicsDevice) {
+  return limitedMemory(device)
+    ? { semantic: SEMANTIC_NORMAL, components: 4, type: TYPE_INT8, normalize: true }
+    : { semantic: SEMANTIC_NORMAL, components: 3, type: TYPE_FLOAT32 }
+}
+export function packNormals(normals: ArrayLike<number>) {
+  const packed = new Int8Array((normals.length / 3) * 4)
+  for (let i = 0; i < normals.length / 3; i++)
+    for (let j = 0; j < 3; j++) packed[4 * i + j] = Math.round(127 * (normals[3 * i + j] ?? 0))
+  return packed
+}
+/** Replace the normals of a batch's mesh in the format it was built with. */
+export function setNormals(mesh: Mesh, normals: number[] | Float32Array) {
+  if (limitedMemory(mesh.device))
+    mesh.setVertexStream(SEMANTIC_NORMAL, packNormals(normals), 4, undefined, TYPE_INT8, true)
+  else mesh.setNormals(normals)
 }
 // A batch has one material and one draw per pass. Use local coordinates for repeated shapes.
 export class Batch {
@@ -103,13 +124,14 @@ export class Batch {
     // the attributes so batches with different vertex counts share a layout.
     const format = new VertexFormat(device, [
       { semantic: SEMANTIC_POSITION, components: 3, type: TYPE_FLOAT32 },
-      { semantic: SEMANTIC_NORMAL, components: 3, type: TYPE_FLOAT32 },
+      normalElement(device),
       { semantic: SEMANTIC_COLOR, components: 4, type: TYPE_UINT8, normalize: true },
       ...(uv ? [{ semantic: SEMANTIC_TEXCOORD0, components: 2, type: TYPE_FLOAT32 }] : []),
     ])
     mesh.vertexBuffer = new VertexBuffer(device, format, this.p.length / 3)
     mesh.setPositions(this.p)
-    mesh.setNormals(up ? this.p.map((_, i) => (i % 3 === 1 ? 1 : 0)) : calculateNormals(this.p, this.indices))
+    const normals = up ? this.p.map((_, i) => (i % 3 === 1 ? 1 : 0)) : calculateNormals(this.p, this.indices)
+    setNormals(mesh, normals)
     if (uv) mesh.setUvs(0, uv)
     mesh.setColors32(this.colors)
     mesh.setIndices(this.indices)

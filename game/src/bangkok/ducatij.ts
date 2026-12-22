@@ -23,6 +23,12 @@ import { cluster, readGeometry } from './vehicles.ts'
 
 const degrees = 180 / Math.PI
 const jointLimit = 32
+const bikeVarying = `
+varying finishCode: f32;
+varying crown: f32;
+varying local: vec3f;
+varying localN: vec3f;
+`
 const vertexWGSL =
   varying +
   `
@@ -34,10 +40,7 @@ uniform jointMatrix: array<mat4x4f,${jointLimit}>;
 ${projection}
 uniform gripTransform: mat4x4f;
 uniform bikeMotion: vec4f;
-varying finishCode: f32;
-varying crown: f32;
-varying local: vec3f;
-varying localN: vec3f;
+${bikeVarying}
 @vertex
 fn vertexMain(input: VertexInput) -> VertexOutput {
   var output: VertexOutput;
@@ -80,10 +83,9 @@ const fragmentWGSL =
   painted +
   common +
   varying +
+  bikeVarying +
   paintResponse +
   `
-varying finishCode: f32;
-varying crown: f32;
 uniform bikeMotion: vec4f;
 var rubberMark: texture_2d<f32>;
 var rubberMarkSampler: sampler;
@@ -93,8 +95,6 @@ var leatherGrain: texture_2d<f32>;
 var leatherGrainSampler: sampler;
 var weathering: texture_2d<f32>;
 var weatheringSampler: sampler;
-varying local: vec3f;
-varying localN: vec3f;
 @fragment
 fn fragmentMain(input: FragmentInput) -> FragmentOutput {
   var output: FragmentOutput;
@@ -268,18 +268,15 @@ function bikeMaterial(light: Lights, clear: boolean) {
   const mat = light.bind(
     new ShaderMaterial({
       uniqueName: 'Ducatij lacquer',
-      ...light.glsl?.bike,
       attributes: { ...attributes, panel: SEMANTIC_TEXCOORD0 },
       vertexWGSL,
       fragmentWGSL: withDepth(fragmentWGSL),
     }),
   )
   light.street.bind(mat)
-  if (light.maps.detail) {
-    mat.setParameter('leatherSlope', light.maps.detail.leatherNormal)
-    mat.setParameter('leatherGrain', light.maps.detail.leatherRoughness)
-    mat.setParameter('weathering', light.maps.detail.normal)
-  }
+  mat.setParameter('leatherSlope', light.maps.leatherNormal)
+  mat.setParameter('leatherGrain', light.maps.leatherRoughness)
+  mat.setParameter('weathering', light.maps.normal)
   if (clear) {
     mat.blendType = BLEND_NORMAL
     mat.depthWrite = false

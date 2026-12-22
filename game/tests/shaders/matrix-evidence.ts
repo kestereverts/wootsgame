@@ -2,7 +2,7 @@
 import type { AdapterEvidence } from '../preview.ts'
 
 export const evidenceTag = 'GPU_EVIDENCE'
-export const matrixSuites = ['capture', 'numerics', 'library'] as const
+export const matrixSuites = ['capture', 'numerics', 'library', 'webgl', 'webgl-start'] as const
 export const matrixPresets = ['low', 'medium', 'high'] as const
 export const matrixSessions = ['speedrun', 'practice'] as const
 export const matrixBrowsers = ['chrome', 'firefox'] as const

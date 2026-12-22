@@ -169,6 +169,9 @@ const en = {
   failed: 'Select the result to copy it.',
   language: 'Language',
   quality: 'Graphics',
+  graphicsReport: 'Copy graphics report',
+  software:
+    'Your browser is drawing without the graphics card. Turn on hardware acceleration in its settings for smooth play.',
   sound: 'Sound',
   vehicles: 'Vehicles & FX',
   ambience: 'Ambience',
@@ -412,6 +415,9 @@ const lb: Text = {
   failed: 'Markéier d’Resultat fir et ze kopéieren.',
   language: 'Sprooch',
   quality: 'Grafik',
+  graphicsReport: 'Grafikbericht kopéieren',
+  software:
+    'Däi Browser zeechent ouni d’Grafikkaart. Schalt d’Hardwarebeschleunegung an den Astellungen an, da leeft d’Spill flësseg.',
   sound: 'Toun',
   vehicles: 'Gefierer an Effekter',
   ambience: 'Ëmgéigend',

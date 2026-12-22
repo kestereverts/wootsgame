@@ -61,6 +61,7 @@
       <code id="loadingError" class="load-error"></code>
       <button id="compatibility" type="button" class="primary" hidden>Try WebGL2</button>
       <button id="reload" type="button" class="primary" hidden>Try again</button>
+      <button id="failureReport" type="button" class="quiet" hidden></button>
     </div>
   </div>
   <main id="main" hidden>
@@ -74,6 +75,7 @@
           <button type="button" data-do="records"><svg aria-hidden="true"><use href="#timer"/></svg><span data-i="records"></span></button>
           <button type="button" data-do="settings"><svg aria-hidden="true"><use href="#gear"/></svg><span data-i="settings"></span></button>
         </nav>
+        <p id="software" data-i="software" hidden></p>
       </div>
       <div class="place"><svg aria-hidden="true"><use href="#pin"/></svg><span><b data-i="location"></b>, <span data-i="country"></span></span></div>
       <div class="tools">
@@ -228,6 +230,7 @@
         <h2 data-i="settings">Settings</h2>
         <button type="button" class="row" data-do="language"><span data-i="language"></span><b id="language"></b></button>
         <button type="button" class="row" data-do="quality"><span data-i="quality"></span><b id="quality"></b></button>
+        <button type="button" class="row" data-do="graphicsReport"><span id="graphicsReport" data-i="graphicsReport"></span></button>
         <button type="button" class="row" data-do="sound"><span data-i="sound"></span><b id="effects"></b></button>
         <div id="mix">
           <div class="channel">

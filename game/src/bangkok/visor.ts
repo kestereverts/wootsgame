@@ -5,6 +5,7 @@ import { shelter } from '../simulation/water.ts'
 const wgsl = `
 uniform visorWater: vec4f;
 uniform visorOffset: vec2f;
+uniform visorUp: f32;
 fn beadSeed(cell: vec2f) -> vec3f {
   var p = fract(cell.xyx * vec3f(0.11369, 0.13787, 0.12813));
   p += dot(p, p.yzx + 19.19);
@@ -35,15 +36,15 @@ fn applyVisor(inputColor: vec4f, uv: vec2f) -> vec4f {
   var scene = inputColor;
   if (uniform.visorWater.w < 0.001) { return scene; }
   let aspect = uniform.sceneTextureSize.x / uniform.sceneTextureSize.y;
-  // Gravity acts in up-positive lens space, while WebGPU UVs start at the top.
-  let p = vec2f((uv.x - 0.5) * aspect, 0.5 - uv.y) - uniform.visorOffset;
+  // Gravity acts in up-positive lens space. UVs start at the top on WebGPU and at the bottom on WebGL2.
+  let p = vec2f((uv.x - 0.5) * aspect, (uv.y - 0.5) * uniform.visorUp) - uniform.visorOffset;
   let periphery = smoothstep(0.138, 0.52, length(p * vec2f(0.781, 1.23)));
   if (periphery < 0.01) { return scene; }
   let speed = uniform.visorWater.y;
   var drop = wetLens(p * 12.7 + vec2f(0.0, 0.319), uniform.visorWater.x, speed);
   drop += wetLens(p * 34.8 + vec2f(0.121, 0.216), uniform.visorWater.x * 0.67 + 13.0, speed) * 0.65;
   let strength = periphery * uniform.visorWater.w;
-  let shift = drop.xy * vec2f(0.024 / aspect, -0.027);
+  let shift = drop.xy * vec2f(0.024 / aspect, 0.027 * uniform.visorUp);
   let crown = min(1.0, drop.z);
   if (crown > 0.006) {
     let sampleUv = uv + shift;
@@ -62,6 +63,7 @@ fn applyVisor(inputColor: vec4f, uv: vec2f) -> vec4f {
 export function addVisor(frame: CameraFrame) {
   const mask = new CameraFrameEffect(frame.device, 'visor', { slot: COMPOSESLOT_SCENE, wgsl })
   mask.enabled = false
+  mask.setUniform('visorUp', frame.device.isWebGPU ? -1 : 1)
   frame.addEffect(mask)
   return mask
 }
